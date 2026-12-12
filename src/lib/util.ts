@@ -1,0 +1,139 @@
+export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const PAYMENT_METHODS = ["Venmo", "Zelle", "Cash App", "Cash", "Apple Pay", "PayPal", "Check", "Other"];
+export const TZ = process.env.APP_TIMEZONE || "America/Phoenix";
+
+export const LEAD_STATUS: Record<string, { label: string; color: string; badge: string }> = {
+  not_interested: { label: "Not interested", color: "#dc2626", badge: "bg-red-100 text-red-800" },
+  come_back: { label: "Come back", color: "#d97706", badge: "bg-amber-100 text-amber-800" },
+  client: { label: "New client", color: "#16a34a", badge: "bg-green-100 text-green-800" },
+  not_home: { label: "Not home", color: "#6b7280", badge: "bg-gray-100 text-gray-700" },
+};
+
+/** Today's date (YYYY-MM-DD) in the business time zone. */
+export function todayISO(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+export function addDays(iso: string, n: number): string {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export function weekdayOf(iso: string): string {
+  return DAYS[new Date(iso + "T12:00:00Z").getUTCDay()];
+}
+
+export function startOfWeek(iso: string): string {
+  const d = new Date(iso + "T12:00:00Z");
+  return addDays(iso, -d.getUTCDay());
+}
+
+export function startOfMonth(iso: string): string {
+  return iso.slice(0, 8) + "01";
+}
+
+export function daysBetween(a: string, b: string): number {
+  return Math.round((new Date(b + "T12:00:00Z").getTime() - new Date(a + "T12:00:00Z").getTime()) / 86400000);
+}
+
+export function prettyDate(iso: string | Date | null | undefined): string {
+  if (!iso) return "";
+  const s = typeof iso === "string" ? iso.slice(0, 10) : iso.toISOString().slice(0, 10);
+  return new Date(s + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+export function isoDate(d: string | Date | null | undefined): string {
+  if (!d) return "";
+  return typeof d === "string" ? d.slice(0, 10) : d.toISOString().slice(0, 10);
+}
+
+export function money(n: number | null | undefined): string {
+  return (Number(n) || 0).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+}
+
+/** Weekly price -> average monthly revenue */
+export const WEEKS_PER_MONTH = 52 / 12;
+
+export type LatLng = [number, number];
+
+export function pointInPolygon(pt: LatLng, poly: LatLng[]): boolean {
+  if (!poly || poly.length < 3) return false;
+  const [y, x] = pt;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [yi, xi] = poly[i];
+    const [yj, xj] = poly[j];
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function distKm(a: LatLng, b: LatLng): number {
+  const R = 6371;
+  const dLat = ((b[0] - a[0]) * Math.PI) / 180;
+  const dLng = ((b[1] - a[1]) * Math.PI) / 180;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos((a[0] * Math.PI) / 180) * Math.cos((b[0] * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+/** Greedy nearest-neighbor ordering, then 2-opt cleanup. Items without coords go last. */
+export function orderStops<T extends { lat: number | null; lng: number | null }>(items: T[], start?: LatLng | null): T[] {
+  const withPos = items.filter((i) => i.lat != null && i.lng != null);
+  const without = items.filter((i) => i.lat == null || i.lng == null);
+  if (withPos.length <= 1) return [...withPos, ...without];
+  const remaining = [...withPos];
+  const route: T[] = [];
+  let cur: LatLng = start || [remaining[0].lat!, remaining[0].lng!];
+  while (remaining.length) {
+    let best = 0;
+    let bestD = Infinity;
+    remaining.forEach((r, i) => {
+      const d = distKm(cur, [r.lat!, r.lng!]);
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    const [next] = remaining.splice(best, 1);
+    route.push(next);
+    cur = [next.lat!, next.lng!];
+  }
+  // 2-opt
+  const p = (t: T): LatLng => [t.lat!, t.lng!];
+  let improved = true;
+  let guard = 0;
+  while (improved && guard++ < 50) {
+    improved = false;
+    for (let i = 0; i < route.length - 2; i++) {
+      for (let k = i + 1; k < route.length - 1; k++) {
+        const a = i === 0 && start ? start : i === 0 ? null : p(route[i - 1]);
+        if (!a) continue;
+        const d1 = distKm(a, p(route[i])) + distKm(p(route[k]), p(route[k + 1]));
+        const d2 = distKm(a, p(route[k])) + distKm(p(route[i]), p(route[k + 1]));
+        if (d2 + 1e-9 < d1) {
+          const seg = route.slice(i, k + 1).reverse();
+          route.splice(i, seg.length, ...seg);
+          improved = true;
+        }
+      }
+    }
+  }
+  return [...route, ...without];
+}
+
+/** Google Maps directions links, split into chunks (Google allows ~9 waypoints per link). */
+export function googleMapsLinks(stops: { lat: number | null; lng: number | null; address: string }[]): string[] {
+  const pts = stops.map((s) => (s.lat != null && s.lng != null ? `${s.lat},${s.lng}` : s.address));
+  const links: string[] = [];
+  for (let i = 0; i < pts.length; i += 10) {
+    const chunk = pts.slice(i, i + 10);
+    const dest = chunk[chunk.length - 1];
+    const way = chunk.slice(0, -1);
+    const u = new URL("https://www.google.com/maps/dir/");
+    u.searchParams.set("api", "1");
+    u.searchParams.set("destination", dest);
+    if (way.length) u.searchParams.set("waypoints", way.join("|"));
+    u.searchParams.set("travelmode", "driving");
+    links.push(u.toString());
+  }
+  return links;
+}

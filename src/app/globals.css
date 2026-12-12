@@ -1,26 +1,46 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+:root { --brand: #15803d; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #f4f6f4;
+  color: #111827;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
+
+@utility card {
+  @apply bg-white rounded-2xl shadow-sm border border-gray-200 p-4;
+}
+@utility label {
+  @apply block text-sm font-medium text-gray-700 mb-1;
+}
+@utility input {
+  @apply w-full rounded-xl border border-gray-300 bg-white px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-green-600;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-base active:scale-[0.98] transition disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-green-700 text-white hover:bg-green-800;
+}
+@utility btn-secondary {
+  @apply btn bg-white border border-gray-300 text-gray-800 hover:bg-gray-50;
+}
+@utility btn-danger {
+  @apply btn bg-white border border-red-300 text-red-700 hover:bg-red-50;
+}
+@utility h1 {
+  @apply text-2xl font-bold;
+}
+@utility h2 {
+  @apply text-lg font-semibold;
+}
+@utility muted {
+  @apply text-sm text-gray-500;
+}
+@utility pill {
+  @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
+
+.leaflet-container { font: inherit; }

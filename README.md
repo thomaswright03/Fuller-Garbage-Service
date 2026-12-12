@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fuller Garbage Service CRM
 
-## Getting Started
+A phone-first CRM for a trash can curb service: we roll customers' cans to the curb the night before pickup and bring them back up after.
 
-First, run the development server:
+## What it does
+
+- **Knock**: log every door (new client, come back, not interested, nobody home). One tap grabs the GPS spot.
+- **Clients**: name, address, garbage day, recycling day, phone, email, payment method, weekly price, number of cans, gate/access notes, payments.
+- **Map**: draw service zones by tapping corners on the map, and assign employees to zones. Clients are placed in zones automatically.
+- **Route**: tonight's "to the curb" stops and today's "back up" stops, in driving order, with a Google Maps button and check-offs.
+- **Team**: employee logins with a commission tab: hourly (clock in/out), per can, or a flat weekly rate per zone.
+- **Results**: door-knocking stats (knocks, close rate, leaderboard) and money (weekly revenue, collected, team pay, profit, who hasn't paid).
+
+Owners see everything. Employees see their route (their zones only), can log knocks, and see their own pay.
+
+## Tech
+
+Next.js (App Router) on Vercel, Postgres on Neon, Leaflet + OpenStreetMap for maps, Nominatim for address lookup. Tables are created automatically on first request.
+
+## Environment variables
+
+| Name | What |
+|---|---|
+| `DATABASE_URL` | Postgres connection string (added by the Neon integration) |
+| `AUTH_SECRET` | Long random string that signs login cookies |
+| `SETUP_CODE` | Code needed to create the first owner account |
+| `APP_TIMEZONE` | Business time zone, default `America/Phoenix` |
+
+## Run locally
 
 ```bash
+npm install
+echo "DATABASE_URL=postgres://localhost/crm
+AUTH_SECRET=dev-secret
+SETUP_CODE=1234" > .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

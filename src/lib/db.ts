@@ -1,0 +1,148 @@
+import postgres from "postgres";
+
+const url =
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  process.env.STORAGE_DATABASE_URL ||
+  process.env.STORAGE_POSTGRES_URL ||
+  process.env.STORAGE_URL;
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sql: ReturnType<typeof postgres> | undefined;
+  // eslint-disable-next-line no-var
+  var __migrated: Promise<void> | undefined;
+}
+
+function makeSql() {
+  if (!url) throw new Error("DATABASE_URL is not set. Connect a Neon database to the Vercel project.");
+  const local = /localhost|127\.0\.0\.1/.test(url);
+  return postgres(url, {
+    ssl: local ? false : "require",
+    max: 5,
+    idle_timeout: 20,
+    prepare: false,
+    types: {
+      // return numerics as JS numbers
+      numeric: { to: 1700, from: [1700], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },
+    },
+  });
+}
+
+function rawSql() {
+  if (!globalThis.__sql) globalThis.__sql = makeSql();
+  return globalThis.__sql;
+}
+
+const SCHEMA = `
+create table if not exists users (
+  id serial primary key,
+  name text not null,
+  username text not null unique,
+  password_hash text not null,
+  role text not null default 'employee',
+  phone text,
+  active boolean not null default true,
+  pay_type text not null default 'per_can',
+  hourly_rate numeric not null default 0,
+  per_can_rate numeric not null default 0,
+  created_at timestamptz not null default now()
+);
+create table if not exists zones (
+  id serial primary key,
+  name text not null,
+  color text not null default '#16a34a',
+  polygon jsonb not null default '[]',
+  flat_rate numeric not null default 0,
+  notes text,
+  created_at timestamptz not null default now()
+);
+create table if not exists employee_zones (
+  user_id int not null references users(id) on delete cascade,
+  zone_id int not null references zones(id) on delete cascade,
+  flat_rate numeric,
+  primary key (user_id, zone_id)
+);
+create table if not exists clients (
+  id serial primary key,
+  name text not null,
+  address text not null,
+  lat double precision,
+  lng double precision,
+  garbage_day text,
+  recycling_day text,
+  phone text,
+  email text,
+  payment_method text,
+  weekly_price numeric not null default 0,
+  cans int not null default 1,
+  access_notes text,
+  notes text,
+  start_date date default current_date,
+  status text not null default 'active',
+  zone_id int references zones(id) on delete set null,
+  lead_id int,
+  created_at timestamptz not null default now()
+);
+create table if not exists leads (
+  id serial primary key,
+  address text not null,
+  lat double precision,
+  lng double precision,
+  name text,
+  phone text,
+  email text,
+  status text not null,
+  follow_up_date date,
+  notes text,
+  knocked_by int references users(id) on delete set null,
+  client_id int references clients(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists services (
+  id serial primary key,
+  client_id int not null references clients(id) on delete cascade,
+  user_id int references users(id) on delete set null,
+  service_date date not null,
+  kind text not null,
+  cans int not null default 1,
+  created_at timestamptz not null default now(),
+  unique (client_id, service_date, kind)
+);
+create table if not exists time_entries (
+  id serial primary key,
+  user_id int not null references users(id) on delete cascade,
+  start_at timestamptz not null default now(),
+  end_at timestamptz,
+  note text
+);
+create table if not exists payments (
+  id serial primary key,
+  client_id int references clients(id) on delete set null,
+  amount numeric not null,
+  paid_on date not null default current_date,
+  method text,
+  note text,
+  created_at timestamptz not null default now()
+);
+create table if not exists payouts (
+  id serial primary key,
+  user_id int references users(id) on delete set null,
+  amount numeric not null,
+  paid_on date not null default current_date,
+  note text,
+  created_at timestamptz not null default now()
+);
+`;
+
+export async function db() {
+  const sql = rawSql();
+  if (!globalThis.__migrated) {
+    globalThis.__migrated = sql.unsafe(SCHEMA).then(() => undefined).catch((e) => {
+      globalThis.__migrated = undefined;
+      throw e;
+    });
+  }
+  await globalThis.__migrated;
+  return sql;
+}

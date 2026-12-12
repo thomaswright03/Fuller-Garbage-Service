@@ -1,0 +1,289 @@
+"use server";
+
+import bcrypt from "bcryptjs";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import { currentUser, endSession, requireOwner, requireUser, startSession } from "@/lib/auth";
+import { geocode, reassignAllClients, zoneFor } from "@/lib/zones";
+import { todayISO } from "@/lib/util";
+
+const s = (f: FormData, k: string) => {
+  const v = f.get(k);
+  return typeof v === "string" && v.trim() !== "" ? v.trim() : null;
+};
+const n = (f: FormData, k: string) => {
+  const v = s(f, k);
+  if (v == null) return null;
+  const x = Number(v.replace(/[$,]/g, ""));
+  return Number.isFinite(x) ? x : null;
+};
+
+export type FormState = { error?: string; ok?: string } | undefined;
+
+/* ---------- auth ---------- */
+
+export async function setupOwner(_: FormState, f: FormData): Promise<FormState> {
+  const sql = await db();
+  const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from users`;
+  if (count > 0) return { error: "Setup is already done. Log in instead." };
+  const code = process.env.SETUP_CODE;
+  if (!code || s(f, "code") !== code) return { error: "Wrong setup code." };
+  const name = s(f, "name"), username = s(f, "username")?.toLowerCase(), password = s(f, "password");
+  if (!name || !username || !password) return { error: "Fill in every field." };
+  if (password.length < 6) return { error: "Password needs at least 6 characters." };
+  const hash = await bcrypt.hash(password, 10);
+  const [u] = await sql<{ id: number }[]>`insert into users (name, username, password_hash, role, pay_type) values (${name}, ${username}, ${hash}, 'owner', 'none') returning id`;
+  await startSession(u.id);
+  redirect("/");
+}
+
+export async function login(_: FormState, f: FormData): Promise<FormState> {
+  const sql = await db();
+  const username = s(f, "username")?.toLowerCase(), password = s(f, "password");
+  if (!username || !password) return { error: "Enter your username and password." };
+  const [u] = await sql<{ id: number; password_hash: string; active: boolean }[]>`select id, password_hash, active from users where username = ${username}`;
+  if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
+  await startSession(u.id);
+  redirect("/");
+}
+
+export async function logout() {
+  await endSession();
+  redirect("/login");
+}
+
+export async function changePassword(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const sql = await db();
+  const cur = s(f, "current"), next = s(f, "next");
+  if (!cur || !next) return { error: "Fill in both fields." };
+  if (next.length < 6) return { error: "New password needs at least 6 characters." };
+  const [u] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${me.id}`;
+  if (!(await bcrypt.compare(cur, u.password_hash))) return { error: "Current password is wrong." };
+  await sql`update users set password_hash = ${await bcrypt.hash(next, 10)} where id = ${me.id}`;
+  return { ok: "Password changed." };
+}
+
+/* ---------- leads ---------- */
+
+export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const sql = await db();
+  const address = s(f, "address");
+  const status = s(f, "status");
+  if (!address) return { error: "Add the address (tap \"Use my location\" or type it)." };
+  if (!status) return { error: "Pick what happened at the door." };
+  let lat = n(f, "lat"), lng = n(f, "lng");
+  if (lat == null || lng == null) {
+    const g = await geocode(address);
+    if (g) { lat = g.lat; lng = g.lng; }
+  }
+  const id = n(f, "id");
+  let leadId: number;
+  if (id) {
+    await sql`update leads set address=${address}, lat=${lat}, lng=${lng}, name=${s(f, "name")}, phone=${s(f, "phone")}, email=${s(f, "email")},
+      status=${status}, follow_up_date=${status === "come_back" ? s(f, "follow_up_date") : null}, notes=${s(f, "notes")} where id=${id}`;
+    leadId = id;
+  } else {
+    const [l] = await sql<{ id: number }[]>`insert into leads (address, lat, lng, name, phone, email, status, follow_up_date, notes, knocked_by)
+      values (${address}, ${lat}, ${lng}, ${s(f, "name")}, ${s(f, "phone")}, ${s(f, "email")}, ${status},
+      ${status === "come_back" ? s(f, "follow_up_date") : null}, ${s(f, "notes")}, ${me.id}) returning id`;
+    leadId = l.id;
+  }
+  revalidatePath("/", "layout");
+  if (status === "client") {
+    const [l] = await sql<{ client_id: number | null }[]>`select client_id from leads where id=${leadId}`;
+    if (!l.client_id) redirect(`/clients/new?lead=${leadId}`);
+  }
+  if (id) redirect("/leads");
+  return { ok: "Saved! On to the next door." };
+}
+
+export async function deleteLead(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from leads where id=${n(f, "id")}`;
+  revalidatePath("/", "layout");
+  redirect("/leads");
+}
+
+/* ---------- clients ---------- */
+
+export async function saveClient(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const sql = await db();
+  const id = n(f, "id");
+  if (id && me.role !== "owner") return { error: "Only the owner can edit clients." };
+  const name = s(f, "name"), address = s(f, "address");
+  if (!name || !address) return { error: "Name and address are required." };
+  let lat = n(f, "lat"), lng = n(f, "lng");
+  if (lat == null || lng == null) {
+    const g = await geocode(address);
+    if (g) { lat = g.lat; lng = g.lng; }
+  }
+  const zone = await zoneFor(lat, lng);
+  const row = {
+    name, address, lat, lng,
+    garbage_day: s(f, "garbage_day"), recycling_day: s(f, "recycling_day"),
+    phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"),
+    weekly_price: n(f, "weekly_price") ?? 0, cans: n(f, "cans") ?? 1,
+    access_notes: s(f, "access_notes"), notes: s(f, "notes"),
+    start_date: s(f, "start_date") ?? todayISO(), status: s(f, "status") ?? "active",
+    zone_id: zone,
+  };
+  let clientId = id;
+  if (id) {
+    await sql`update clients set ${sql(row)} where id=${id}`;
+  } else {
+    const leadId = n(f, "lead_id");
+    const [c] = await sql<{ id: number }[]>`insert into clients ${sql({ ...row, lead_id: leadId })} returning id`;
+    clientId = c.id;
+    if (leadId) await sql`update leads set client_id=${c.id}, status='client' where id=${leadId}`;
+    else
+      await sql`insert into leads (address, lat, lng, name, phone, email, status, knocked_by, client_id)
+        values (${address}, ${lat}, ${lng}, ${name}, ${row.phone}, ${row.email}, 'client', ${me.id}, ${c.id})`;
+  }
+  revalidatePath("/", "layout");
+  redirect(`/clients/${clientId}${lat == null ? "?nogeo=1" : ""}`);
+}
+
+export async function deleteClient(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from clients where id=${n(f, "id")}`;
+  revalidatePath("/", "layout");
+  redirect("/clients");
+}
+
+export async function recordPayment(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  const amount = n(f, "amount");
+  if (!amount) return;
+  await sql`insert into payments (client_id, amount, paid_on, method, note) values (${n(f, "client_id")}, ${amount}, ${s(f, "paid_on") ?? todayISO()}, ${s(f, "method")}, ${s(f, "note")})`;
+  revalidatePath("/", "layout");
+}
+
+export async function deletePayment(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from payments where id=${n(f, "id")}`;
+  revalidatePath("/", "layout");
+}
+
+/* ---------- team ---------- */
+
+export async function saveEmployee(_: FormState, f: FormData): Promise<FormState> {
+  await requireOwner();
+  const sql = await db();
+  const id = n(f, "id");
+  const name = s(f, "name"), username = s(f, "username")?.toLowerCase(), password = s(f, "password");
+  if (!name || !username) return { error: "Name and username are required." };
+  if (!id && (!password || password.length < 6)) return { error: "Give them a password with at least 6 characters." };
+  const [dupe] = await sql`select id from users where username=${username} and id <> ${id ?? 0}`;
+  if (dupe) return { error: "That username is taken." };
+  const row = {
+    name, username, phone: s(f, "phone"),
+    role: s(f, "role") === "owner" ? "owner" : "employee",
+    pay_type: s(f, "pay_type") ?? "per_can",
+    hourly_rate: n(f, "hourly_rate") ?? 0,
+    per_can_rate: n(f, "per_can_rate") ?? 0,
+  };
+  let uid = id;
+  if (id) {
+    await sql`update users set ${sql(row)} where id=${id}`;
+    if (password) {
+      if (password.length < 6) return { error: "Password needs at least 6 characters." };
+      await sql`update users set password_hash=${await bcrypt.hash(password, 10)} where id=${id}`;
+    }
+  } else {
+    const [u] = await sql<{ id: number }[]>`insert into users ${sql({ ...row, password_hash: await bcrypt.hash(password!, 10) })} returning id`;
+    uid = u.id;
+  }
+  // zone assignments
+  const zones = await sql<{ id: number }[]>`select id from zones`;
+  await sql`delete from employee_zones where user_id=${uid}`;
+  for (const z of zones) {
+    if (f.get(`zone_${z.id}`) === "on") {
+      await sql`insert into employee_zones (user_id, zone_id, flat_rate) values (${uid}, ${z.id}, ${n(f, `zone_rate_${z.id}`)})`;
+    }
+  }
+  revalidatePath("/", "layout");
+  redirect(`/team/${uid}?saved=1`);
+}
+
+export async function setEmployeeActive(f: FormData) {
+  const me = await requireOwner();
+  const sql = await db();
+  const id = n(f, "id");
+  if (id === me.id) return;
+  await sql`update users set active=${f.get("active") === "1"} where id=${id}`;
+  revalidatePath("/", "layout");
+}
+
+export async function addPayout(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  const amount = n(f, "amount");
+  if (!amount) return;
+  await sql`insert into payouts (user_id, amount, paid_on, note) values (${n(f, "user_id")}, ${amount}, ${s(f, "paid_on") ?? todayISO()}, ${s(f, "note")})`;
+  revalidatePath("/", "layout");
+}
+
+export async function clock(f: FormData) {
+  const me = await requireUser();
+  const sql = await db();
+  const [open] = await sql<{ id: number }[]>`select id from time_entries where user_id=${me.id} and end_at is null order by start_at desc limit 1`;
+  if (f.get("dir") === "in" && !open) await sql`insert into time_entries (user_id) values (${me.id})`;
+  if (f.get("dir") === "out" && open) await sql`update time_entries set end_at=now() where id=${open.id}`;
+  revalidatePath("/", "layout");
+}
+
+/* ---------- zones ---------- */
+
+export async function saveZone(payload: { id?: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[] }) {
+  await requireOwner();
+  const sql = await db();
+  if (!payload.name?.trim()) return { error: "Give the zone a name." };
+  if (!Array.isArray(payload.polygon) || payload.polygon.length < 3) return { error: "A zone needs at least 3 corners." };
+  const row = { name: payload.name.trim(), color: payload.color || "#16a34a", flat_rate: Number(payload.flat_rate) || 0, polygon: sql.json(payload.polygon) };
+  let id = payload.id;
+  if (id) await sql`update zones set ${sql(row)} where id=${id}`;
+  else [{ id }] = await sql<{ id: number }[]>`insert into zones ${sql(row)} returning id`;
+  const keep = await sql<{ user_id: number; flat_rate: number | null }[]>`select user_id, flat_rate from employee_zones where zone_id=${id!}`;
+  await sql`delete from employee_zones where zone_id=${id!}`;
+  for (const uid of payload.employees || []) {
+    await sql`insert into employee_zones (user_id, zone_id, flat_rate) values (${uid}, ${id!}, ${keep.find((k) => k.user_id === uid)?.flat_rate ?? null})`;
+  }
+  await reassignAllClients();
+  revalidatePath("/", "layout");
+  return { ok: true, id };
+}
+
+export async function deleteZone(id: number) {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from zones where id=${id}`;
+  await reassignAllClients();
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/* ---------- service ---------- */
+
+export async function toggleService(clientId: number, date: string, kind: "out" | "in", done: boolean, forUser?: number | null) {
+  const me = await currentUser();
+  if (!me) return { error: "Logged out" };
+  const sql = await db();
+  if (done) {
+    const [c] = await sql<{ cans: number }[]>`select cans from clients where id=${clientId}`;
+    const uid = me.role === "owner" && forUser ? forUser : me.id;
+    await sql`insert into services (client_id, user_id, service_date, kind, cans) values (${clientId}, ${uid}, ${date}, ${kind}, ${c?.cans ?? 1})
+      on conflict (client_id, service_date, kind) do update set user_id = excluded.user_id`;
+  } else {
+    await sql`delete from services where client_id=${clientId} and service_date=${date} and kind=${kind}`;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
