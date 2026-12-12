@@ -138,7 +138,13 @@ create table if not exists payouts (
 export async function db() {
   const sql = rawSql();
   if (!globalThis.__migrated) {
-    globalThis.__migrated = sql.unsafe(SCHEMA).then(() => undefined).catch((e) => {
+    // Lock so two cold starts don't create the same tables at once.
+    globalThis.__migrated = sql
+      .begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(727274)`;
+        await tx.unsafe(SCHEMA);
+      })
+      .then(() => undefined).catch((e) => {
       globalThis.__migrated = undefined;
       throw e;
     });
