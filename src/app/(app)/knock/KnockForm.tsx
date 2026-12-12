@@ -2,6 +2,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import AddressField, { type Pin } from "@/components/AddressField";
 import KnockMap, { type KnockPin } from "@/components/KnockMap";
+import ClientFields from "@/components/ClientFields";
 import { saveLead } from "../../actions";
 import { addDays, type LatLng } from "@/lib/util";
 
@@ -30,17 +31,21 @@ export default function KnockForm({
   lead,
   knocks,
   zones,
+  defaultPrice,
 }: {
   today: string;
   lead?: LeadInit;
   knocks?: KnockPin[];
   zones?: { id: number; name: string; color: string; polygon: LatLng[] }[];
+  defaultPrice?: number;
 }) {
   const [state, action, pending] = useActionState(saveLead, undefined);
   const [status, setStatus] = useState(lead?.status || "");
   const [formKey, setFormKey] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const [pin, setPin] = useState<Pin | null>(null);
+  // Full client signup right here, unless this lead was already turned into a client.
+  const signup = status === "client" && !(lead?.id && lead?.status === "client");
   const [picked, setPicked] = useState<LatLng | null>(null);
   const pickSeq = useRef(0);
 
@@ -100,10 +105,10 @@ export default function KnockForm({
       </div>
 
       <div className="card space-y-3">
-        <div className="muted">{status === "client" ? "You'll fill in their full info on the next screen." : "Optional"}</div>
+        {status === "client" ? <h2 className="h2">Their info</h2> : <div className="muted">Optional</div>}
         <div>
           <label className="label">Name</label>
-          <input name="name" className="input" defaultValue={lead?.name || ""} autoComplete="off" />
+          <input name="name" className="input" defaultValue={lead?.name || ""} autoComplete="off" required={status === "client"} placeholder={status === "client" ? "First and last name" : ""} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -121,9 +126,11 @@ export default function KnockForm({
         </div>
       </div>
 
+      {signup && <ClientFields client={{}} today={today} defaultPrice={defaultPrice} />}
+
       {state?.error && <p className="text-red-700">{state.error}</p>}
       <button className="btn-primary w-full text-lg py-4" disabled={pending || !status}>
-        {pending ? "Saving…" : status === "client" ? "Next: client info →" : "Save knock"}
+        {pending ? "Saving…" : signup ? "Sign them up ✅" : "Save knock"}
       </button>
     </form>
     </div>

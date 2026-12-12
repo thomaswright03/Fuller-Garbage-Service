@@ -74,6 +74,11 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   const status = s(f, "status");
   if (!address) return { error: "Add the address (tap \"Use my location\" or type it)." };
   if (!status) return { error: "Pick what happened at the door." };
+  if (status === "client" && f.has("garbage_day")) {
+    if (!s(f, "name")) return { error: "Add their name to sign them up." };
+    if (!s(f, "garbage_day")) return { error: "Pick their garbage day." };
+    if (n(f, "weekly_price") == null) return { error: "Add their price a week." };
+  }
   let lat = n(f, "lat"), lng = n(f, "lng");
   if (lat == null || lng == null) {
     const g = await geocode(address);
@@ -94,6 +99,22 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   revalidatePath("/", "layout");
   if (status === "client") {
     const [l] = await sql<{ client_id: number | null }[]>`select client_id from leads where id=${leadId}`;
+    if (!l.client_id && s(f, "garbage_day")) {
+      // Full signup was filled in on the knock form: create the client now.
+      const row = {
+        name: s(f, "name") ?? address, address, lat, lng,
+        garbage_day: s(f, "garbage_day"), recycling_day: s(f, "recycling_day"),
+        phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"),
+        weekly_price: n(f, "weekly_price") ?? 0, cans: n(f, "cans") ?? 1,
+        access_notes: s(f, "access_notes"), notes: s(f, "notes"),
+        start_date: s(f, "start_date") ?? todayISO(), status: "active",
+        zone_id: await zoneFor(lat, lng), lead_id: leadId,
+      };
+      const [c] = await sql<{ id: number }[]>`insert into clients ${sql(row)} returning id`;
+      await sql`update leads set client_id=${c.id} where id=${leadId}`;
+      revalidatePath("/", "layout");
+      redirect(`/clients/${c.id}?welcome=1${lat == null ? "&nogeo=1" : ""}`);
+    }
     if (!l.client_id) redirect(`/clients/new?lead=${leadId}`);
   }
   if (id) redirect("/leads");

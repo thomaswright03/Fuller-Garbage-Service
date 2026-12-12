@@ -6,11 +6,11 @@ import { PAYMENT_METHODS, isoDate, money, prettyDate, todayISO } from "@/lib/uti
 import ClientForm from "@/components/ClientForm";
 import { deleteClient, deletePayment, recordPayment } from "../../../actions";
 
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string }> }) {
   const me = await requireUser();
   const owner = me.role === "owner";
   const { id } = await params;
-  const { nogeo } = await searchParams;
+  const { nogeo, welcome } = await searchParams;
   const sql = await db();
   const [c] = await sql`select c.*, z.name as zone_name, z.color as zone_color from clients c left join zones z on z.id=c.zone_id where c.id=${Number(id)}`;
   if (!c) notFound();
@@ -22,6 +22,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   return (
     <div className="space-y-4">
       <Link href={owner ? "/clients" : "/"} className="text-green-700 font-semibold">← {owner ? "Clients" : "Home"}</Link>
+      {welcome && <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium">🎉 New client signed up! <Link href="/knock" className="underline">Back to knocking →</Link></div>}
       {nogeo && <div className="rounded-xl bg-amber-100 text-amber-900 p-3 text-sm">Saved, but I couldn&apos;t find that address on the map. Edit the address (add city and state) or tap 📍 while standing there.</div>}
       <div className="card">
         <div className="flex justify-between gap-2">

@@ -16,10 +16,11 @@ export default async function KnockPage() {
     select id, lat, lng, address, status, client_id, name from leads
     where lat is not null order by created_at desc limit 3000`;
   const zones = await sql`select id, name, color, polygon from zones`;
+  const [lastPrice] = await sql<{ weekly_price: number }[]>`select weekly_price from clients order by id desc limit 1`;
   return (
     <div className="space-y-4">
       <h1 className="h1">Log a knock</h1>
-      <KnockForm today={today} knocks={knocks as never} zones={zones as never} />
+      <KnockForm today={today} knocks={knocks as never} zones={zones as never} defaultPrice={lastPrice?.weekly_price} />
       {recent.length > 0 && (
         <div className="card">
           <h2 className="h2">Your knocks today ({recent.length})</h2>
