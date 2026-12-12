@@ -12,10 +12,14 @@ export default async function KnockPage() {
     select id, address, status, client_id from leads
     where knocked_by = ${me.id} and (created_at at time zone ${TZ})::date = ${today}
     order by created_at desc limit 15`;
+  const knocks = await sql`
+    select id, lat, lng, address, status, client_id, name from leads
+    where lat is not null order by created_at desc limit 3000`;
+  const zones = await sql`select id, name, color, polygon from zones`;
   return (
     <div className="space-y-4">
       <h1 className="h1">Log a knock</h1>
-      <KnockForm today={today} />
+      <KnockForm today={today} knocks={knocks as never} zones={zones as never} />
       {recent.length > 0 && (
         <div className="card">
           <h2 className="h2">Your knocks today ({recent.length})</h2>

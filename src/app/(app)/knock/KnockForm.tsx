@@ -1,8 +1,9 @@
 "use client";
 import { useActionState, useEffect, useRef, useState } from "react";
-import AddressField from "@/components/AddressField";
+import AddressField, { type Pin } from "@/components/AddressField";
+import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import { saveLead } from "../../actions";
-import { addDays } from "@/lib/util";
+import { addDays, type LatLng } from "@/lib/util";
 
 const OPTIONS = [
   { v: "client", label: "New client! 🎉", cls: "border-green-600 bg-green-50 text-green-800" },
@@ -24,26 +25,56 @@ export type LeadInit = {
   notes?: string | null;
 };
 
-export default function KnockForm({ today, lead }: { today: string; lead?: LeadInit }) {
+export default function KnockForm({
+  today,
+  lead,
+  knocks,
+  zones,
+}: {
+  today: string;
+  lead?: LeadInit;
+  knocks?: KnockPin[];
+  zones?: { id: number; name: string; color: string; polygon: LatLng[] }[];
+}) {
   const [state, action, pending] = useActionState(saveLead, undefined);
   const [status, setStatus] = useState(lead?.status || "");
   const [formKey, setFormKey] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
+  const [pin, setPin] = useState<Pin | null>(null);
+  const [picked, setPicked] = useState<LatLng | null>(null);
+  const pickSeq = useRef(0);
+
+  async function pick(p: LatLng) {
+    const key = ++pickSeq.current;
+    setPicked(p);
+    setPin({ lat: p[0], lng: p[1], key });
+    try {
+      const r = await fetch(`/api/geocode?lat=${p[0]}&lng=${p[1]}`);
+      const j = await r.json();
+      if (key === pickSeq.current) setPin({ lat: p[0], lng: p[1], address: j.address || "", key: key + 0.5 });
+    } catch {
+      if (key === pickSeq.current) setPin({ lat: p[0], lng: p[1], address: "", key: key + 0.5 });
+    }
+  }
 
   useEffect(() => {
     if (state?.ok && !lead?.id) {
       setStatus("");
+      setPin(null);
+      setPicked(null);
       setFormKey((k) => k + 1);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, [state, lead?.id]);
 
   return (
+    <div className="space-y-4">
+    {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onPick={pick} />}
     <form key={formKey} ref={formRef} action={action} className="space-y-4">
       {state?.ok && <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium">✅ {state.ok}</div>}
       {lead?.id && <input type="hidden" name="id" value={lead.id} />}
       <div className="card space-y-4">
-        <AddressField defaultAddress={lead?.address} defaultLat={lead?.lat} defaultLng={lead?.lng} autoLocate={!lead?.id} />
+        <AddressField defaultAddress={lead?.address} defaultLat={lead?.lat} defaultLng={lead?.lng} autoLocate={!lead?.id && !knocks} pin={pin} />
         <div>
           <span className="label">What happened?</span>
           <div className="grid grid-cols-2 gap-2">
@@ -95,5 +126,6 @@ export default function KnockForm({ today, lead }: { today: string; lead?: LeadI
         {pending ? "Saving…" : status === "client" ? "Next: client info →" : "Save knock"}
       </button>
     </form>
+    </div>
   );
 }

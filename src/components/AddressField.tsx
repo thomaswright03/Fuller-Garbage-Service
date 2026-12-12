@@ -1,5 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+export type Pin = { lat: number; lng: number; address?: string; key: number };
 
 /** Address input with a "use my location" button. Writes hidden lat/lng fields. */
 export default function AddressField({
@@ -7,11 +9,14 @@ export default function AddressField({
   defaultLat,
   defaultLng,
   autoLocate = false,
+  pin,
 }: {
   defaultAddress?: string;
   defaultLat?: number | null;
   defaultLng?: number | null;
   autoLocate?: boolean;
+  /** A spot picked on a map. Each new key overwrites the address and map pin. */
+  pin?: Pin | null;
 }) {
   const [address, setAddress] = useState(defaultAddress);
   const [lat, setLat] = useState(defaultLat != null ? String(defaultLat) : "");
@@ -19,6 +24,19 @@ export default function AddressField({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [fromGps, setFromGps] = useState(false);
+
+  useEffect(() => {
+    if (!pin) return;
+    setLat(String(pin.lat));
+    setLng(String(pin.lng));
+    setFromGps(true);
+    if (pin.address !== undefined) {
+      setAddress(pin.address);
+      setMsg(pin.address ? "Check the house number is right." : "Type the address for this pin.");
+    } else {
+      setMsg("Looking up the address…");
+    }
+  }, [pin]);
 
   function locate() {
     if (!navigator.geolocation) return setMsg("This phone can't share location.");
@@ -78,9 +96,9 @@ export default function AddressField({
       {msg && <p className="muted mt-1">{msg}</p>}
       {fromGps && lat && (
         <p className="muted mt-1">
-          📍 Map pin set from your GPS.{" "}
+          📍 Map pin set.{" "}
           <button type="button" className="text-green-700 font-semibold" onClick={() => { setFromGps(false); setLat(""); setLng(""); setMsg(""); }}>
-            Not at this house?
+            Clear pin
           </button>
         </p>
       )}
