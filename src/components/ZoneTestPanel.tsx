@@ -1,0 +1,102 @@
+"use client";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import Icon from "./Icon";
+import ZonesOverviewMap from "./ZonesOverviewMap";
+import { addTestCustomers, applyZoning, clearTestData, previewZoning, type Preview } from "@/app/zoneTest";
+
+/**
+ * Test zoning: drop random customers on real Arcadia houses, let "Suggest zones" group them with the
+ * zone rules (cap, distance, pickup day, one zone per house, no crossing major roads or canals),
+ * preview the result on the map, then apply or throw it away. Rules here only affect the test run.
+ */
+export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unzonedReal }: { cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
+  const [count, setCount] = useState(100);
+  const [radius, setRadius] = useState(1);
+  const [rules, setRules] = useState({ cap, maxMiles, minSize: 3, includeReal: false });
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [alsoDemo, setAlsoDemo] = useState(false);
+
+  const act = (fn: () => Promise<{ ok?: string; error?: string }>, after?: () => void) =>
+    start(async () => { setMsg(null); const r = await fn(); setMsg(r); if (!r.error) { after?.(); router.refresh(); } });
+
+  const mapZones = useMemo(() => (preview?.zones || []).map((z, i) => ({ id: -1 - i, name: z.name, color: z.color, polygon: z.polygon, label: `${z.name} · ${z.n}/${rules.cap}`, title: `${z.name} · ${z.day} · ${z.span} mi across` })), [preview, rules.cap]);
+  const mapPins = useMemo(() => [
+    ...(preview?.zones || []).flatMap((z) => z.pins.map(([lat, lng]) => ({ lat, lng, color: z.color, title: z.name }))),
+    ...(preview?.needPins || []).map((p) => ({ lat: p.lat, lng: p.lng, color: "#dc2626", title: `Needs a zone: ${p.reason}` })),
+  ], [preview]);
+  const fills = (preview?.zones || []).map((z) => z.n);
+  const placed = fills.reduce((a, b) => a + b, 0) + (preview?.joins || []).reduce((a, j) => a + j.n, 0);
+  const waiting = (preview?.needs || []).reduce((a, n) => a + n.n, 0);
+  const num = (v: string, d: number) => (v === "" || Number.isNaN(Number(v)) ? d : Number(v));
+
+  return (
+    <section className="card space-y-4 border-dashed">
+      <div>
+        <h2 className="h2 flex items-center gap-2"><Icon name="sparkle" size={18} />Test zoning</h2>
+        <p className="text-sm text-[var(--muted)]">Try the zone rules on pretend customers at real Arcadia houses. Nothing here touches Settings, and real customers already in a zone are never moved.</p>
+      </div>
+
+      <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
+        <div className="text-sm font-semibold">1. Add test customers <span className="font-normal text-[var(--muted)]">· {testCount} now</span></div>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs text-[var(--muted)]">How many<input type="number" min={1} max={1000} className="input w-24 py-1.5" value={count} onChange={(e) => setCount(num(e.target.value, 100))} /></label>
+          <label className="text-xs text-[var(--muted)]">Within (miles of 5240 E Lafayette)<input type="number" min={0.1} max={1.5} step={0.1} className="input w-24 py-1.5" value={radius} onChange={(e) => setRadius(num(e.target.value, 1))} /></label>
+          <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => act(() => addTestCustomers(count, radius), () => setPreview(null))}>Add test customers</button>
+        </div>
+        <p className="text-xs text-[var(--muted)]">Random real houses (OpenStreetMap). Pickup day by area (Tue NE, Wed NW, Thu SW, Fri SE) with about 1 in 8 on a different day.</p>
+      </div>
+
+      <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
+        <div className="text-sm font-semibold">2. Run zoning</div>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs text-[var(--muted)]">Max customers<input type="number" min={1} max={500} className="input w-20 py-1.5" value={rules.cap} onChange={(e) => setRules({ ...rules, cap: num(e.target.value, cap) })} /></label>
+          <label className="text-xs text-[var(--muted)]">Max miles across<input type="number" min={0.05} max={5} step={0.05} className="input w-20 py-1.5" value={rules.maxMiles} onChange={(e) => setRules({ ...rules, maxMiles: num(e.target.value, maxMiles) })} /></label>
+          <label className="text-xs text-[var(--muted)]">Smallest zone<input type="number" min={1} max={50} className="input w-20 py-1.5" value={rules.minSize} onChange={(e) => setRules({ ...rules, minSize: num(e.target.value, 3) })} /></label>
+          <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => start(async () => { setMsg(null); setPreview(await previewZoning(rules)); })}>{pending ? "Working…" : "Run zoning"}</button>
+        </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>
+        <p className="text-xs text-[var(--muted)]">Groups each pickup day into tight clusters that follow the rules, keeps zones from crossing Camelback, Indian School, 44th, 52nd, 56th St and the canals, then evens them out. Houses inside an existing zone can only join that zone.</p>
+      </div>
+
+      {preview && (
+        <div className="space-y-3">
+          <ZonesOverviewMap zones={mapZones} pins={mapPins} />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="stat-tile px-2 py-2"><div className="text-xl font-bold num">{preview.zones.length}</div><div className="text-xs text-[var(--muted)]">zones made</div></div>
+            <div className="stat-tile px-2 py-2"><div className="text-xl font-bold num">{placed} / {preview.considered}</div><div className="text-xs text-[var(--muted)]">placed</div></div>
+            <div className="stat-tile px-2 py-2"><div className="text-xl font-bold num">{fills.length ? `${Math.min(...fills)}–${Math.max(...fills)}` : "–"}</div><div className="text-xs text-[var(--muted)]">per zone (avg {fills.length ? (placed && fills.reduce((a, b) => a + b, 0) / fills.length).toFixed(1) : "–"})</div></div>
+            <div className={`stat-tile px-2 py-2 ${waiting ? "text-red-600" : ""}`}><div className="text-xl font-bold num">{waiting}</div><div className="text-xs text-[var(--muted)]">need a zone</div></div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {preview.zones.map((z) => (
+              <span key={z.name} className="pill text-xs" style={{ background: `${z.color}1f`, color: z.color }}>{z.name} · {z.n}/{rules.cap} · {z.span} mi</span>
+            ))}
+          </div>
+          {preview.joins.length > 0 && <p className="text-sm">Joined existing zones: {preview.joins.map((j) => `${j.zoneName} +${j.n}`).join(", ")}</p>}
+          {preview.needs.length > 0 && (
+            <div className="text-sm"><div className="font-semibold text-red-600">Why {waiting} need a zone</div>
+              <ul className="list-disc pl-5">{preview.needs.map((n) => <li key={n.reason}>{n.n} · {n.reason}</li>)}</ul></div>
+          )}
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => act(() => applyZoning(rules), () => setPreview(null))}>Apply</button>
+            <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => setPreview(null)}>Discard</button>
+          </div>
+          <p className="text-xs text-[var(--muted)]">Apply replaces the earlier test zones with these.{rules.includeReal ? " Real customers without a zone get placed too." : " Only test customers are placed."}</p>
+        </div>
+      )}
+
+      <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
+        <div className="text-sm font-semibold">3. Clear test data</div>
+        {demoCount > 0 && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={alsoDemo} onChange={(e) => setAlsoDemo(e.target.checked)} />Also remove the {demoCount} pretend door-knocking customers (changes the demo leaderboard and payouts)</label>}
+        <button type="button" className="btn-secondary py-2 text-red-600" disabled={pending} onClick={() => { if (confirm(`Remove all test customers and test zones${alsoDemo ? ` and ${demoCount} pretend door-knocking customers` : ""}?`)) act(() => clearTestData(alsoDemo), () => setPreview(null)); }}>Clear test data</button>
+      </div>
+
+      {msg?.ok && <p className="text-sm font-medium text-emerald-700">{msg.ok}</p>}
+      {msg?.error && <p className="text-sm font-medium text-red-600">{msg.error}</p>}
+    </section>
+  );
+}

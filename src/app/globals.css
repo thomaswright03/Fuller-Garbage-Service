@@ -415,3 +415,4 @@ html[data-theme="dark"] .crew-pin, html[data-theme="dark"] .crew-pin-badge { bor
 html[data-theme="dark"] .crew-new-chip { color: #7dd3fc; }
 .leaflet-tooltip.zone-label { background: rgba(17,24,39,.82); color: #fff; border: 0; border-radius: 8px; font-weight: 600; font-size: 11px; padding: 1px 6px; box-shadow: none; }
 .leaflet-tooltip.zone-label::before { display: none; }
+.labels-off .leaflet-tooltip.zone-label { display: none; }

@@ -1,0 +1,127 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { requireOwner } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { planZones, type FixedZone, type PlanPoint, type PlanResult } from "@/lib/zonePlan";
+import { distKm, SERVICE_CENTER, type LatLng } from "@/lib/util";
+import housesFile from "@/data/arcadia-houses.json";
+import barriersFile from "@/data/arcadia-barriers.json";
+
+/** Test data made from this panel. 'demo-zoning' is the earlier grid test, cleared along with it. */
+const TEST_TAGS = ["zone-test", "demo-zoning"];
+/** Pretend door-knocking customers from the demo seeds. Only removed when the owner ticks the box. */
+const DEMO_TAGS = ["demo-leaderboard", "demo-seed"];
+const COLORS = ["#2563eb", "#9333ea", "#ea580c", "#0d9488", "#db2777", "#4f46e5", "#65a30d", "#0891b2", "#b45309", "#be123c"];
+
+export type TestParams = { cap: number; maxMiles: number; minSize: number; includeReal: boolean };
+export type Preview = {
+  zones: { name: string; day: string; color: string; polygon: LatLng[]; n: number; span: number; pins: LatLng[] }[];
+  joins: { zoneName: string; n: number }[];
+  needs: { reason: string; n: number }[];
+  needPins: { lat: number; lng: number; reason: string }[];
+  considered: number;
+  error?: string;
+};
+
+const clamp = (n: number, lo: number, hi: number, d: number) => (Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d);
+const miles = (a: LatLng, b: LatLng) => distKm(a, b) * 0.621371;
+
+/** Mostly the city's day for that part of the neighborhood, with about 1 in 8 houses on another day. */
+function pickupDay(lat: number, lng: number): string {
+  const [cy, cx] = SERVICE_CENTER;
+  let d = lat > cy ? (lng > cx ? "Tuesday" : "Wednesday") : lng < cx ? "Thursday" : "Friday";
+  if (Math.random() < 0.12) {
+    const other = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].filter((x) => x !== d);
+    d = other[Math.floor(Math.random() * other.length)];
+  }
+  return d;
+}
+
+export async function addTestCustomers(count: number, radiusMiles: number): Promise<{ ok?: string; error?: string }> {
+  await requireOwner();
+  const n = clamp(Math.round(count), 1, 1000, 100), r = clamp(radiusMiles, 0.1, 1.5, 1);
+  const sql = await db();
+  const taken = new Set((await sql<{ a: string }[]>`select lower(split_part(address, ',', 1)) as a from clients`).map((x) => x.a));
+  const pool = (housesFile.houses as [string, number, number][]).filter(([a, lat, lng]) => !taken.has(a.toLowerCase()) && miles([lat, lng], SERVICE_CENTER) <= r);
+  if (!pool.length) return { error: "No more real houses left in that radius. Clear the test data or widen the radius." };
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const first = ["Alex", "Brooke", "Carmen", "Derek", "Elena", "Felix", "Gwen", "Hector", "Isla", "Jack", "Kendra", "Liam", "Marisol", "Noah", "Olivia", "Pablo", "Quinn", "Rosa", "Sam", "Tessa", "Victor", "Willa"];
+  const last = ["Alvarez", "Bennett", "Castillo", "Dawson", "Ellis", "Flores", "Hughes", "Ibarra", "Keller", "Lambert", "Morales", "Nash", "Ortiz", "Porter", "Reyes", "Sloan", "Torres", "Vance", "Walsh", "Young"];
+  const rnd = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+  const rows = pool.slice(0, n).map(([a, lat, lng]) => {
+    const day = pickupDay(lat, lng);
+    return { name: `${rnd(first)} ${rnd(last)}`, address: `${a}, Phoenix, AZ 85018`, lat, lng, garbage_day: day, recycling_day: day, cans: rnd([1, 2, 2, 2, 3]), notes: "zone-test", status: "active", monthly_price: 25, start_date: new Date(Date.now() - Math.floor(Math.random() * 60) * 864e5).toISOString().slice(0, 10) };
+  });
+  await sql`insert into clients ${sql(rows)}`;
+  revalidatePath("/owner", "layout");
+  return { ok: `Added ${rows.length} test customers at real houses${rows.length < n ? ` (only ${rows.length} houses were left in that radius)` : ""}.` };
+}
+
+async function buildPlan(p: TestParams): Promise<{ plan: PlanResult; byId: Map<number, PlanPoint>; testZoneIds: number[] }> {
+  const sql = await db();
+  const testZones = await sql<{ id: number }[]>`select id from zones where notes = any(${TEST_TAGS})`;
+  const testZoneIds = testZones.map((z) => z.id);
+  // Who gets planned: every test customer, plus (if ticked) real customers who have no zone yet.
+  // Real customers already in a zone are never moved.
+  const pts = await sql<PlanPoint[]>`
+    select id, lat, lng, garbage_day as day from clients
+    where status <> 'cancelled' and lat is not null
+      and (notes = any(${TEST_TAGS}) or (${p.includeReal} and zone_id is null) or zone_id = any(${testZoneIds}))`;
+  const ids = pts.map((x) => x.id);
+  const fixedRaw = await sql<{ id: number; name: string; polygon: LatLng[]; pickup_day: string | null }[]>`select id, name, polygon, pickup_day from zones where coalesce(notes, '') <> all(${TEST_TAGS})`;
+  const mem = await sql<{ zone_id: number; lat: number; lng: number; garbage_day: string | null }[]>`
+    select zone_id, lat, lng, garbage_day from clients where zone_id is not null and status <> 'cancelled' and lat is not null and not (id = any(${ids}))`;
+  const fixed: FixedZone[] = fixedRaw.map((z) => {
+    const m = mem.filter((x) => x.zone_id === z.id);
+    return { id: z.id, name: z.name, polygon: z.polygon || [], day: z.pickup_day || m.find((x) => x.garbage_day)?.garbage_day || null, members: m.map((x) => [x.lat, x.lng] as LatLng) };
+  });
+  const barriers = (barriersFile.lines as unknown as { pts: LatLng[] }[]).map((l) => l.pts);
+  const plan = planZones(pts, fixed, { cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers });
+  return { plan, byId: new Map(pts.map((x) => [x.id, x])), testZoneIds };
+}
+
+const norm = (p: TestParams): TestParams => ({ cap: clamp(Math.round(p.cap), 1, 500, 20), maxMiles: clamp(p.maxMiles, 0.05, 5, 0.5), minSize: clamp(Math.round(p.minSize), 1, 50, 3), includeReal: !!p.includeReal });
+
+export async function previewZoning(params: TestParams): Promise<Preview> {
+  await requireOwner();
+  const p = norm(params);
+  const { plan, byId } = await buildPlan(p);
+  const reasons: Record<string, number> = {};
+  for (const n of plan.needs) reasons[n.reason] = (reasons[n.reason] || 0) + 1;
+  return {
+    zones: plan.zones.map((z, i) => ({ name: z.name, day: z.day, color: COLORS[i % COLORS.length], polygon: z.polygon, n: z.ids.length, span: z.span, pins: z.ids.map((id) => [byId.get(id)!.lat, byId.get(id)!.lng] as LatLng) })),
+    joins: plan.joins.map((j) => ({ zoneName: j.zoneName, n: j.ids.length })),
+    needs: Object.entries(reasons).map(([reason, n]) => ({ reason, n })).sort((a, b) => b.n - a.n),
+    needPins: plan.needs.map((n) => ({ lat: byId.get(n.id)!.lat, lng: byId.get(n.id)!.lng, reason: n.reason })),
+    considered: byId.size,
+  };
+}
+
+export async function applyZoning(params: TestParams): Promise<{ ok?: string; error?: string }> {
+  await requireOwner();
+  const p = norm(params);
+  const { plan, testZoneIds } = await buildPlan(p);
+  const sql = await db();
+  await sql.begin(async (tx) => {
+    await tx`update clients set zone_id = null where zone_id = any(${testZoneIds})`;
+    await tx`delete from zones where id = any(${testZoneIds})`;
+    for (const [i, z] of plan.zones.entries()) {
+      const [row] = await tx<{ id: number }[]>`insert into zones (name, color, polygon, flat_rate, pickup_day, notes) values (${z.name}, ${COLORS[i % COLORS.length]}, ${tx.json(z.polygon)}, 0, ${z.day}, 'zone-test') returning id`;
+      await tx`update clients set zone_id = ${row.id} where id = any(${z.ids})`;
+    }
+    for (const j of plan.joins) await tx`update clients set zone_id = ${j.zoneId} where id = any(${j.ids}) and zone_id is null`;
+    for (const n of plan.needs) await tx`update clients set zone_id = null where id = ${n.id} and notes = any(${TEST_TAGS})`;
+  });
+  revalidatePath("/", "layout");
+  return { ok: `Applied: ${plan.zones.length} test zones made, ${plan.needs.length} waiting in Needs a zone.` };
+}
+
+export async function clearTestData(alsoDemo: boolean): Promise<{ ok?: string; error?: string }> {
+  await requireOwner();
+  const sql = await db();
+  const tags = alsoDemo ? [...TEST_TAGS, ...DEMO_TAGS] : TEST_TAGS;
+  const c = await sql`delete from clients where notes = any(${tags})`;
+  const z = await sql`delete from zones where notes = any(${TEST_TAGS})`;
+  revalidatePath("/", "layout");
+  return { ok: `Removed ${c.count} test customers and ${z.count} test zones.` };
+}

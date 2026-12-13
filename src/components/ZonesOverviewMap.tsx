@@ -29,6 +29,10 @@ export default function ZonesOverviewMap({ zones, pins }: { zones: Z[]; pins: P[
         Lm.circleMarker([p.lat, p.lng], { radius: 5, color: "#fff", weight: 1.5, fillColor: p.color, fillOpacity: 1 }).bindTooltip(esc(p.title)).addTo(map!);
       });
       if (all.length) map.fitBounds(Lm.latLngBounds(all).pad(0.15), { maxZoom: 17 });
+      // Labels only when zoomed in far enough to read them without piling up.
+      const labels = () => el.current?.classList.toggle("labels-off", map!.getZoom() < 15);
+      map.on("zoomend", labels);
+      labels();
     })();
     return () => { gone = true; map?.remove(); };
   }, [zones, pins]);

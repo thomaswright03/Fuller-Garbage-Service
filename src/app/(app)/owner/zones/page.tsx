@@ -6,6 +6,7 @@ import { streetOrder, type LatLng } from "@/lib/util";
 import Icon from "@/components/Icon";
 import ZonesOverviewMap from "@/components/ZonesOverviewMap";
 import { MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } from "@/components/ZoneTools";
+import ZoneTestPanel from "@/components/ZoneTestPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,11 @@ export default async function Zones() {
   const needs = clients.filter((c) => c.zone_id == null);
   const lite = cards.map((c) => ({ id: c.z.id, name: c.z.name, n: c.n, pickup_day: c.z.pickup_day || c.days[0] || null }));
   const short = (d: string | null) => (d ? d.slice(0, 3) : "any day");
+  // Map labels stay short, e.g. "B5 · Tue 6/20" or "Tue-3 · 6/20".
+  const code = (name: string) => { const n = name.replace(/\s*\(demo\)\s*/i, "").replace(/^Arcadia /, ""); return n.length > 14 ? `${n.slice(0, 13)}…` : n; };
+  const label = (name: string, day: string | null, n: number) => { const d = short(day); return `${code(name)} · ${name.includes(d) ? "" : `${d} `}${n}/${cap}`; };
+  const counts = (await sql<{ test: number; demo: number }[]>`select count(*) filter (where notes in ('zone-test', 'demo-zoning'))::int as test, count(*) filter (where notes in ('demo-leaderboard', 'demo-seed'))::int as demo from clients`)[0];
+  const unzonedReal = clients.filter((c) => c.zone_id == null).length - (await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id is null and status <> 'cancelled' and notes in ('zone-test', 'demo-zoning')`)[0].n;
 
   return (
     <div className="space-y-5">
@@ -53,9 +59,11 @@ export default async function Zones() {
       </div>
 
       <ZonesOverviewMap
-        zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: `${short(c.z.pickup_day || c.days[0] || null)} ${c.n}/${cap}`, title: c.z.name }))}
+        zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n), title: c.z.name }))}
         pins={needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone` }))}
       />
+
+      <ZoneTestPanel cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} />
 
       {needs.length > 0 && (
         <section id="needs" className="card space-y-3 border-red-300">
