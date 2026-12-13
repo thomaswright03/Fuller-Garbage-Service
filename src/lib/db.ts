@@ -141,6 +141,7 @@ alter table users add column if not exists payout_handle text;
 alter table users add column if not exists avatar text;
 alter table users add column if not exists nickname text;
 alter table users add column if not exists use_nickname boolean not null default false;
+create unique index if not exists users_nickname_unique on users (lower(nickname)) where nickname is not null;
 create table if not exists pin_deletions (id serial primary key, user_id int references users(id) on delete cascade, lead_id int, deleted_at timestamptz not null default now());
 alter table clients add column if not exists signed_by int references users(id) on delete set null;
 alter table clients add column if not exists ended_on date;

@@ -76,7 +76,15 @@ export async function saveNickname(_: FormState, f: FormData): Promise<FormState
   if (nick.length > 20) return { error: "Keep the nickname to 20 characters or fewer." };
   const use = !!nick && f.get("use_nickname") === "on";
   const sql = await db();
-  await sql`update users set nickname=${nick || null}, use_nickname=${use} where id=${me.id}`;
+  if (nick) {
+    const [taken] = await sql`select 1 from users where (lower(nickname) = lower(${nick}) or lower(name) = lower(${nick}) or lower(username) = lower(${nick})) and id <> ${me.id}`;
+    if (taken) return { error: `"${nick}" is already taken. Try another nickname.` };
+  }
+  try {
+    await sql`update users set nickname=${nick || null}, use_nickname=${use} where id=${me.id}`;
+  } catch {
+    return { error: `"${nick}" is already taken. Try another nickname.` };
+  }
   revalidatePath("/", "layout");
   return { ok: use ? "Saved. The leaderboard shows your nickname." : nick ? "Nickname saved. The leaderboard still shows your name." : "Nickname cleared." };
 }
