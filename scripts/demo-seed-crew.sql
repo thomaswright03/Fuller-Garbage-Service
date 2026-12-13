@@ -6,35 +6,43 @@ delete from clients where notes = 'demo-crew';
 delete from zones where notes = 'demo-crew';
 
 insert into zones (name, color, polygon, flat_rate, notes)
-values ('Val Vista (demo)', '#0ea5e9', '[[33.335,-111.765],[33.335,-111.735],[33.365,-111.735],[33.365,-111.765]]', 0, 'demo-crew');
+values ('Century Ave (demo)', '#0ea5e9', '[[33.3485,-111.764],[33.3485,-111.757],[33.35,-111.757],[33.35,-111.764]]', 0, 'demo-crew');
 
 update users set per_can_rate = 1.50 where username = 'ava';
 insert into employee_zones (user_id, zone_id)
 select u.id, z.id from users u, zones z where u.username = 'ava' and z.notes = 'demo-crew';
 
--- Days relative to "today" in Arizona, so the runs always have stops.
+-- One street, lots of customers: 20 houses on E Century Ave (between Elliot Rd and Gilbert High), all picked up tomorrow, so
+-- tonight's "To the curb" run is a single walk down the block. Odd numbers on the north
+-- side, even on the south. Days are relative to "today" in Arizona.
 with d as (select (now() at time zone 'America/Phoenix')::date as t),
-names(i, name, street, cans, note, offs, rec) as (values
-  (1,'Rivera Family','1412 E Elgin St',2,'Gate code 4417. Bins on the left side.',1,1),
-  (2,'Dana Whitfield','1438 E Elgin St',1,null,1,1),
-  (3,'The Okafors','1465 E Elgin St',3,'Dog in the yard. Wait for the side gate to latch.',1,1),
-  (4,'Marcus Bell','1503 E Kent Ave',2,null,1,3),
-  (5,'Priya Nair','1527 E Kent Ave',2,'Bins behind the RV. Squeeze past on the right.',1,1),
-  (6,'Hoffman Residence','1544 E Kent Ave',1,null,1,4),
-  (7,'Ruth & Al Gomez','1581 E Kent Ave',2,'Put cans back in the garage. Side door is unlocked.',1,1),
-  (8,'Kenji Watanabe','1410 E Ray Rd',2,null,0,0),
-  (9,'Lopez Family','1436 E Ray Rd',3,'Gate code 2290.',0,0),
-  (10,'Sarah Brennan','1462 E Ray Rd',1,null,0,2),
-  (11,'Tom Becker','1488 E Ray Rd',2,'Bins go back on the north side of the house.',0,0),
-  (12,'The Abernathys','1515 E Saddle Ct',2,null,0,0),
-  (13,'Jo Delgado','1540 E Saddle Ct',1,null,0,5),
-  (14,'Ivan Petrov','1566 E Saddle Ct',2,null,3,3),
-  (15,'Grace Kim','1590 E Saddle Ct',2,'Cul-de-sac: park at the end and walk.',4,4))
+names(i, name, cans, note, rec) as (values
+  (1,'Rivera Family',2,'Gate code 4417. Bins on the left side.',1),
+  (2,'Dana Whitfield',1,null,1),
+  (3,'The Okafors',3,'Dog in the yard. Wait for the side gate to latch.',1),
+  (4,'Marcus Bell',2,null,3),
+  (5,'Priya Nair',2,'Bins behind the RV. Squeeze past on the right.',1),
+  (6,'Hoffman Residence',1,null,1),
+  (7,'Ruth & Al Gomez',2,'Cans go back in the garage. Side door is unlocked.',1),
+  (8,'Kenji Watanabe',2,null,3),
+  (9,'Lopez Family',3,'Gate code 2290.',1),
+  (10,'Sarah Brennan',1,null,1),
+  (11,'Tom Becker',2,null,3),
+  (12,'The Abernathys',2,null,1),
+  (13,'Jo Delgado',1,null,1),
+  (14,'Ivan Petrov',2,'Bins are around the north side of the house.',3),
+  (15,'Grace Kim',2,null,1),
+  (16,'Omar Haddad',2,null,1),
+  (17,'The Lindqvists',3,null,3),
+  (18,'Bev Tran',1,'Elderly. Please roll cans all the way to the porch.',1),
+  (19,'Chris Mahoney',2,null,1),
+  (20,'Nguyen Family',2,null,3))
 insert into clients (name, address, lat, lng, garbage_day, recycling_day, cans, access_notes, notes, status, zone_id, start_date, monthly_price)
-select n.name, n.street || ', Gilbert, AZ',
-  33.338 + (n.i % 5) * 0.005 + (n.i * 7 % 3) * 0.0012,
-  -111.762 + (n.i / 5) * 0.008 + (n.i * 3 % 4) * 0.0011,
-  trim(to_char(d.t + n.offs, 'Day')), trim(to_char(d.t + n.rec, 'Day')),
+select n.name,
+  (1500 + ((n.i + 1) / 2) * 12 + (n.i % 2)) || ' E Century Ave, Gilbert, AZ',
+  33.34956 + case when n.i % 2 = 1 then 0.00012 else -0.00012 end,
+  -111.76370 + ((n.i + 1) / 2) * 0.00055,
+  trim(to_char(d.t + 1, 'Day')), trim(to_char(d.t + n.rec, 'Day')),
   n.cans, n.note, 'demo-crew', 'active', (select id from zones where notes = 'demo-crew'), d.t - 60, 25
 from names n, d;
 
