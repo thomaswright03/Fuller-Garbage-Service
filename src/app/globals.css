@@ -81,3 +81,6 @@ html[data-theme="dark"] .card { border-color: #2f3a32; }
 html[data-theme="dark"] .divide-y > :not(:last-child) { border-color: #2f3a32; }
 html[data-theme="dark"] .bg-gray-900 { background-color: #f3f4f6; color: #111827; }
 html[data-theme="dark"] .leaflet-container { filter: brightness(0.75) contrast(1.1); }
+
+/* Knock page: map uses the full width next to the sidebar. */
+main:has(.knock-full) { max-width: none; padding-top: 0.75rem; }
