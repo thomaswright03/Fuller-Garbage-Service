@@ -12,7 +12,8 @@ import streetsFile from "@/data/arcadia-streets.json";
 const TEST_TAGS = ["zone-test", "demo-zoning"];
 /** Pretend door-knocking customers from the demo seeds. Only removed when the owner ticks the box. */
 const DEMO_TAGS = ["demo-leaderboard", "demo-seed"];
-const COLORS = ["#2563eb", "#9333ea", "#ea580c", "#0d9488", "#db2777", "#4f46e5", "#65a30d", "#0891b2", "#b45309", "#be123c"];
+// Distinct colors so neighboring zones are easy to tell apart. No red: red means "needs a zone".
+const COLORS = ["#2563eb", "#9333ea", "#ea580c", "#0d9488", "#db2777", "#65a30d", "#0891b2", "#b45309", "#4f46e5", "#a16207", "#be185d", "#0f766e"];
 
 export type TestParams = { cap: number; maxMiles: number; minSize: number; includeReal: boolean };
 export type Preview = {

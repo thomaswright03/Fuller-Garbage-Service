@@ -2,7 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "./Icon";
-import ZonesOverviewMap, { DAY_COLORS } from "./ZonesOverviewMap";
+import ZonesOverviewMap from "./ZonesOverviewMap";
 import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, type Preview } from "@/app/zoneTest";
 
 /**
@@ -99,7 +99,7 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
             <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3">Zone (street · house numbers)</th><th className="pr-3">Day</th><th className="pr-3">Houses</th><th className="pr-3">End to end</th><th>Streets</th></tr></thead>
             <tbody>{preview.zones.map((z) => (
               <tr key={z.name} className="border-t border-[var(--border)]">
-                <td className="py-1.5 pr-3 font-medium"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: DAY_COLORS[z.day] || z.color }} />{z.name}</td>
+                <td className="py-1.5 pr-3 font-medium"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: z.color }} />{z.name}</td>
                 <td className="pr-3">{z.day.slice(0, 3)}</td>
                 <td className={`pr-3 num ${z.n >= rules.cap ? "font-semibold text-red-600" : ""}`}>{z.n}/{rules.cap}</td>
                 <td className="pr-3 num">{z.span} mi</td>

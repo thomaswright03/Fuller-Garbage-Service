@@ -11,7 +11,7 @@ export const DAY_COLORS: Record<string, string> = { Monday: "#64748b", Tuesday: 
 
 /**
  * Zones on the map. Street zones are drawn as thick lines along their street; older drawn zones as outlines.
- * A day filter shows one pickup day at a time; on "All" zones are colored by day so neighbors don't pile up.
+ * Each zone has its own color. A day filter shows one pickup day at a time.
  */
 export default function ZonesOverviewMap({ zones, pins }: { zones: Z[]; pins: P[] }) {
   const el = useRef<HTMLDivElement>(null);
@@ -30,7 +30,7 @@ export default function ZonesOverviewMap({ zones, pins }: { zones: Z[]; pins: P[
       Lm.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       const all: [number, number][] = [];
       shown.forEach((z) => {
-        const color = day === "All" && z.day ? DAY_COLORS[z.day] || z.color : z.color;
+        const color = z.color; // one color per zone; red dots are houses that still need a zone
         const pop = `<b>${esc(z.title || z.name)}</b><br/>${esc(z.label)}`;
         if (z.lines?.length) {
           z.lines.forEach((l, i) => {
@@ -45,7 +45,7 @@ export default function ZonesOverviewMap({ zones, pins }: { zones: Z[]; pins: P[
       });
       shownPins.forEach((p) => {
         all.push([p.lat, p.lng]);
-        Lm.circleMarker([p.lat, p.lng], { radius: 4.5, color: "#fff", weight: 1.5, fillColor: day === "All" && p.day && p.color !== "#dc2626" ? DAY_COLORS[p.day] || p.color : p.color, fillOpacity: 1 }).bindTooltip(esc(p.title)).addTo(map!);
+        Lm.circleMarker([p.lat, p.lng], { radius: 4.5, color: "#fff", weight: 1.5, fillColor: p.color, fillOpacity: 1 }).bindTooltip(esc(p.title)).addTo(map!);
       });
       if (all.length) map.fitBounds(Lm.latLngBounds(all).pad(0.12), { maxZoom: 17 });
       // Labels only when zoomed in far enough to read them without piling up.
@@ -63,7 +63,6 @@ export default function ZonesOverviewMap({ zones, pins }: { zones: Z[]; pins: P[
           {["All", ...days].map((d) => (
             <button key={d} type="button" role="tab" aria-selected={day === d} onClick={() => setDay(d)}
               className={`pill text-xs font-semibold ${day === d ? "bg-[var(--accent)] text-white" : "bg-[var(--surface-2,rgba(0,0,0,.05))]"}`}>
-              {d !== "All" && <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: DAY_COLORS[d] }} />}
               {d === "All" ? "All days" : d.slice(0, 3)} {d !== "All" && <span className="opacity-70">{zones.filter((z) => z.day === d).length}</span>}
             </button>
           ))}
