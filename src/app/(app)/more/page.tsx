@@ -8,7 +8,6 @@ const KNOCKING = [
   { href: "/stats", icon: "chart", t: "Knocking stats", d: "Goals, stats for anyone, and the leaderboard" },
   { href: "/money", icon: "dollar", t: "Royalties", d: "What each knocker has earned, and record payouts" },
   { href: "/turf", icon: "map", t: "Turf", d: "Draw neighborhoods and give them to knockers" },
-  { href: "/pitch", icon: "message", t: "Pitch sheet", d: "The script knockers see. You can edit it" },
 ];
 const LINKS = [
   { href: "/route", icon: "truck", t: "Route", d: "Tonight's and today's stops, in driving order" },

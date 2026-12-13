@@ -22,7 +22,6 @@ function groupsFor(role: string): Group[] {
         { href: "/stats", label: "Knocking stats", icon: "chart" },
         { href: "/money", label: "Royalties", icon: "dollar" },
         { href: "/turf", label: "Turf", icon: "pin" },
-        { href: "/pitch", label: "Pitch sheet", icon: "message" },
         { href: "/leads", label: "Leads", icon: "clipboard" },
       ] },
       { title: "Can crew", items: [{ href: "/route", label: "Route", icon: "truck" }, { href: "/team", label: "Team", icon: "users" }] },
@@ -31,7 +30,7 @@ function groupsFor(role: string): Group[] {
   }
   if (role === "knocker") {
     return [
-      { items: [{ href: "/knock", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/comebacks", label: "Come-backs", icon: "repeat" }, { href: "/stats", label: "Stats", icon: "chart" }, { href: "/pitch", label: "Pitch", icon: "message" }] },
+      { items: [{ href: "/knock", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/comebacks", label: "Come-backs", icon: "repeat" }, { href: "/stats", label: "Stats", icon: "chart" }] },
       { items: [{ href: "/money", label: "Profile & money", icon: "user" }, SETTINGS] },
     ];
   }

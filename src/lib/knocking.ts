@@ -95,25 +95,6 @@ export async function royaltiesFor(userId: number, rate: number) {
   return { clients: rows, earned, paid: p.paid, owed: earned - p.paid, active, monthly: active * rate };
 }
 
-export const DEFAULT_PITCH = `HI, I'M ___ WITH FULLER GARBAGE SERVICE
-"Hi! I'm ___, I live right around here. We take your trash cans to the curb the night before pickup and bring them back up after, every week, so you never have to think about it."
-
-THE PRICE
-$25 a month, garbage and recycling. No contract. Cancel anytime.
-
-CLOSE
-"Want me to put you down to start this week? I just need your name, phone, and which day is garbage day."
-
-COMMON PUSHBACK
-• "We already do it ourselves." → "Totally. Most of our customers did too. It's for the weeks you forget, get home late, or it's 110 out."
-• "Is it safe to leave my gate open?" → "We only need the side gate. Tell us the code or where you keep the cans and we'll close it every time."
-• "Let me think about it." → "No problem. Can I come back Thursday? What time are you usually home?" (Log it as Come back.)
-• "Too expensive." → "It's less than a dollar a day, and you never have to drag a can again."
-
-TIPS
-• Smile, step back from the door, keep it under 30 seconds.
-• Best times: 4–7 PM weekdays, 10 AM–2 PM Saturdays.
-• Mark "No soliciting" houses as Do not knock and move on.`;
 
 export async function getSetting(key: string, fallback = "") {
   const sql = await db();

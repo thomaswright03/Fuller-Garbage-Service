@@ -21,7 +21,6 @@ const KNOCKER = [
   { href: "/comebacks", label: "Come-backs", icon: "repeat" },
   { href: "/stats", label: "Stats", icon: "chart" },
   { href: "/money", label: "Money", icon: "dollar" },
-  { href: "/pitch", label: "Pitch", icon: "message" },
 ];
 
 export default function Nav({ role }: { role: string }) {

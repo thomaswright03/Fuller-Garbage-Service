@@ -420,14 +420,6 @@ export async function setSignedBy(f: FormData) {
   revalidatePath("/", "layout");
 }
 
-export async function savePitch(_: FormState, f: FormData): Promise<FormState> {
-  await requireOwner();
-  const sql = await db();
-  const text = s(f, "pitch") ?? "";
-  await sql`insert into settings (key, value) values ('pitch', ${text}) on conflict (key) do update set value = excluded.value`;
-  revalidatePath("/pitch");
-  return { ok: "Pitch sheet saved." };
-}
 
 export async function saveTurf(payload: { id?: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[] }) {
   await requireOwner();
