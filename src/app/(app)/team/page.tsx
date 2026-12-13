@@ -22,7 +22,7 @@ export default async function TeamPage() {
       <ul className="space-y-2">
         {users.map((u) => {
           const w = week.find((x) => x.user_id === u.id);
-          const rate = u.pay_type === "hourly" ? `${money(u.hourly_rate)}/hr` : u.pay_type === "per_can" ? `${money(u.per_can_rate)}/can` : u.pay_type === "flat_zone" ? "per zone" : "";
+          const rate = u.pay_type === "hourly" ? `${money(u.hourly_rate)}/hr` : u.pay_type === "per_can" ? `${money(u.per_can_rate)}/can` : u.pay_type === "flat_zone" ? "per zone" : u.pay_type === "per_zone" ? "per zone run" : "";
           return (
             <li key={u.id}>
               <Link href={`/team/${u.id}`} className={`card flex justify-between gap-2 ${u.active ? "" : "opacity-50"}`}>

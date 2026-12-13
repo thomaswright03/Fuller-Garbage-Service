@@ -8,6 +8,7 @@ import ZonesOverviewMap from "@/components/ZonesOverviewMap";
 import { MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } from "@/components/ZoneTools";
 import ZoneTestPanel from "@/components/ZoneTestPanel";
 import { houseCounts, knockStreetNames } from "@/lib/knockStreets";
+import { ownerSettings } from "@/lib/owner";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function Zones() {
   await requireOwner();
   const sql = await db();
   const { cap, maxMiles } = await zoneRules();
+  const runPay = (await ownerSettings()).zone_run_pay;
   const zones = await sql<Zone[]>`select id, name, color, polygon, pickup_day, lines from zones order by name`;
   const clients = await sql<C[]>`select id, name, address, lat, lng, cans, garbage_day, zone_id from clients where status <> 'cancelled' order by coalesce(start_date, created_at::date) desc, id desc`;
   const crew = await sql<{ id: number; name: string }[]>`select id, name from users where active and role = 'employee' order by name`;
@@ -54,7 +56,7 @@ export default async function Zones() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="h1">Zones</h1>
-          <p className="muted">Each zone is one pickup day: one curb run and one back-up run. Up to {cap} customers and {maxMiles} mi across (change these in Settings). A house is in one zone only.</p>
+          <p className="muted">Each zone is one pickup day: one curb run and one back-up run. Up to {cap} customers and {maxMiles} mi across, ${runPay} crew pay per run (change these in Settings). A house is in one zone only.</p>
         </div>
         <Link href="/owner/zones/map" className="btn-secondary py-2"><Icon name="map" size={16} />Draw or edit outlines</Link>
       </div>
@@ -110,6 +112,7 @@ export default async function Zones() {
               {heavy && <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700"><Icon name="flag" size={13} />Much heavier than your other zones ({c.n} vs about {median}). Think about splitting it.</p>}
               {c.days.length > 1 && <p className="text-xs font-medium text-red-600">Mixed pickup days here ({c.days.join(", ")}). Move customers so the zone has one day.</p>}
               <div><div className="text-xs font-semibold text-[var(--muted)] mb-1">Crew</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
+              <p className="text-xs text-[var(--muted)]">Crew pay: <b className="text-[var(--text)]">${runPay}</b> per run (curb run and back-up run each). Change it in Settings.</p>
               <div className="flex items-center gap-4 text-sm">
                 <Link href={`/owner/crew/routes?zone=${c.z.id}`} className="font-semibold text-[var(--accent-text)]">Stop order</Link>
                 <SplitZone zone={lite.find((l) => l.id === c.z.id)!} houses={c.mine.map((m) => ({ id: m.id, address: m.address, name: m.name, garbage_day: m.garbage_day }))} />

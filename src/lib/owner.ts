@@ -12,13 +12,15 @@ export type OwnerSettings = {
   alert_in: string; // "19:00": back-up run should be finished by
   zone_cap: number;
   zone_max_miles: number;
+  /** Crew pay for one zone run (pay type "Per zone run"). */
+  zone_run_pay: number;
 };
 
-const DEFAULTS: OwnerSettings = { business_name: "The Garbage Service", monthly_price: MONTHLY_PRICE, payout_day: PAYOUT_DAY, alert_out: "21:00", alert_in: "19:00", zone_cap: 20, zone_max_miles: 0.5 };
+const DEFAULTS: OwnerSettings = { business_name: "The Garbage Service", monthly_price: MONTHLY_PRICE, payout_day: PAYOUT_DAY, alert_out: "21:00", alert_in: "19:00", zone_cap: 20, zone_max_miles: 0.5, zone_run_pay: 20 };
 
 export async function ownerSettings(): Promise<OwnerSettings> {
   const sql = await db();
-  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('business_name','monthly_price','payout_day','alert_out','alert_in','zone_cap','zone_max_miles')`;
+  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('business_name','monthly_price','payout_day','alert_out','alert_in','zone_cap','zone_max_miles','zone_run_pay')`;
   const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
     business_name: m.business_name || DEFAULTS.business_name,
@@ -28,6 +30,7 @@ export async function ownerSettings(): Promise<OwnerSettings> {
     alert_in: m.alert_in || DEFAULTS.alert_in,
     zone_cap: Number(m.zone_cap) || DEFAULTS.zone_cap,
     zone_max_miles: Number(m.zone_max_miles) || DEFAULTS.zone_max_miles,
+    zone_run_pay: m.zone_run_pay != null && m.zone_run_pay !== "" ? Number(m.zone_run_pay) : DEFAULTS.zone_run_pay,
   };
 }
 

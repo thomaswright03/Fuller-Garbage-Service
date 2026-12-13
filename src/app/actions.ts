@@ -711,8 +711,10 @@ export async function saveOwnerSettings(_: FormState, f: FormData): Promise<Form
   const cap = Number(f.get("zone_cap")), maxMi = Number(f.get("zone_max_miles"));
   if (!(Number.isInteger(cap) && cap >= 1 && cap <= 500)) return { error: "Customers per zone should be a whole number." };
   if (!(maxMi > 0 && maxMi <= 50)) return { error: "The zone size limit doesn't look right." };
+  const runPay = Number(f.get("zone_run_pay"));
+  if (!(runPay >= 0 && runPay <= 1000)) return { error: "Pay per zone run doesn't look right." };
   const sql = await db();
-  for (const [k, v] of [["business_name", name], ["monthly_price", String(price)], ["payout_day", String(day)], ["alert_out", out], ["alert_in", inn], ["zone_cap", String(cap)], ["zone_max_miles", String(maxMi)]]) {
+  for (const [k, v] of [["business_name", name], ["monthly_price", String(price)], ["payout_day", String(day)], ["alert_out", out], ["alert_in", inn], ["zone_cap", String(cap)], ["zone_max_miles", String(maxMi)], ["zone_run_pay", String(runPay)]]) {
     await sql`insert into settings (key, value) values (${k}, ${v}) on conflict (key) do update set value = excluded.value`;
   }
   revalidatePath("/", "layout");

@@ -16,7 +16,7 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [count, setCount] = useState(100);
   const [radius, setRadius] = useState(1);
-  const [rules, setRules] = useState({ cap, maxMiles, minSize: 3, includeReal: false });
+  const [rules, setRules] = useState({ cap, maxMiles, minSize: 3, includeReal: false, fill: true });
   const [previews, setPreviews] = useState<Partial<Record<Method, Preview>>>({});
   const [method, setMethod] = useState<Method>("street");
   const preview = previews[method] || null;
@@ -26,7 +26,7 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
   const stats = (p?: Preview) => {
     if (!p) return null;
     const f = p.zones.map((z) => z.n), placedN = f.reduce((a, b) => a + b, 0) + p.joins.reduce((a, j) => a + j.n, 0);
-    return { zones: p.zones.length, placed: `${placedN} / ${p.considered}`, sizes: f.length ? `${Math.min(...f)} / ${(f.reduce((a, b) => a + b, 0) / f.length).toFixed(1)} / ${Math.max(...f)}` : "–", span: f.length ? `${(p.zones.reduce((a, z) => a + z.span, 0) / f.length).toFixed(2)} mi` : "–", need: p.needs.reduce((a, n) => a + n.n, 0), full: p.zones.filter((z) => z.n >= rules.cap).length, secs: `${p.seconds}s` };
+    return { zones: p.zones.length, placed: `${placedN} / ${p.considered}`, sizes: f.length ? `${Math.min(...f)} / ${(f.reduce((a, b) => a + b, 0) / f.length).toFixed(1)} / ${Math.max(...f)}` : "–", span: f.length ? `${(p.zones.reduce((a, z) => a + z.span, 0) / f.length).toFixed(2)} mi` : "–", need: p.needs.reduce((a, n) => a + n.n, 0), full: p.zones.filter((z) => z.n >= rules.cap).length, over: p.zones.filter((z) => z.span > rules.maxMiles).length, secs: `${p.seconds}s` };
   };
   const cmp = { street: stats(previews.street), ortools: stats(previews.ortools) };
   const [alsoDemo, setAlsoDemo] = useState(false);
@@ -89,13 +89,14 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
         <div className="text-sm font-semibold">2. Run zoning</div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-[var(--muted)]">Max customers<input type="number" min={1} max={500} className="input w-20 py-1.5" value={rules.cap} onChange={(e) => setRules({ ...rules, cap: num(e.target.value, cap) })} /></label>
-          <label className="text-xs text-[var(--muted)]">Max miles across<input type="number" min={0.05} max={5} step={0.05} className="input w-20 py-1.5" value={rules.maxMiles} onChange={(e) => setRules({ ...rules, maxMiles: num(e.target.value, maxMiles) })} /></label>
-          <label className="text-xs text-[var(--muted)]">Smallest zone<input type="number" min={1} max={50} className="input w-20 py-1.5" value={rules.minSize} onChange={(e) => setRules({ ...rules, minSize: num(e.target.value, 3) })} /></label>
+          <label className="text-xs text-[var(--muted)]">{rules.fill ? "Distance goal (mi)" : "Max miles across"}<input type="number" min={0.05} max={5} step={0.05} className="input w-20 py-1.5" value={rules.maxMiles} onChange={(e) => setRules({ ...rules, maxMiles: num(e.target.value, maxMiles) })} /></label>
+          {!rules.fill && <label className="text-xs text-[var(--muted)]">Smallest zone<input type="number" min={1} max={50} className="input w-20 py-1.5" value={rules.minSize} onChange={(e) => setRules({ ...rules, minSize: num(e.target.value, 3) })} /></label>}
           <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => run("street")}>{running === "street" ? "Working…" : "Run zoning (street)"}</button>
           <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => run("ortools")}>{running === "ortools" ? "OR-Tools thinking (~10s)…" : "Run zoning (OR-Tools)"}</button>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>
-        <p className="text-xs text-[var(--muted)]">Builds zones street by street: each street&apos;s houses in order, cut into stretches of up to the max, then short stretches joined to nearby streets with the same pickup day. Zones never cross Camelback, Indian School, 44th, 52nd, 56th St or the canals. Houses inside an existing zone can only join that zone.</p>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.fill} onChange={(e) => setRules({ ...rules, fill: e.target.checked })} />Fill every zone to {rules.cap} (pay is per zone). One leftover zone per pickup day.</label>
+        <p className="text-xs text-[var(--muted)]">{rules.fill ? "Each pickup day's houses are put in one walking order (street by street; OR-Tools finds the shortest walk) and cut every " + rules.cap + " houses. Distance is a goal: zones over it get a warning instead of being refused. " : ""}Builds zones street by street: each street&apos;s houses in order, cut into stretches of up to the max, then short stretches joined to nearby streets with the same pickup day. Zones never cross Camelback, Indian School, 44th, 52nd, 56th St or the canals. Houses inside an existing zone can only join that zone.</p>
       </div>
 
       {(cmp.street || cmp.ortools) && (
@@ -109,7 +110,7 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
             <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3">Same 100 houses, same rules</th><th className="pr-3">Street method</th><th>OR-Tools</th></tr></thead>
               <tbody>
-                {([["Zones made", "zones"], ["Placed", "placed"], ["Smallest / average / biggest", "sizes"], ["Full zones (at the max)", "full"], ["Average end to end", "span"], ["Need a zone", "need"], ["Time to run", "secs"]] as const).map(([label, k]) => (
+                {([["Zones made", "zones"], ["Placed", "placed"], ["Smallest / average / biggest", "sizes"], ["Full zones (at the max)", "full"], ["Zones over the distance goal", "over"], ["Average end to end", "span"], ["Need a zone", "need"], ["Time to run", "secs"]] as const).map(([label, k]) => (
                   <tr key={k} className="border-t border-[var(--border)]"><td className="py-1.5 pr-3 text-[var(--muted)]">{label}</td><td className="pr-3 num font-medium">{cmp.street![k]}</td><td className="num font-medium">{cmp.ortools![k]}</td></tr>
                 ))}
               </tbody>
@@ -133,8 +134,8 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
               <tr key={z.name} className="border-t border-[var(--border)]">
                 <td className="py-1.5 pr-3 font-medium"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: z.color }} />{z.name}</td>
                 <td className="pr-3">{z.day.slice(0, 3)}</td>
-                <td className={`pr-3 num ${z.n >= rules.cap ? "font-semibold text-red-600" : ""}`}>{z.n}/{rules.cap}</td>
-                <td className="pr-3 num">{z.span} mi</td>
+                <td className="pr-3 num">{z.n >= rules.cap ? <span className="pill bg-emerald-100 text-emerald-800 text-xs font-semibold">{z.n}/{rules.cap}</span> : <span className="pill bg-amber-100 text-amber-800 text-xs font-semibold">{z.n}/{rules.cap} leftover</span>}</td>
+                <td className="pr-3 num">{z.span} mi{z.span > rules.maxMiles && <span className="ml-1.5 pill bg-red-100 text-red-700 text-[11px]">over {rules.maxMiles}</span>}</td>
                 <td className="text-[var(--muted)]">{z.streets.join(", ")}</td>
               </tr>
             ))}</tbody>

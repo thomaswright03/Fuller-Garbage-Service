@@ -15,6 +15,9 @@ export type PlanPoint = { id: number; lat: number; lng: number; day: string | nu
 export type FixedZone = { id: number; name: string; polygon: LatLng[]; day: string | null; members: LatLng[] };
 export type PlanOpts = {
   cap: number; maxMiles: number; minSize: number; barriers: LatLng[][]; streets: Record<string, LatLng[][]>;
+  /** Pay is per zone, so zones are filled to exactly `cap`: per pickup day, houses in street order cut into
+   *  batches of `cap`, with one leftover zone per day. Distance becomes a goal, not a rule. */
+  fill?: boolean;
   /** Stop after step 1 and return the houses still free to zone (used to hand them to OR-Tools). */
   freeOnly?: boolean;
   /** Zones worked out elsewhere (OR-Tools): house ids per zone, plus houses it left out. Skips steps 2-4. */
@@ -126,6 +129,37 @@ export function streetPiece(houses: LatLng[], lines: LatLng[][] | undefined): La
   return out.length ? out : [houses];
 }
 
+/**
+ * One walking order through all of a day's houses: each street in house-number order, then on to the
+ * nearest end of the next street (same side of major roads first). Cutting it every 20 houses gives
+ * batches that are next to each other on the ground.
+ */
+export function streetSequence<T extends { lat: number; lng: number; street: string; num: number; id: number }>(houses: T[], blocked: (a: LatLng, b: LatLng) => boolean): T[] {
+  const byStreet = new Map<string, T[]>();
+  for (const h of houses) byStreet.set(skey(h.street), [...(byStreet.get(skey(h.street)) || []), h]);
+  const left = [...byStreet.values()].map((l) => l.sort((a, b) => a.num - b.num || a.id - b.id));
+  if (!left.length) return [];
+  // Start with the street whose end is farthest west, so batches sweep across the area.
+  left.sort((a, b) => Math.min(a[0].lng, a[a.length - 1].lng) - Math.min(b[0].lng, b[b.length - 1].lng));
+  let first = left.shift()!;
+  if (first[first.length - 1].lng < first[0].lng) first = [...first].reverse();
+  const out: T[] = [...first];
+  while (left.length) {
+    const end = out[out.length - 1];
+    let best = { i: 0, rev: false, d: Infinity };
+    left.forEach((l, i) => {
+      for (const rev of [false, true]) {
+        const start = rev ? l[l.length - 1] : l[0];
+        const d = mi(ll(end), ll(start)) + (blocked(ll(end), ll(start)) ? 5 : 0);
+        if (d < best.d) best = { i, rev, d };
+      }
+    });
+    const next = left.splice(best.i, 1)[0];
+    out.push(...(best.rev ? [...next].reverse() : next));
+  }
+  return out;
+}
+
 export function planZones(points: PlanPoint[], fixed: FixedZone[], opts: PlanOpts): PlanResult {
   const segs = segments(opts.barriers);
   const blocked = (a: LatLng, b: LatLng) => crossesAny(a, b, segs);
@@ -154,6 +188,16 @@ export function planZones(points: PlanPoint[], fixed: FixedZone[], opts: PlanOpt
     const byId = new Map(free.map((p) => [p.id, p]));
     runs = opts.preset.runs.map((ids) => ids.map((id) => byId.get(id)).filter((p): p is P => !!p)).filter((m) => m.length).map((m) => ({ day: m[0].day!, members: m }));
     needs.push(...opts.preset.unplaced.filter((u) => byId.has(u.id)));
+  } else if (opts.fill) {
+    for (const day of [...new Set(free.map((p) => p.day!))]) {
+      // Sweep across the area (west to east, or south to north if it's taller than wide) and take
+      // the next 20 houses each time: compact side-by-side strips. Inside a strip, walk street by street.
+      const hs = free.filter((p) => p.day === day);
+      const lats = hs.map((h) => h.lat), lngs = hs.map((h) => h.lng);
+      const wide = (Math.max(...lngs) - Math.min(...lngs)) * 0.83 >= Math.max(...lats) - Math.min(...lats);
+      const swept = [...hs].sort((a, b) => (wide ? a.lng - b.lng : a.lat - b.lat) || a.id - b.id);
+      for (let i = 0; i < swept.length; i += opts.cap) runs.push({ day, members: streetSequence(swept.slice(i, i + opts.cap), blocked) });
+    }
   } else {
   // 2. Runs: one street, one day, houses in number order, cut at gaps, major roads, the cap and the distance limit.
   const byStreet = new Map<string, P[]>();

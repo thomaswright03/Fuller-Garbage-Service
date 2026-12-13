@@ -25,7 +25,7 @@ export default async function Payouts() {
   const shifts = await sql<{ id: number; start_at: Date; end_at: Date | null }[]>`select id, start_at, end_at from time_entries where user_id=${me.id} order by start_at desc limit 10`;
   const open = shifts.find((s) => !s.end_at);
   const t = (d: Date) => new Date(d).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
-  const rate = me.pay_type === "hourly" ? `${money(me.hourly_rate)}/hour` : me.pay_type === "per_can" ? `${money(me.per_can_rate)} per can` : me.pay_type === "flat_zone" ? "a flat weekly rate per zone" : "";
+  const rate = me.pay_type === "hourly" ? `${money(me.hourly_rate)}/hour` : me.pay_type === "per_can" ? `${money(me.per_can_rate)} per can` : me.pay_type === "flat_zone" ? "a flat weekly rate per zone" : me.pay_type === "per_zone" ? "a set amount per zone run" : "";
 
   const owner = me.role === "owner";
   const payCard = me.pay_type !== "none" && (

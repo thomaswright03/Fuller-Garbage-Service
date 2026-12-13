@@ -32,6 +32,13 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
   const zones = await sql<{ user_id: number; weekly: number }[]>`
     select ez.user_id, coalesce(sum(coalesce(ez.flat_rate, z.flat_rate)), 0)::float as weekly
     from employee_zones ez join zones z on z.id = ez.zone_id group by ez.user_id`;
+  // Zone runs: each zone + night + run (curb or back-up) where they marked at least one stop done.
+  const runs = await sql<{ user_id: number; runs: number }[]>`
+    select s.user_id, count(distinct (c.zone_id, s.service_date, s.kind))::int as runs from services s join clients c on c.id = s.client_id
+    where s.service_date between ${from} and ${to} and s.user_id is not null and s.status = 'done' and c.zone_id is not null
+    group by s.user_id`;
+  const [rp] = await sql<{ value: string }[]>`select value from settings where key = 'zone_run_pay'`;
+  const runPay = rp && rp.value !== "" ? Number(rp.value) : 20;
   const paid = await sql<{ user_id: number; amt: number }[]>`
     select user_id, coalesce(sum(amount), 0)::float as amt from payouts
     where paid_on between ${from} and ${to} group by user_id`;
@@ -46,6 +53,7 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
     let earned = 0;
     if (u.pay_type === "hourly") earned = h * u.hourly_rate;
     else if (u.pay_type === "per_can") earned = c * u.per_can_rate;
+    else if (u.pay_type === "per_zone") earned = (runs.find((x) => x.user_id === u.id)?.runs || 0) * runPay;
     else if (u.pay_type === "flat_zone") {
       const begin = from > u.since ? from : u.since;
       const days = Math.max(0, daysBetween(begin, end) + 1);
@@ -68,6 +76,7 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
 export const PAY_TYPE_LABEL: Record<string, string> = {
   hourly: "Hourly",
   per_can: "Per can",
+  per_zone: "Per zone run",
   flat_zone: "Flat zone rate",
   none: "No pay (owner)",
 };

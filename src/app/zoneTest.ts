@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { planZones, type FixedZone, type PlanPoint, type PlanResult } from "@/lib/zonePlan";
 import { distKm, SERVICE_CENTER, type LatLng } from "@/lib/util";
 import { allHouses, housesOn, houseCounts, knockStreetNames } from "@/lib/knockStreets";
+import { cityTrashDay } from "@/lib/cityDays";
 import barriersFile from "@/data/arcadia-barriers.json";
 import streetsFile from "@/data/arcadia-streets.json";
 
@@ -17,7 +18,7 @@ const DEMO_TAGS = ["demo-leaderboard", "demo-seed"];
 // Distinct colors so neighboring zones are easy to tell apart. No red: red means "needs a zone".
 const COLORS = ["#2563eb", "#9333ea", "#ea580c", "#0d9488", "#db2777", "#65a30d", "#0891b2", "#b45309", "#4f46e5", "#a16207", "#be185d", "#0f766e"];
 
-export type TestParams = { cap: number; maxMiles: number; minSize: number; includeReal: boolean };
+export type TestParams = { cap: number; maxMiles: number; minSize: number; includeReal: boolean; fill?: boolean };
 export type Preview = {
   zones: { name: string; day: string; color: string; polygon: LatLng[]; lines: LatLng[][]; n: number; span: number; pins: LatLng[]; streets: string[] }[];
   joins: { zoneName: string; n: number }[];
@@ -35,7 +36,7 @@ export type Method = "street" | "ortools";
 const clamp = (n: number, lo: number, hi: number, d: number) => (Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d);
 const miles = (a: LatLng, b: LatLng) => distKm(a, b) * 0.621371;
 
-/** Mostly the city's day for that part of the neighborhood, with about 1 in 8 houses on another day. */
+/** Old made-up days (kept for houses outside the city's data). */
 function pickupDay(lat: number, lng: number): string {
   const [cy, cx] = SERVICE_CENTER;
   let d = lat > cy ? (lng > cx ? "Tuesday" : "Wednesday") : lng < cx ? "Thursday" : "Friday";
@@ -64,14 +65,15 @@ export async function addTestCustomers(count: number, radiusMiles: number, onKno
   const sql = await db();
   const taken = new Set((await sql<{ a: string }[]>`select lower(split_part(address, ',', 1)) as a from clients`).map((x) => x.a));
   const source = onKnockStreets ? housesOn(await knockStreetNames()) : allHouses().filter(([, lat, lng]) => miles([lat, lng], SERVICE_CENTER) <= r);
-  const pool = source.filter(([a]) => !taken.has(a.toLowerCase()));
+  // Only houses inside the City of Phoenix pickup areas (east of 64th St is Scottsdale, which we don't serve yet).
+  const pool = source.filter(([a, lat, lng]) => !taken.has(a.toLowerCase()) && cityTrashDay(lat, lng));
   if (!pool.length) return { error: onKnockStreets ? "Every house on the knock streets already has a customer. Clear the test data or add streets." : "No more real houses left in that radius. Clear the test data or widen the radius." };
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const first = ["Alex", "Brooke", "Carmen", "Derek", "Elena", "Felix", "Gwen", "Hector", "Isla", "Jack", "Kendra", "Liam", "Marisol", "Noah", "Olivia", "Pablo", "Quinn", "Rosa", "Sam", "Tessa", "Victor", "Willa"];
   const last = ["Alvarez", "Bennett", "Castillo", "Dawson", "Ellis", "Flores", "Hughes", "Ibarra", "Keller", "Lambert", "Morales", "Nash", "Ortiz", "Porter", "Reyes", "Sloan", "Torres", "Vance", "Walsh", "Young"];
   const rnd = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
   const rows = pool.slice(0, n).map(([a, lat, lng]) => {
-    const day = pickupDay(lat, lng);
+    const day = cityTrashDay(lat, lng) || pickupDay(lat, lng); // the city's real trash day for that house
     return { name: `${rnd(first)} ${rnd(last)}`, address: `${a}, Phoenix, AZ 85018`, lat, lng, garbage_day: day, recycling_day: day, cans: rnd([1, 2, 2, 2, 3]), notes: "zone-test", status: "active", monthly_price: 25, start_date: new Date(Date.now() - Math.floor(Math.random() * 60) * 864e5).toISOString().slice(0, 10) };
   });
   await sql`insert into clients ${sql(rows)}`;
@@ -112,19 +114,19 @@ async function buildPlan(p: TestParams, method: Method = "street", preset?: Prev
   const barriers = (barriersFile.lines as unknown as { pts: LatLng[] }[]).map((l) => l.pts);
   const streets: Record<string, LatLng[][]> = {};
   for (const [k, v] of Object.entries(streetsFile.streets as unknown as Record<string, LatLng[][]>)) streets[k.toLowerCase()] = [...(streets[k.toLowerCase()] || []), ...v];
-  const base = { cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers, streets };
+  const base = { cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers, streets, fill: p.fill };
   let plan: PlanResult;
   if (preset) {
     plan = planZones(pts, fixed, { ...base, preset: { runs: preset, unplaced: presetUnplaced || [] } });
   } else if (method === "ortools") {
     const free = new Set(planZones(pts, fixed, { ...base, freeOnly: true }).free);
-    const r = await runOrTools({ houses: pts.filter((x) => free.has(x.id)).map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, day: x.day })), cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers, timeLimit: 6 });
+    const r = await runOrTools({ houses: pts.filter((x) => free.has(x.id)).map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, day: x.day })), cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers, timeLimit: 6, fill: p.fill });
     plan = planZones(pts, fixed, { ...base, preset: { runs: r.zones.map((z) => z.ids), unplaced: r.unplaced } });
   } else plan = planZones(pts, fixed, base);
   return { plan, byId: new Map(pts.map((x) => [x.id, x])), testZoneIds };
 }
 
-const norm = (p: TestParams): TestParams => ({ cap: clamp(Math.round(p.cap), 1, 500, 20), maxMiles: clamp(p.maxMiles, 0.05, 5, 0.5), minSize: clamp(Math.round(p.minSize), 1, 50, 3), includeReal: !!p.includeReal });
+const norm = (p: TestParams): TestParams => ({ cap: clamp(Math.round(p.cap), 1, 500, 20), maxMiles: clamp(p.maxMiles, 0.05, 5, 0.5), minSize: clamp(Math.round(p.minSize), 1, 50, 3), includeReal: !!p.includeReal, fill: p.fill !== false });
 
 export async function previewZoning(params: TestParams, method: Method = "street"): Promise<Preview> {
   await requireOwner();
@@ -153,7 +155,7 @@ export async function applyZoning(params: TestParams, preview?: { runs: number[]
   const p = norm(params);
   const { plan, testZoneIds } = await buildPlan(p, "street", preview?.runs, preview?.unplaced);
   // A previewed plan (OR-Tools) is checked against the rules again before it's saved.
-  const bad = plan.zones.find((z) => z.ids.length > p.cap || z.span > p.maxMiles + 0.005);
+  const bad = plan.zones.find((z) => z.ids.length > p.cap || (!p.fill && z.span > p.maxMiles + 0.005));
   if (bad) return { error: `${bad.name} breaks the rules (${bad.ids.length} houses, ${bad.span} mi). Run zoning again.` };
   const sql = await db();
   await sql.begin(async (tx) => {

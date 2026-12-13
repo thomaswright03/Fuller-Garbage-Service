@@ -71,6 +71,7 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
           {[
             { v: "hourly", t: "Hourly", d: "They clock in and out on their phone." },
             { v: "per_can", t: "Per garbage can", d: "Every can they move (to the curb or back up) counts." },
+            { v: "per_zone", t: "Per zone run", d: "A set amount (Settings, $20 to start) for every zone run they finish: curb run and back-up run each count." },
             { v: "flat_zone", t: "Flat zone rate", d: "A set amount each week for each zone they cover." },
             { v: "none", t: "No pay", d: "For the owner or helpers who don't get paid." },
           ].map((o) => (

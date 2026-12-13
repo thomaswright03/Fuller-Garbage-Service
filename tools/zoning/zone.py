@@ -74,6 +74,42 @@ def span(xy):
     return float(d.max())
 
 
+def fill_day(houses, cap, segs_xy, lat0, seconds):
+    """Pay is per zone: one shortest walk through all of the day's houses (OR-Tools TSP), cut every `cap` houses."""
+    n = len(houses)
+    xy = to_xy([h["lat"] for h in houses], [h["lng"] for h in houses], lat0)
+    dist = np.sqrt(((xy[:, None, :] - xy[None, :, :]) ** 2).sum(-1))
+    cost = dist + crossing_matrix(xy, segs_xy) * CROSS_PENALTY_MI
+    scale = 10000
+    m = np.zeros((n + 1, n + 1))
+    m[1:, 1:] = cost
+    M = (m * scale).round().astype(np.int64)
+    mgr = pywrapcp.RoutingIndexManager(n + 1, 1, 0)
+    rt = pywrapcp.RoutingModel(mgr)
+    cb = rt.RegisterTransitCallback(lambda i, j: int(M[mgr.IndexToNode(i), mgr.IndexToNode(j)]))
+    rt.SetArcCostEvaluatorOfAllVehicles(cb)
+    params = pywrapcp.DefaultRoutingSearchParameters()
+    params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+    params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+    params.time_limit.FromMilliseconds(max(500, int(seconds * 1000)))
+    sol = rt.SolveWithParameters(params)
+    order = []
+    idx = rt.Start(0)
+    while sol and not rt.IsEnd(idx):
+        node = mgr.IndexToNode(idx)
+        if node:
+            order.append(node - 1)
+        idx = sol.Value(rt.NextVar(idx))
+    if len(order) < n:
+        order = list(range(n))
+    zones = []
+    for i in range(0, n, cap):
+        piece = order[i:i + cap]
+        walk = float(sum(dist[piece[k], piece[k + 1]] for k in range(len(piece) - 1)))
+        zones.append({"day": houses[piece[0]]["day"], "ids": [houses[k]["id"] for k in piece], "walkMiles": round(walk, 3), "span": round(span(xy[piece]), 3)})
+    return zones, []
+
+
 def solve_day(houses, cap, max_miles, min_size, segs_xy, lat0, seconds):
     n = len(houses)
     xy = to_xy([h["lat"] for h in houses], [h["lng"] for h in houses], lat0)
@@ -155,7 +191,8 @@ def main():
         by_day.setdefault(h["day"], []).append(h)
     zones, unplaced = [], [{"id": h["id"], "reason": "No pickup day on file"} for h in req["houses"] if not h.get("day")]
     for day, hs in sorted(by_day.items()):
-        z, u = solve_day(hs, cap, max_miles, min_size, segs_xy, lat0, total * len(hs) / max(1, len(houses)))
+        secs = total * len(hs) / max(1, len(houses))
+        z, u = fill_day(hs, cap, segs_xy, lat0, secs) if req.get("fill") else solve_day(hs, cap, max_miles, min_size, segs_xy, lat0, secs)
         zones += z
         unplaced += u
     json.dump({"zones": zones, "unplaced": unplaced}, sys.stdout)
