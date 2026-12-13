@@ -188,12 +188,11 @@ export default function KnockForm({
       <div className="card space-y-3">
         {needNote && (
           <div>
-            <label className="label">What happened? (required)</label>
+            <label className="label">What happened? (optional)</label>
             <textarea
               name="notes"
               className="input"
               rows={3}
-              required
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={status === "no_knock" ? "Why? e.g. No soliciting sign, asked us never to come back" : status === "not_interested" ? "e.g. Already has a service, says they do it themselves" : status === "client" ? "e.g. Signed up on the spot, wants cans on the side yard" : "e.g. Talked to the husband, wife decides, home after 5"}
@@ -226,7 +225,7 @@ export default function KnockForm({
       {signup && <ClientFields client={{}} today={today} defaultPrice={defaultPrice} />}
 
       {state?.error && <p className="text-red-700">{state.error}</p>}
-      <button className="btn-primary w-full text-lg py-4" disabled={pending || !status || (needNote && !note.trim())}>
+      <button className="btn-primary w-full text-lg py-4" disabled={pending || !status}>
         {pending ? "Saving…" : signup ? "Sign them up" : "Save knock"}
       </button>
     </form>
