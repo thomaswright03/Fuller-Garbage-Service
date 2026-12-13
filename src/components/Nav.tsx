@@ -1,40 +1,41 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import Icon from "./Icon";
 
 const OWNER = [
-  { href: "/", label: "Today", icon: "🏠" },
-  { href: "/knock", label: "Knock", icon: "🚪" },
-  { href: "/clients", label: "Clients", icon: "👥" },
-  { href: "/map", label: "Map", icon: "🗺️" },
-  { href: "/more", label: "More", icon: "☰" },
+  { href: "/", label: "Today", icon: "home" },
+  { href: "/knock", label: "Knock", icon: "door" },
+  { href: "/clients", label: "Clients", icon: "users" },
+  { href: "/map", label: "Map", icon: "map" },
+  { href: "/more", label: "More", icon: "more" },
 ];
 const EMPLOYEE = [
-  { href: "/", label: "Today", icon: "🏠" },
-  { href: "/route", label: "Route", icon: "🛻" },
-  { href: "/me", label: "Me", icon: "💵" },
+  { href: "/", label: "Today", icon: "home" },
+  { href: "/route", label: "Route", icon: "truck" },
+  { href: "/me", label: "Me", icon: "dollar" },
 ];
 
 const KNOCKER = [
-  { href: "/knock", label: "Knock", icon: "🚪" },
-  { href: "/comebacks", label: "Come-backs", icon: "🔁" },
-  { href: "/stats", label: "Stats", icon: "📈" },
-  { href: "/money", label: "Money", icon: "💵" },
-  { href: "/pitch", label: "Pitch", icon: "🗣️" },
+  { href: "/knock", label: "Knock", icon: "door" },
+  { href: "/comebacks", label: "Come-backs", icon: "repeat" },
+  { href: "/stats", label: "Stats", icon: "chart" },
+  { href: "/money", label: "Money", icon: "dollar" },
+  { href: "/pitch", label: "Pitch", icon: "message" },
 ];
 
 export default function Nav({ role }: { role: string }) {
   const path = usePathname();
   const items = role === "owner" ? OWNER : role === "knocker" ? KNOCKER : EMPLOYEE;
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-[1000] bg-white border-t border-gray-200 pb-[env(safe-area-inset-bottom)]">
-      <ul className="flex max-w-3xl mx-auto">
+    <nav className="bottom-bar md:hidden fixed bottom-0 inset-x-0 z-[1000] border-t pb-[env(safe-area-inset-bottom)]">
+      <ul className="flex max-w-3xl mx-auto px-1">
         {items.map((it) => {
           const active = it.href === "/" ? path === "/" : path.startsWith(it.href);
           return (
             <li key={it.href} className="flex-1">
-              <Link href={it.href} className={`flex flex-col items-center py-2 text-xs ${active ? "text-green-700 font-semibold" : "text-gray-500"}`}>
-                <span className="text-xl leading-6">{it.icon}</span>
+              <Link href={it.href} className={`relative flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[0.68rem] font-medium transition-colors ${active ? "text-[var(--accent-text)]" : "text-[var(--muted)]"}`}>
+                <span className={`grid place-items-center h-7 w-12 rounded-full transition-all duration-200 ${active ? "bg-[var(--accent-soft)]" : ""}`}><Icon name={it.icon} size={19} strokeWidth={active ? 2 : 1.75} /></span>
                 {it.label}
               </Link>
             </li>
