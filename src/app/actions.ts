@@ -69,6 +69,18 @@ export async function saveAvatar(dataUrl: string | null): Promise<{ ok?: boolean
   return { ok: true };
 }
 
+/** Saves the signed-in person's nickname and whether the leaderboard shows it. */
+export async function saveNickname(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const nick = (s(f, "nickname") ?? "").replace(/\s+/g, " ").slice(0, 40);
+  if (nick.length > 20) return { error: "Keep the nickname to 20 characters or fewer." };
+  const use = !!nick && f.get("use_nickname") === "on";
+  const sql = await db();
+  await sql`update users set nickname=${nick || null}, use_nickname=${use} where id=${me.id}`;
+  revalidatePath("/", "layout");
+  return { ok: use ? "Saved. The leaderboard shows your nickname." : nick ? "Nickname saved. The leaderboard still shows your name." : "Nickname cleared." };
+}
+
 export async function changePassword(_: FormState, f: FormData): Promise<FormState> {
   const me = await requireUser();
   const sql = await db();

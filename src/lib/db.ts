@@ -139,6 +139,8 @@ alter table users add column if not exists royalty_monthly numeric not null defa
 alter table users add column if not exists payout_method text;
 alter table users add column if not exists payout_handle text;
 alter table users add column if not exists avatar text;
+alter table users add column if not exists nickname text;
+alter table users add column if not exists use_nickname boolean not null default false;
 create table if not exists pin_deletions (id serial primary key, user_id int references users(id) on delete cascade, lead_id int, deleted_at timestamptz not null default now());
 alter table clients add column if not exists signed_by int references users(id) on delete set null;
 alter table clients add column if not exists ended_on date;

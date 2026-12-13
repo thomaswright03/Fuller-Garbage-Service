@@ -20,6 +20,9 @@ export type User = {
   payout_method: string | null;
   /** Profile picture as a small JPEG data URL, or null for initials. */
   avatar?: string | null;
+  /** Optional name for the leaderboard, shown only when use_nickname is on. */
+  nickname?: string | null;
+  use_nickname?: boolean;
   payout_handle: string | null;
 };
 
@@ -56,7 +59,7 @@ export async function currentUser(): Promise<User | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
     const sql = await db();
-    const [u] = await sql<User[]>`select id, name, username, role, pay_type, hourly_rate, per_can_rate, active, phone, knock_goal, royalty_monthly, payout_method, payout_handle, avatar from users where id = ${Number(payload.uid)}`;
+    const [u] = await sql<User[]>`select id, name, username, role, pay_type, hourly_rate, per_can_rate, active, phone, knock_goal, royalty_monthly, payout_method, payout_handle, avatar, nickname, use_nickname from users where id = ${Number(payload.uid)}`;
     if (!u || !u.active) return null;
     return u;
   } catch {

@@ -56,15 +56,15 @@ export async function leaderboard(from: string) {
   const sql = await db();
   // Ranked on signups only. Ties go to whoever reached that count first, then by name.
   return sql<{ id: number; name: string; avatar: string | null; signups: number }[]>`
-    select u.id, u.name, u.avatar,
+    select u.id, case when u.use_nickname and coalesce(u.nickname, '') <> '' then u.nickname else u.name end as name, u.avatar,
       count(l.id) filter (where l.status = 'client')::int as signups,
       max(l.created_at) filter (where l.status = 'client') as last_signup
     from users u
     left join leads l on l.knocked_by = u.id and (l.created_at at time zone ${TZ})::date >= ${from}
     where u.active
-    group by u.id, u.name, u.avatar
+    group by u.id, u.name, u.avatar, u.nickname, u.use_nickname
     having count(l.id) > 0 or bool_or(u.role = 'knocker')
-    order by signups desc, last_signup asc nulls last, u.name`;
+    order by signups desc, last_signup asc nulls last, 2`;
 }
 
 /** Calendar months a customer was active, from their start month through their end (or this) month. */
