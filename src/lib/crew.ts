@@ -21,6 +21,8 @@ export type RunData = {
   pickupDay: string;
   /** Holiday week: pickups run a day late. */
   shifted: boolean;
+  /** e.g. "Christmas week": why pickups moved. */
+  holiday: string | null;
   earnedToday: number | null;
 };
 
@@ -51,7 +53,7 @@ export async function runData(me: User, wanted: string | undefined, forUserId: n
     stops: routeOrder(picked),
     counts: { out: count(out), in: count(back) },
     pickupDay: weekdayOf(run === "out" ? addDays(date, 1) : date),
-    shifted: (await scheduledDay(run === "out" ? addDays(date, 1) : date)).shifted,
+    ...(await (async () => { const d = await scheduledDay(run === "out" ? addDays(date, 1) : date); return { shifted: d.shifted, holiday: d.holiday }; })()),
     earnedToday: pay ? pay.earned : null,
   };
 }

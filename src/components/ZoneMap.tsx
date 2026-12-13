@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
 import { deleteTurf, deleteZone, saveTurf, saveZone } from "@/app/actions";
-import { LEAD_STATUS } from "@/lib/util";
+import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM } from "@/lib/util";
 
 type Zone = { id: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[]; clients: number };
 type Pin = { id: number; name: string; address: string; lat: number; lng: number; zone_color: string | null; status?: string };
@@ -35,7 +35,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
       const Lm = (await import("leaflet")).default;
       if (cancelled || !el.current || mapRef.current) return;
       LRef.current = Lm;
-      const map = Lm.map(el.current, { zoomControl: true, tap: true } as L.MapOptions).setView([33.45, -112.07], 12);
+      const map = Lm.map(el.current, { zoomControl: true, tap: true } as L.MapOptions).setView(SERVICE_CENTER, SERVICE_ZOOM);
       Lm.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: "© OpenStreetMap",

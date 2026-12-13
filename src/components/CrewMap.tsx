@@ -6,7 +6,7 @@ import Icon from "./Icon";
 import Toast from "./Toast";
 import Portal from "./Portal";
 import { markStop } from "@/app/actions";
-import { directionsUrl, googleMapsLinks } from "@/lib/util";
+import { directionsUrl, googleMapsLinks, SERVICE_CENTER, SERVICE_ZOOM } from "@/lib/util";
 import type { RunData } from "@/lib/crew";
 import type { Stop } from "@/lib/stops";
 
@@ -37,7 +37,7 @@ export default function CrewMap({ data }: { data: RunData }) {
       const Lm = (await import("leaflet")).default;
       if (cancelled || !el.current || mapRef.current) return;
       LRef.current = Lm;
-      const map = Lm.map(el.current, { zoomControl: false }).setView([33.35, -111.79], 12);
+      const map = Lm.map(el.current, { zoomControl: false }).setView(SERVICE_CENTER, SERVICE_ZOOM);
       Lm.control.zoom({ position: "bottomright" }).addTo(map);
       Lm.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       layerRef.current = Lm.layerGroup().addTo(map);

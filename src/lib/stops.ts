@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./db";
 import type { User } from "./auth";
 import { addDays, startOfWeek, weekdayOf } from "./util";
+import { cityPickupDay } from "./holidays";
 
 export type Stop = {
   id: number;
@@ -39,13 +40,15 @@ export type Stop = {
 };
 
 /**
- * The weekday whose customers are picked up on this date. In a holiday-shift week (owner switch:
- * "pickup is a day late"), every pickup moves one day later, so today serves yesterday's customers.
+ * Whose customers are picked up on this date. Follows the City of Phoenix holiday rules automatically
+ * (see holidays.ts), and the owner's manual "pickup is a day late this week" switch on top.
  */
-export async function scheduledDay(pickupDate: string): Promise<{ day: string; shifted: boolean }> {
+export async function scheduledDay(pickupDate: string): Promise<{ day: string; shifted: boolean; holiday: string | null }> {
   const sql = await db();
   const [h] = await sql`select 1 from holiday_shifts where week_start = ${startOfWeek(pickupDate)}`;
-  return h ? { day: weekdayOf(addDays(pickupDate, -1)), shifted: true } : { day: weekdayOf(pickupDate), shifted: false };
+  if (h) return { day: weekdayOf(addDays(pickupDate, -1)), shifted: true, holiday: "Owner set a late week" };
+  const c = cityPickupDay(pickupDate);
+  return { day: c.day ?? "None", shifted: !!c.holiday, holiday: c.holiday ? `${c.holiday.name} week` : null };
 }
 
 /** forUserId: an owner looking at one crew member's run. */

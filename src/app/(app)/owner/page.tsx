@@ -3,6 +3,8 @@ import { requireOwner } from "@/lib/auth";
 import { ownerAlerts, snapshot } from "@/lib/owner";
 import { money, prettyDate, todayISO } from "@/lib/util";
 import Icon from "@/components/Icon";
+import { holidayInWeek } from "@/lib/holidays";
+import { addDays } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function OwnerDashboard() {
   const me = await requireOwner();
   const [s, alerts] = await Promise.all([snapshot(me), ownerAlerts(me)]);
+  const hol = holidayInWeek(todayISO()) || holidayInWeek(addDays(todayISO(), 1));
   const maxRev = Math.max(1, ...s.months.map((m) => m.revenue));
   const maxSign = Math.max(1, ...s.months.map((m) => Math.max(m.signups, m.cancels)));
   return (
@@ -18,6 +21,12 @@ export default async function OwnerDashboard() {
         <p className="muted">{prettyDate(todayISO())}</p>
         <h1 className="h1">Hi, {me.name.split(" ")[0]}</h1>
       </div>
+
+      {hol && (
+        <Link href="/owner/crew" className="flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+          <Icon name="calendar" size={17} />Holiday week: pickup moved. No pickup on {hol.name} ({prettyDate(hol.date)}); later pickups that week run a day late. Crew runs already follow it.
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Stat label="Active customers" value={String(s.active)} sub={s.paused ? `${s.paused} paused` : "paying monthly"} href="/owner/customers" />

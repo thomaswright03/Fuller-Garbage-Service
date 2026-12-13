@@ -6,15 +6,15 @@ delete from clients where notes = 'demo-crew';
 delete from zones where notes = 'demo-crew';
 
 insert into zones (name, color, polygon, flat_rate, notes)
-values ('Century Ave (demo)', '#0ea5e9', '[[33.3485,-111.764],[33.3485,-111.757],[33.35,-111.757],[33.35,-111.764]]', 0, 'demo-crew');
+values ('Lafayette Blvd (demo)', '#0ea5e9', '[[33.4985,-111.9740],[33.4985,-111.9640],[33.4935,-111.9640],[33.4935,-111.9740]]', 0, 'demo-crew');
 
 update users set per_can_rate = 1.50 where username = 'ava';
 insert into employee_zones (user_id, zone_id)
 select u.id, z.id from users u, zones z where u.username = 'ava' and z.notes = 'demo-crew';
 
--- One street, lots of customers: 20 houses on E Century Ave (between Elliot Rd and Gilbert High), all picked up tomorrow, so
--- tonight's "To the curb" run is a single walk down the block. Odd numbers on the north
--- side, even on the south. Days are relative to "today" in Arizona.
+-- One street, lots of customers: 20 houses on E Lafayette Blvd in Arcadia, Phoenix (5000–5400 block, coordinates from the
+-- US Census geocoder), all picked up tomorrow, so tonight's "To the curb" run is a single walk down the block.
+-- Days are relative to "today" in Arizona.
 with d as (select (now() at time zone 'America/Phoenix')::date as t),
 names(i, name, cans, note, rec) as (values
   (1,'Rivera Family',2,'Gate code 4417. Bins on the left side.',1),
@@ -36,15 +36,33 @@ names(i, name, cans, note, rec) as (values
   (17,'The Lindqvists',3,null,3),
   (18,'Bev Tran',1,'Elderly. Please roll cans all the way to the porch.',1),
   (19,'Chris Mahoney',2,null,1),
-  (20,'Nguyen Family',2,null,3))
+  (20,'Nguyen Family',2,null,3)),
+addr(i, address, lat, lng) as (values
+  (1,'5002 E Lafayette Blvd, Phoenix, AZ 85018',33.497671,-111.973078),
+  (2,'5014 E Lafayette Blvd, Phoenix, AZ 85018',33.497506,-111.972789),
+  (3,'5026 E Lafayette Blvd, Phoenix, AZ 85018',33.497305,-111.972435),
+  (4,'5038 E Lafayette Blvd, Phoenix, AZ 85018',33.497201,-111.972249),
+  (5,'5050 E Lafayette Blvd, Phoenix, AZ 85018',33.497104,-111.972064),
+  (6,'5102 E Lafayette Blvd, Phoenix, AZ 85018',33.496529,-111.970917),
+  (7,'5114 E Lafayette Blvd, Phoenix, AZ 85018',33.496477,-111.970789),
+  (8,'5126 E Lafayette Blvd, Phoenix, AZ 85018',33.496426,-111.970660),
+  (9,'5138 E Lafayette Blvd, Phoenix, AZ 85018',33.496374,-111.970532),
+  (10,'5150 E Lafayette Blvd, Phoenix, AZ 85018',33.496322,-111.970404),
+  (11,'5202 E Lafayette Blvd, Phoenix, AZ 85018',33.496098,-111.969847),
+  (12,'5214 E Lafayette Blvd, Phoenix, AZ 85018',33.496046,-111.969719),
+  (13,'5226 E Lafayette Blvd, Phoenix, AZ 85018',33.495994,-111.969591),
+  (14,'5302 E Lafayette Blvd, Phoenix, AZ 85018',33.495666,-111.968778),
+  (15,'5314 E Lafayette Blvd, Phoenix, AZ 85018',33.495529,-111.968438),
+  (16,'5326 E Lafayette Blvd, Phoenix, AZ 85018',33.495344,-111.967979),
+  (17,'5338 E Lafayette Blvd, Phoenix, AZ 85018',33.495159,-111.967521),
+  (18,'5350 E Lafayette Blvd, Phoenix, AZ 85018',33.495023,-111.967182),
+  (19,'5402 E Lafayette Blvd, Phoenix, AZ 85018',33.494623,-111.966045),
+  (20,'5414 E Lafayette Blvd, Phoenix, AZ 85018',33.494618,-111.965545))
 insert into clients (name, address, lat, lng, garbage_day, recycling_day, cans, access_notes, notes, status, zone_id, start_date, monthly_price)
-select n.name,
-  (1500 + ((n.i + 1) / 2) * 12 + (n.i % 2)) || ' E Century Ave, Gilbert, AZ',
-  33.34956 + case when n.i % 2 = 1 then 0.00012 else -0.00012 end,
-  -111.76370 + ((n.i + 1) / 2) * 0.00055,
+select n.name, a.address, a.lat, a.lng,
   trim(to_char(d.t + 1, 'Day')), trim(to_char(d.t + n.rec, 'Day')),
   n.cans, n.note, 'demo-crew', 'active', (select id from zones where notes = 'demo-crew'), d.t - 60, 25
-from names n, d;
+from names n join addr a on a.i = n.i, d;
 
 -- Two weeks of history for Ava's stats (a few skips).
 insert into services (client_id, user_id, service_date, kind, cans, status, skip_reason, created_at)

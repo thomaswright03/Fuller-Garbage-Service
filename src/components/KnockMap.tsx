@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
-import { LEAD_STATUS, type LatLng } from "@/lib/util";
+import { LEAD_STATUS, type LatLng, SERVICE_CENTER, SERVICE_ZOOM } from "@/lib/util";
 import { dotSvg } from "@/lib/dotIcons";
 
 export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null; knocker?: string | null; knocked_on?: string | null; can_edit?: boolean };
@@ -52,7 +52,7 @@ export default function KnockMap({
       const Lm = (await import("leaflet")).default;
       if (cancelled || !el.current || mapRef.current) return;
       LRef.current = Lm;
-      const map = Lm.map(el.current, { zoomControl: false }).setView([33.45, -112.07], 12);
+      const map = Lm.map(el.current, { zoomControl: false }).setView(SERVICE_CENTER, SERVICE_ZOOM);
       Lm.control.zoom({ position: "bottomleft" }).addTo(map);
       Lm.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       zoneLayer.current = Lm.layerGroup().addTo(map);

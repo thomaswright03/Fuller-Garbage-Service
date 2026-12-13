@@ -77,6 +77,10 @@ export const SKIP_PHOTO_REASONS = ["Gate locked", "No access"];
 
 export type LatLng = [number, number];
 
+/** Service area: Arcadia, Phoenix. 5240 E Lafayette Blvd, Phoenix, AZ 85018 (US Census geocoder). Maps open here when empty. */
+export const SERVICE_CENTER: LatLng = [33.495934, -111.969441];
+export const SERVICE_ZOOM = 15;
+
 export function pointInPolygon(pt: LatLng, poly: LatLng[]): boolean {
   if (!poly || poly.length < 3) return false;
   const [y, x] = pt;

@@ -147,7 +147,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
       </div>
 
       {data.shifted && (
-        <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800"><Icon name="calendar" size={16} />Holiday week: every pickup is one day late.</div>
+        <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800"><Icon name="calendar" size={16} />Holiday week: pickup moved{data.holiday ? ` (${data.holiday})` : ""}. Follow tonight&apos;s list.</div>
       )}
 
       {/* Progress */}

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import type * as L from "leaflet";
-import { LEAD_STATUS } from "@/lib/util";
+import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM } from "@/lib/util";
 
 type Pin = { id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string };
 type Turf = { id: number; name: string; color: string; polygon: [number, number][] };
@@ -16,7 +16,7 @@ export default function PinsMap({ pins, turfs }: { pins: Pin[]; turfs: Turf[] })
     (async () => {
       const Lm = (await import("leaflet")).default;
       if (gone || !el.current) return;
-      map = Lm.map(el.current, { zoomControl: false, preferCanvas: true }).setView([33.35, -111.79], 12);
+      map = Lm.map(el.current, { zoomControl: false, preferCanvas: true }).setView(SERVICE_CENTER, SERVICE_ZOOM);
       Lm.control.zoom({ position: "bottomright" }).addTo(map);
       Lm.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       turfs.forEach((t) => t.polygon?.length > 2 && Lm.polygon(t.polygon, { color: t.color, weight: 2, fillOpacity: 0.06 }).bindTooltip(esc(t.name)).addTo(map!));

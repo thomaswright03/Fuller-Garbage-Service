@@ -4,6 +4,7 @@ import { addDays, prettyDate, startOfWeek, todayISO } from "@/lib/util";
 import { setHolidayShift } from "@/app/actions";
 import Icon from "@/components/Icon";
 import Dispatch from "../../crew/dispatch/page";
+import { PHOENIX_HOLIDAY_SOURCE, cityHolidays } from "@/lib/holidays";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +15,22 @@ export default async function OwnerCrew() {
   const thisWeek = startOfWeek(todayISO());
   const weeks = [thisWeek, addDays(thisWeek, 7), addDays(thisWeek, 14)];
   const on = new Set((await sql<{ w: string }[]>`select to_char(week_start,'YYYY-MM-DD') as w from holiday_shifts where week_start = any(${weeks})`).map((r) => r.w));
+  const today = todayISO();
+  const y = Number(today.slice(0, 4));
+  const upcoming = [...cityHolidays(y), ...cityHolidays(y + 1)].filter((h) => h.date >= today).slice(0, 3);
   return (
     <div className="space-y-5">
       <section className="card space-y-3 max-w-3xl">
         <div>
           <h2 className="h2 flex items-center gap-2"><Icon name="calendar" size={18} className="text-[var(--muted)]" />Holiday shift</h2>
-          <p className="text-sm text-[var(--muted)]">When the city runs a day late (Thanksgiving, Christmas…), flip the week on. Every pickup that week moves one day later, and the crew&apos;s curb and back-up runs follow.</p>
+          <p className="text-sm text-[var(--muted)]">The City of Phoenix rules are built in: no pickup on Thanksgiving, Christmas or New Year&apos;s Day, and every later pickup that week moves one day (Friday goes to Saturday). The crew&apos;s curb and back-up runs follow automatically. Other holidays don&apos;t change anything.</p>
         </div>
+        <ul className="grid gap-2 sm:grid-cols-3">
+          {upcoming.map((h) => (
+            <li key={h.date} className="stat-tile px-3 py-2"><div className="text-sm font-semibold">{h.name}</div><div className="text-xs text-[var(--muted)]">{prettyDate(h.date)} · automatic</div></li>
+          ))}
+        </ul>
+        <p className="text-xs text-[var(--muted)]">Source: <a href={PHOENIX_HOLIDAY_SOURCE} target="_blank" rel="noreferrer" className="underline underline-offset-2">phoenix.gov holiday collection schedule</a>. Need a different week? Flip it on below to push every pickup that week a day late.</p>
         <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
           {weeks.map((w, i) => (
             <li key={w} className="flex items-center gap-3 px-3 py-2.5">

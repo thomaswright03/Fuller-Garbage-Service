@@ -6,9 +6,9 @@ delete from payouts where note = 'Venmo (demo)';
 
 update users set equity_pct = 50 where username in ('thomas', 'brock');
 
--- A vacation hold on one Century Ave house: today through next week.
+-- A vacation hold on one Lafayette Blvd house: today through next week.
 insert into customer_holds (client_id, start_date, end_date, note)
-select id, current_date, current_date + 7, 'Out of town (demo)' from clients where notes = 'demo-crew' and address like '1537 %' limit 1;
+select id, current_date, current_date + 7, 'Out of town (demo)' from clients where notes = 'demo-crew' and address like '5126 %' limit 1;
 
 -- Two crew problem reports (one with a photo) and one already resolved.
 insert into problem_reports (client_id, user_id, service_date, kind, note, photo)
@@ -26,7 +26,7 @@ insert into payouts (user_id, amount, paid_on, note, kind) select id, 40, date_t
 insert into payouts (user_id, amount, paid_on, note, kind) select id, 27, current_date - 2, 'Venmo (demo)', 'pay' from users where username = 'ava';
 
 -- One house signed up 3 days ago, so the crew sees the New customer badge.
-update clients set start_date = current_date - 3 where notes = 'demo-crew' and address like '1512 %';
+update clients set start_date = current_date - 3 where notes = 'demo-crew' and address like '5002 %';
 
 -- Remove:
 -- delete from problem_reports where note like '%(demo)'; delete from customer_holds where note = 'Out of town (demo)';
