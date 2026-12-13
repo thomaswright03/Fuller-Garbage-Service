@@ -7,10 +7,10 @@ const RANGES = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["all", "A
 type Range = (typeof RANGES)[number][0];
 
 // Quiet gold / silver / bronze accents for the podium.
-const MEDAL: Record<number, { ring: string; block: string; height: string }> = {
-  1: { ring: "ring-amber-400", block: "bg-amber-100 text-amber-900", height: "h-36" },
-  2: { ring: "ring-gray-300", block: "bg-gray-200 text-gray-800", height: "h-28" },
-  3: { ring: "ring-orange-300", block: "bg-orange-100 text-orange-900", height: "h-20" },
+const MEDAL: Record<number, { tone: string; height: string }> = {
+  1: { tone: "gold", height: "h-56 sm:h-60" },
+  2: { tone: "silver", height: "h-48 sm:h-52" },
+  3: { tone: "bronze", height: "h-40 sm:h-44" },
 };
 
 export default async function Leaderboard({ searchParams }: { searchParams: Promise<{ board?: string }> }) {
@@ -45,36 +45,39 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
           </div>
         ) : (
           <>
-            <div className="card pt-6 pb-0 overflow-hidden">
-              <div className="flex items-end justify-center gap-3 sm:gap-5">
-                {podium.map((p, i) => {
+            <div className="card podium-stage px-3 sm:px-6 pt-8 pb-0 overflow-hidden">
+              <div className="flex items-end justify-center gap-1.5 sm:gap-3">
+                {podium.map((p) => {
                   const m = MEDAL[p.place];
                   const mine = p.id === me.id;
                   return (
-                    <div key={p.id} className="flex flex-col items-center w-28 sm:w-36">
-                      <div className={`grid place-items-center h-12 w-12 rounded-full bg-[var(--surface-2)] ring-2 ${m.ring} text-base font-semibold`}>{initials(p.name)}</div>
-                      <div className={`mt-2 text-sm text-center truncate max-w-full ${mine ? "font-semibold" : "font-medium"}`}>{p.name}{mine ? " (you)" : ""}</div>
-                      <div className="text-2xl font-bold num">{p.signups}</div>
-                      <div className="muted -mt-0.5 mb-2">{p.signups === 1 ? "signup" : "signups"}</div>
-                      <div className={`podium-block w-full ${m.height} ${m.block} rounded-t-xl grid place-items-start justify-center pt-2 text-lg font-bold num ${mine ? "outline outline-2 outline-[var(--accent)] -outline-offset-2" : ""}`} style={{ animationDelay: `${i * 90}ms` }}>
-                        {p.place}
+                    <div key={p.id} className="flex flex-col items-center flex-1 max-w-[11rem] min-w-0">
+                      <div className={`podium-avatar ${m.tone} relative z-10 -mb-7 grid place-items-center h-14 w-14 rounded-full text-base font-semibold`}>{initials(p.name)}</div>
+                      <div className={`podium-block ${m.tone} ${m.height} w-full rounded-t-2xl flex flex-col items-center pt-9 px-2 text-center ${mine ? "is-me" : ""}`} style={{ animationDelay: `${(3 - p.place) * 110}ms` }}>
+                        <div className="w-full truncate text-sm font-semibold leading-tight">{p.name}</div>
+                        {mine && <div className="text-[11px] font-medium opacity-70">You</div>}
+                        <div className="mt-1.5 text-3xl font-bold num leading-none">{p.signups}</div>
+                        <div className="text-xs opacity-70 mt-0.5">{p.signups === 1 ? "signup" : "signups"}</div>
+                        <div className="podium-rank mt-auto mb-2 num">{p.place}</div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+              <div className="podium-plinth -mx-3 sm:-mx-6 h-3" />
             </div>
 
             {rest.length > 0 && (
               <div className="card py-1">
                 <ol className="divide-y">
                   {rest.map((b, i) => (
-                    <li key={b.id} className={`flex items-center justify-between py-2.5 ${b.id === me.id ? "font-semibold" : ""}`}>
+                    <li key={b.id} className={`flex items-center justify-between gap-3 py-2.5 px-2 -mx-1 rounded-lg ${b.id === me.id ? "bg-[var(--accent-soft)]" : ""}`}>
                       <span className="flex items-center gap-3 min-w-0">
-                        <span className="w-6 text-right text-sm text-[var(--muted)] num">{i + 4}</span>
-                        <span className="truncate">{b.name}{b.id === me.id ? " (you)" : ""}</span>
+                        <span className="w-5 text-right text-sm text-[var(--muted)] num">{i + 4}</span>
+                        <span className="grid place-items-center h-8 w-8 shrink-0 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text-2)]">{initials(b.name)}</span>
+                        <span className="truncate font-medium">{b.name}</span>{b.id === me.id && <span className="pill shrink-0 bg-[var(--surface)] border border-[var(--border)] text-[11px] py-0.5">you</span>}
                       </span>
-                      <span className="num">{b.signups} <span className="muted">{b.signups === 1 ? "signup" : "signups"}</span></span>
+                      <span className="shrink-0"><span className="font-semibold num">{b.signups}</span> <span className="muted">{b.signups === 1 ? "signup" : "signups"}</span></span>
                     </li>
                   ))}
                 </ol>
