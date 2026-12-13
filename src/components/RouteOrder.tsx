@@ -39,7 +39,7 @@ export default function RouteOrder({ zoneId, items: initial }: { zoneId: number;
       </ol>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={pending || !dirty} onClick={() => start(async () => { await saveRouteOrder(zoneId, items.map((x) => x.id)); setDirty(false); setMsg("Saved. The crew's run follows this order now."); })} className="btn-primary py-2 disabled:opacity-50">{pending ? "Saving…" : "Save order"}</button>
-        <button type="button" disabled={pending} onClick={() => start(async () => { await clearRouteOrder(zoneId); setDirty(false); setMsg("Cleared. The app picks the shortest path again."); })} className="btn-secondary py-2">Let the app decide</button>
+        <button type="button" disabled={pending} onClick={() => start(async () => { await clearRouteOrder(zoneId); setDirty(false); setMsg("Cleared. Back to one side of the street, then the other."); })} className="btn-secondary py-2">Let the app decide</button>
         {msg && <span className="text-sm text-[var(--accent-text)]">{msg}</span>}
       </div>
     </div>

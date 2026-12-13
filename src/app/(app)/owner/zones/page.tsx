@@ -1,1 +1,116 @@
-export { default } from "../../map/page";
+import Link from "next/link";
+import { requireOwner } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { spanMiles, zoneRules } from "@/lib/zones";
+import { streetOrder, type LatLng } from "@/lib/util";
+import Icon from "@/components/Icon";
+import ZonesOverviewMap from "@/components/ZonesOverviewMap";
+import { MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } from "@/components/ZoneTools";
+
+export const dynamic = "force-dynamic";
+
+type Zone = { id: number; name: string; color: string; polygon: LatLng[]; pickup_day: string | null };
+type C = { id: number; name: string; address: string; lat: number | null; lng: number | null; cans: number; garbage_day: string | null; zone_id: number | null };
+
+/** Zones: one zone = one pickup day = one curb run + one back-up run. Capped by customers and by size. */
+export default async function Zones() {
+  await requireOwner();
+  const sql = await db();
+  const { cap, maxMiles } = await zoneRules();
+  const zones = await sql<Zone[]>`select id, name, color, polygon, pickup_day from zones order by name`;
+  const clients = await sql<C[]>`select id, name, address, lat, lng, cans, garbage_day, zone_id from clients where status <> 'cancelled' order by coalesce(start_date, created_at::date) desc, id desc`;
+  const crew = await sql<{ id: number; name: string }[]>`select id, name from users where active and role = 'employee' order by name`;
+  const links = await sql<{ zone_id: number; user_id: number }[]>`select zone_id, user_id from employee_zones`;
+  // Average minutes between Done taps on the same run in each zone (last 30 days). Fallback 1.5 min a stop.
+  const pace = await sql<{ zone_id: number; mins: number }[]>`
+    with t as (
+      select c.zone_id, extract(epoch from s.created_at - lag(s.created_at) over (partition by s.user_id, s.service_date, s.kind order by s.created_at)) / 60 as gap
+      from services s join clients c on c.id = s.client_id
+      where s.status = 'done' and s.service_date >= current_date - 30 and c.zone_id is not null)
+    select zone_id, avg(gap)::float as mins from t where gap between 0.2 and 15 group by zone_id`;
+
+  const cards = zones.map((z) => {
+    const mine = clients.filter((c) => c.zone_id === z.id);
+    const pts = mine.filter((c) => c.lat != null).map((c) => [c.lat!, c.lng!] as LatLng);
+    const per = pace.find((p) => p.zone_id === z.id)?.mins ?? 1.5;
+    const days = [...new Set(mine.map((c) => c.garbage_day).filter(Boolean))] as string[];
+    return { z, mine: streetOrder(mine), n: mine.length, cans: mine.reduce((a, c) => a + c.cans, 0), span: spanMiles(pts), mins: Math.round(mine.length * per), measured: pace.some((p) => p.zone_id === z.id), crewIds: links.filter((l) => l.zone_id === z.id).map((l) => l.user_id), days };
+  });
+  const sorted = [...cards].map((c) => c.n).sort((a, b) => a - b);
+  const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+  const needs = clients.filter((c) => c.zone_id == null);
+  const lite = cards.map((c) => ({ id: c.z.id, name: c.z.name, n: c.n, pickup_day: c.z.pickup_day || c.days[0] || null }));
+  const short = (d: string | null) => (d ? d.slice(0, 3) : "any day");
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="h1">Zones</h1>
+          <p className="muted">Each zone is one pickup day: one curb run and one back-up run. Up to {cap} customers and {maxMiles} mi across (change these in Settings). A house is in one zone only.</p>
+        </div>
+        <Link href="/owner/zones/map" className="btn-secondary py-2"><Icon name="map" size={16} />Draw or edit outlines</Link>
+      </div>
+
+      <ZonesOverviewMap
+        zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: `${short(c.z.pickup_day || c.days[0] || null)} ${c.n}/${cap}`, title: c.z.name }))}
+        pins={needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone` }))}
+      />
+
+      {needs.length > 0 && (
+        <section id="needs" className="card space-y-3 border-red-300">
+          <div>
+            <h2 className="h2 flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-red-500" />Needs a zone · {needs.length}</h2>
+            <p className="text-sm text-[var(--muted)]">Signed up, but no zone had room, was close enough, or matched their pickup day. They aren&apos;t on any crew run until you place them.</p>
+          </div>
+          <ul className="divide-y divide-[var(--border)]">
+            {needs.slice(0, 60).map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                <Link href={`/owner/customers/${c.id}`} className="min-w-0"><span className="block font-medium truncate">{c.address}</span><span className="block text-xs text-[var(--muted)]">{c.name} · {c.garbage_day || "no pickup day"}</span></Link>
+                <PlaceCustomer clientId={c.id} zones={lite} />
+              </li>
+            ))}
+          </ul>
+          {needs.length > 60 && <p className="text-xs text-[var(--muted)]">Showing 60 of {needs.length}.</p>}
+        </section>
+      )}
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {cards.map((c) => {
+          const pct = Math.min(100, (c.n / cap) * 100);
+          const tone = c.n >= cap ? "bg-red-500" : c.n >= cap - 2 ? "bg-amber-500" : "bg-[var(--accent)]";
+          const heavy = cards.length > 1 && median > 0 && c.n >= median * 1.5 && c.n - median >= 4;
+          return (
+            <section key={c.z.id} className="card space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="font-semibold flex items-center gap-2"><span className="h-3 w-3 rounded-full shrink-0" style={{ background: c.z.color }} />{c.z.name}</h2>
+                  <div className="mt-1"><ZoneDay zoneId={c.z.id} value={c.z.pickup_day} /></div>
+                </div>
+                <div className="text-right">
+                  <div className="text-2xl font-bold num">{c.n} <span className="text-base text-[var(--muted)] font-medium">/ {cap}</span></div>
+                  {c.n >= cap && <span className="pill bg-red-100 text-red-700 text-[11px]">Full</span>}
+                </div>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-[var(--border)]"><span className={`block h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} /></div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="stat-tile px-2 py-1.5"><div className="font-bold num">{c.cans}</div><div className="text-[0.7rem] text-[var(--muted)]">cans</div></div>
+                <div className="stat-tile px-2 py-1.5"><div className="font-bold num">~{c.mins} min</div><div className="text-[0.7rem] text-[var(--muted)]">per run{c.measured ? "" : " (est.)"}</div></div>
+                <div className="stat-tile px-2 py-1.5"><div className={`font-bold num ${c.span > maxMiles ? "text-red-600" : ""}`}>{c.span.toFixed(2)} / {maxMiles}</div><div className="text-[0.7rem] text-[var(--muted)]">mi across</div></div>
+              </div>
+              {heavy && <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700"><Icon name="flag" size={13} />Much heavier than your other zones ({c.n} vs about {median}). Think about splitting it.</p>}
+              {c.days.length > 1 && <p className="text-xs font-medium text-red-600">Mixed pickup days here ({c.days.join(", ")}). Move customers so the zone has one day.</p>}
+              <div><div className="text-xs font-semibold text-[var(--muted)] mb-1">Crew</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
+              <div className="flex items-center gap-4 text-sm">
+                <Link href={`/owner/crew/routes?zone=${c.z.id}`} className="font-semibold text-[var(--accent-text)]">Stop order</Link>
+                <SplitZone zone={lite.find((l) => l.id === c.z.id)!} houses={c.mine.map((m) => ({ id: m.id, address: m.address, name: m.name, garbage_day: m.garbage_day }))} />
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      {cards.length === 0 && <p className="card muted">No zones yet. Tap Draw or edit outlines to draw your first one.</p>}
+      {cards.length > 1 && <MergeZones zones={lite} cap={cap} />}
+    </div>
+  );
+}

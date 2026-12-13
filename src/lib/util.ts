@@ -175,3 +175,38 @@ export function directionsUrl(s: { lat: number | null; lng: number | null; addre
 export function hourNow(): number {
   return Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }));
 }
+
+/**
+ * Curb order for a street: walk one side (odd house numbers) along the street, then come back down the other
+ * side (even numbers). Houses on other streets, or without a number, follow in shortest-path order.
+ */
+export function streetOrder<T extends { address: string; lat: number | null; lng: number | null }>(items: T[]): T[] {
+  const parsed = items.map((it) => {
+    const m = it.address.match(/^(\d+)\s+([^,]+)/);
+    return { it, num: m ? Number(m[1]) : null, street: m ? m[2].trim().toLowerCase() : null };
+  });
+  const byStreet = new Map<string, typeof parsed>();
+  for (const p of parsed) if (p.street && p.num != null) byStreet.set(p.street, [...(byStreet.get(p.street) || []), p]);
+  const out: T[] = [];
+  const used = new Set<T>();
+  // Biggest street first; each street: odd side up, even side back.
+  for (const list of [...byStreet.values()].sort((a, b) => b.length - a.length)) {
+    if (list.length < 3) continue;
+    const odd = list.filter((p) => p.num! % 2 === 1).sort((a, b) => a.num! - b.num!);
+    const even = list.filter((p) => p.num! % 2 === 0).sort((a, b) => b.num! - a.num!);
+    for (const p of [...odd, ...even]) { out.push(p.it); used.add(p.it); }
+  }
+  return [...out, ...orderStops(items.filter((it) => !used.has(it)))];
+}
+
+/** True if two zone outlines overlap (an edge crosses, or one sits inside the other). */
+export function polygonsOverlap(a: LatLng[], b: LatLng[]): boolean {
+  if (a.length < 3 || b.length < 3) return false;
+  const cross = (p: LatLng, q: LatLng, r: LatLng) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const hit = (p1: LatLng, p2: LatLng, p3: LatLng, p4: LatLng) => {
+    const d1 = cross(p3, p4, p1), d2 = cross(p3, p4, p2), d3 = cross(p1, p2, p3), d4 = cross(p1, p2, p4);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  };
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) if (hit(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length])) return true;
+  return pointInPolygon(a[0], b) || pointInPolygon(b[0], a);
+}

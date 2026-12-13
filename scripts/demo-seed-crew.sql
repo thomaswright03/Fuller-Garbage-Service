@@ -64,6 +64,16 @@ select n.name, a.address, a.lat, a.lng,
   n.cans, n.note, 'demo-crew', 'active', (select id from zones where notes = 'demo-crew'), d.t - 60, 25
 from names n join addr a on a.i = n.i, d;
 
+-- The zone picks up on that same day (one zone = one pickup day) and is exactly full: 20 / 20.
+update zones set pickup_day = trim(to_char((now() at time zone 'America/Phoenix')::date + 1, 'Day')) where notes = 'demo-crew';
+
+-- Two more Lafayette houses signed up after the zone filled: they wait in "Needs a zone".
+insert into clients (name, address, lat, lng, garbage_day, recycling_day, cans, notes, status, zone_id, start_date, monthly_price)
+select v.name, v.address, v.lat, v.lng, trim(to_char(d.t + 1, 'Day')), trim(to_char(d.t + 1, 'Day')), 2, 'demo-crew', 'active', null, d.t - 1, 25
+from (values ('Wes Carlisle', '5062 E Lafayette Blvd, Phoenix, AZ 85018', 33.497006, -111.971869),
+             ('Nora Fitzgerald', '5362 E Lafayette Blvd, Phoenix, AZ 85018', 33.494939, -111.966973)) v(name, address, lat, lng),
+  (select (now() at time zone 'America/Phoenix')::date as t) d;
+
 -- Two weeks of history for Ava's stats (a few skips).
 insert into services (client_id, user_id, service_date, kind, cans, status, skip_reason, created_at)
 select c.id, (select id from users where username = 'ava'), day, k, c.cans,

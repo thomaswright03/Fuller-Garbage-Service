@@ -10,13 +10,15 @@ export type OwnerSettings = {
   payout_day: number;
   alert_out: string; // "21:00": curb run should be finished by
   alert_in: string; // "19:00": back-up run should be finished by
+  zone_cap: number;
+  zone_max_miles: number;
 };
 
-const DEFAULTS: OwnerSettings = { business_name: "The Garbage Service", monthly_price: MONTHLY_PRICE, payout_day: PAYOUT_DAY, alert_out: "21:00", alert_in: "19:00" };
+const DEFAULTS: OwnerSettings = { business_name: "The Garbage Service", monthly_price: MONTHLY_PRICE, payout_day: PAYOUT_DAY, alert_out: "21:00", alert_in: "19:00", zone_cap: 20, zone_max_miles: 0.5 };
 
 export async function ownerSettings(): Promise<OwnerSettings> {
   const sql = await db();
-  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('business_name','monthly_price','payout_day','alert_out','alert_in')`;
+  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('business_name','monthly_price','payout_day','alert_out','alert_in','zone_cap','zone_max_miles')`;
   const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
     business_name: m.business_name || DEFAULTS.business_name,
@@ -24,6 +26,8 @@ export async function ownerSettings(): Promise<OwnerSettings> {
     payout_day: Number(m.payout_day) || DEFAULTS.payout_day,
     alert_out: m.alert_out || DEFAULTS.alert_out,
     alert_in: m.alert_in || DEFAULTS.alert_in,
+    zone_cap: Number(m.zone_cap) || DEFAULTS.zone_cap,
+    zone_max_miles: Number(m.zone_max_miles) || DEFAULTS.zone_max_miles,
   };
 }
 
@@ -54,10 +58,12 @@ export async function ownerAlerts(me: User): Promise<Alert[]> {
   if (open) alerts.push({ tone: "amber", title: `${open} open ${open === 1 ? "problem" : "problems"} from the crew`, detail: "Damaged cans, HOA notes and other reports.", href: "/owner/problems" });
   const skipped = [...out, ...back].filter((x) => x.status === "skipped").length;
   if (skipped) alerts.push({ tone: "amber", title: `${skipped} ${skipped === 1 ? "stop" : "stops"} skipped today`, detail: "See why on the dispatch board.", href: "/owner/crew" });
-  const [{ nozone }] = await sql<{ nozone: number }[]>`
-    select count(*)::int as nozone from clients c where c.status = 'active'
-      and (c.zone_id is null or not exists (select 1 from employee_zones ez join users u on u.id = ez.user_id and u.active where ez.zone_id = c.zone_id))`;
-  if (nozone) alerts.push({ tone: "amber", title: `${nozone} ${nozone === 1 ? "customer has" : "customers have"} no crew`, detail: "Their zone has no crew member, or they have no zone.", href: "/owner/zones" });
+  const [{ needs, nocrew }] = await sql<{ needs: number; nocrew: number }[]>`
+    select count(*) filter (where c.zone_id is null)::int as needs,
+      count(*) filter (where c.zone_id is not null and not exists (select 1 from employee_zones ez join users u on u.id = ez.user_id and u.active where ez.zone_id = c.zone_id))::int as nocrew
+    from clients c where c.status <> 'cancelled'`;
+  if (needs) alerts.push({ tone: "red", title: `${needs} ${needs === 1 ? "customer needs" : "customers need"} a zone`, detail: "Their zone is full, too spread out, or none fits. Place them on the Zones page.", href: "/owner/zones#needs" });
+  if (nocrew) alerts.push({ tone: "amber", title: `${nocrew} ${nocrew === 1 ? "customer is" : "customers are"} in a zone with no crew`, detail: "Assign someone to the zone.", href: "/owner/zones" });
   return alerts;
 }
 

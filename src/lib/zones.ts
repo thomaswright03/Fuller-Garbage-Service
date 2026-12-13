@@ -1,21 +1,93 @@
 import "server-only";
 import { db } from "./db";
-import { LatLng, pointInPolygon } from "./util";
+import { LatLng, distKm, pointInPolygon } from "./util";
 
-export async function zoneFor(lat: number | null, lng: number | null): Promise<number | null> {
-  if (lat == null || lng == null) return null;
+/** Zone rules from owner Settings: most customers per zone (default 20) and widest span in miles (default 0.5). */
+export async function zoneRules(): Promise<{ cap: number; maxMiles: number }> {
   const sql = await db();
-  const zones = await sql<{ id: number; polygon: LatLng[] }[]>`select id, polygon from zones order by id`;
-  return zones.find((z) => pointInPolygon([lat, lng], z.polygon))?.id ?? null;
+  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('zone_cap', 'zone_max_miles')`;
+  const m = Object.fromEntries(rows.map((r) => [r.key, Number(r.value)]));
+  return { cap: m.zone_cap > 0 ? m.zone_cap : 20, maxMiles: m.zone_max_miles > 0 ? m.zone_max_miles : 0.5 };
+}
+export async function zoneCap(): Promise<number> {
+  return (await zoneRules()).cap;
 }
 
+export const miles = (a: LatLng, b: LatLng) => distKm(a, b) * 0.621371;
+
+/** Widest straight-line distance between any two of these houses, in miles. */
+export function spanMiles(pts: LatLng[]): number {
+  let m = 0;
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) m = Math.max(m, miles(pts[i], pts[j]));
+  return m;
+}
+
+type Member = { client_id: number; lat: number | null; lng: number | null; garbage_day: string | null };
+type Z = { id: number; name: string; polygon: LatLng[]; pickup_day: string | null; members: Member[] };
+async function zonesWithMembers(): Promise<Z[]> {
+  const sql = await db();
+  const zones = await sql<{ id: number; name: string; polygon: LatLng[]; pickup_day: string | null }[]>`select id, name, polygon, pickup_day from zones order by id`;
+  const members = await sql<(Member & { zone_id: number })[]>`select id as client_id, zone_id, lat, lng, garbage_day from clients where zone_id is not null and status <> 'cancelled'`;
+  return zones.map((z) => ({ ...z, members: members.filter((m) => m.zone_id === z.id) }));
+}
+
+/** Why this house can't go in this zone (cap, pickup day, span), or null if it can. */
+function breaks(z: Z, house: { lat: number | null; lng: number | null; day: string | null; clientId?: number | null }, rules: { cap: number; maxMiles: number }): string | null {
+  const others = z.members.filter((m) => m.client_id !== house.clientId);
+  if (others.length >= rules.cap) return `Zone is full (${others.length}/${rules.cap}). Split it or pick another zone.`;
+  const day = z.pickup_day || others.find((m) => m.garbage_day)?.garbage_day || null;
+  if (day && house.day && day !== house.day) return `${z.name} picks up on ${day}. This customer's pickup day is ${house.day}.`;
+  if (house.lat != null && house.lng != null) {
+    const pts = others.filter((m) => m.lat != null && m.lng != null).map((m) => [m.lat!, m.lng!] as LatLng);
+    const span = spanMiles([...pts, [house.lat, house.lng]]);
+    if (span > rules.maxMiles) return `That would stretch ${z.name} to ${span.toFixed(2)} mi across (limit ${rules.maxMiles} mi).`;
+  }
+  return null;
+}
+
+/** Owner moving a customer into a zone by hand: the reason it's blocked, or null. */
+export async function canMoveInto(zoneId: number, clientId: number): Promise<string | null> {
+  const sql = await db();
+  const [c] = await sql<{ lat: number | null; lng: number | null; garbage_day: string | null }[]>`select lat, lng, garbage_day from clients where id = ${clientId}`;
+  const z = (await zonesWithMembers()).find((x) => x.id === zoneId);
+  if (!c || !z) return "That zone or customer is gone.";
+  return breaks(z, { lat: c.lat, lng: c.lng, day: c.garbage_day, clientId }, await zoneRules());
+}
+
+function center(z: Z): LatLng | null {
+  const p = z.polygon?.length ? z.polygon : z.members.filter((m) => m.lat != null).map((m) => [m.lat!, m.lng!] as LatLng);
+  if (!p.length) return null;
+  return [p.reduce((a, x) => a + x[0], 0) / p.length, p.reduce((a, x) => a + x[1], 0) / p.length];
+}
+
+/**
+ * The zone a customer belongs in: inside its outline, same pickup day, room under the cap, and the zone's span stays
+ * under the limit. If several fit, the one whose center is nearest (first assignment only; nobody is re-placed).
+ * Null means they go to the "Needs a zone" list.
+ */
+export async function zoneFor(lat: number | null, lng: number | null, opts: { day?: string | null; clientId?: number | null; current?: number | null } = {}): Promise<number | null> {
+  if (lat == null || lng == null) return null;
+  const [zones, rules] = await Promise.all([zonesWithMembers(), zoneRules()]);
+  const house = { lat, lng, day: opts.day ?? null, clientId: opts.clientId };
+  const ok = (z: Z) => pointInPolygon([lat, lng], z.polygon) && !breaks(z, house, rules);
+  const cur = zones.find((z) => z.id === opts.current);
+  if (cur && ok(cur)) return cur.id;
+  const fits = zones.filter(ok);
+  fits.sort((a, b) => (miles([lat, lng], center(a) ?? [lat, lng]) - miles([lat, lng], center(b) ?? [lat, lng])));
+  return fits[0]?.id ?? null;
+}
+
+/**
+ * After zone outlines change: place customers who have no zone yet, oldest first, where there's room.
+ * A house belongs to exactly one zone (clients.zone_id) and is never moved automatically; only an owner moves it.
+ */
 export async function reassignAllClients() {
   const sql = await db();
-  const zones = await sql<{ id: number; polygon: LatLng[] }[]>`select id, polygon from zones order by id`;
-  const clients = await sql<{ id: number; lat: number | null; lng: number | null; zone_id: number | null }[]>`select id, lat, lng, zone_id from clients`;
+  const clients = await sql<{ id: number; lat: number | null; lng: number | null; garbage_day: string | null }[]>`
+    select id, lat, lng, garbage_day from clients where status <> 'cancelled' and zone_id is null order by coalesce(start_date, created_at::date), id`;
   for (const c of clients) {
-    const z = c.lat != null && c.lng != null ? zones.find((zz) => pointInPolygon([c.lat!, c.lng!], zz.polygon))?.id ?? null : null;
-    if (z !== c.zone_id) await sql`update clients set zone_id = ${z} where id = ${c.id}`;
+    const z = await zoneFor(c.lat, c.lng, { day: c.garbage_day, clientId: c.id });
+    if (z) await sql`update clients set zone_id = ${z} where id = ${c.id} and zone_id is null`;
   }
 }
 

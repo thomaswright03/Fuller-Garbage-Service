@@ -154,6 +154,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
     });
     setBusy(false);
     if (r && "error" in r && r.error) return setErr(r.error);
+    if (r && "warning" in r && r.warning) window.alert(r.warning);
     cancel();
   }
   async function remove() {

@@ -20,6 +20,14 @@ export default function OwnerSettingsForm({ s }: { s: OwnerSettings }) {
           <div><label className="text-xs text-[var(--muted)]" htmlFor="ai">Back-up run done by</label><input id="ai" name="alert_in" type="time" className="input" defaultValue={s.alert_in} required /></div>
         </div>
       </div>
+      <div>
+        <div className="label">Zone rules</div>
+        <p className="text-xs text-[var(--muted)] mb-2">New customers only go into a zone that has room and stays within the size limit. The rest wait in &quot;Needs a zone&quot;.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="text-xs text-[var(--muted)]" htmlFor="zc">Most customers per zone</label><input id="zc" name="zone_cap" type="number" min={1} max={500} className="input" defaultValue={s.zone_cap} required /></div>
+          <div><label className="text-xs text-[var(--muted)]" htmlFor="zm">Widest zone (miles, straight line)</label><input id="zm" name="zone_max_miles" inputMode="decimal" className="input" defaultValue={s.zone_max_miles} required /></div>
+        </div>
+      </div>
       <p className="text-xs text-[var(--muted)]">A new price applies to revenue numbers and new signups. Existing customers keep the price on their page.</p>
       {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
       {state?.ok && <p className="text-sm text-[var(--accent-text)]">{state.ok}</p>}
