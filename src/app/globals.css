@@ -292,7 +292,6 @@ html[data-theme="dark"] [style*="background: rgb(17, 24, 39)"], html[data-theme=
 .podium-block.silver { background: linear-gradient(180deg, #e2e8f0 0%, #f1f5f9 100%); color: #1e293b; border-color: #cbd5e1; }
 .podium-block.bronze { background: linear-gradient(180deg, #fed7aa 0%, #ffedd5 100%); color: #7c2d12; border-color: #fdba74; }
 .podium-block.is-me { box-shadow: inset 0 0 0 2px var(--accent); }
-.podium-rank { font-size: 1.9rem; font-weight: 800; line-height: 1; opacity: .22; }
 .podium-avatar { background: var(--surface); box-shadow: 0 2px 8px rgba(15, 23, 42, .12); border: 3px solid; }
 .podium-avatar.gold { border-color: #f59e0b; color: #92400e; }
 .podium-avatar.silver { border-color: #94a3b8; color: #334155; }

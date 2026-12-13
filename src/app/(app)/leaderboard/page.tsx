@@ -8,9 +8,9 @@ type Range = (typeof RANGES)[number][0];
 
 // Quiet gold / silver / bronze accents for the podium.
 const MEDAL: Record<number, { tone: string; height: string }> = {
-  1: { tone: "gold", height: "h-56 sm:h-60" },
-  2: { tone: "silver", height: "h-48 sm:h-52" },
-  3: { tone: "bronze", height: "h-40 sm:h-44" },
+  1: { tone: "gold", height: "h-48 sm:h-52" },
+  2: { tone: "silver", height: "h-40 sm:h-44" },
+  3: { tone: "bronze", height: "h-32 sm:h-36" },
 };
 
 export default async function Leaderboard({ searchParams }: { searchParams: Promise<{ board?: string }> }) {
@@ -53,12 +53,11 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
                   return (
                     <div key={p.id} className="flex flex-col items-center flex-1 max-w-[11rem] min-w-0">
                       <div className={`podium-avatar ${m.tone} relative z-10 -mb-7 grid place-items-center h-14 w-14 rounded-full text-base font-semibold`}>{initials(p.name)}</div>
-                      <div className={`podium-block ${m.tone} ${m.height} w-full rounded-t-2xl flex flex-col items-center pt-9 px-2 text-center ${mine ? "is-me" : ""}`} style={{ animationDelay: `${(3 - p.place) * 110}ms` }}>
+                      <div className={`podium-block ${m.tone} ${m.height} w-full rounded-t-2xl flex flex-col items-center pt-9 px-2 text-center min-w-0 overflow-hidden ${mine ? "is-me" : ""}`} style={{ animationDelay: `${(3 - p.place) * 110}ms` }}>
                         <div className="w-full truncate text-sm font-semibold leading-tight">{p.name}</div>
                         {mine && <div className="text-[11px] font-medium opacity-70">You</div>}
                         <div className="mt-1.5 text-3xl font-bold num leading-none">{p.signups}</div>
                         <div className="text-xs opacity-70 mt-0.5">{p.signups === 1 ? "signup" : "signups"}</div>
-                        <div className="podium-rank mt-auto mb-2 num">{p.place}</div>
                       </div>
                     </div>
                   );
