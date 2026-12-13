@@ -9,6 +9,7 @@ const PATHS: Record<string, string> = {
   chart: "M4 20V10m6 10V4m6 16v-7m4 7H2",
   trophy: "M8 4h8v5a4 4 0 0 1-8 0V4Zm0 2H5v1a3 3 0 0 0 3 3m8-4h3v1a3 3 0 0 1-3 3m-4 3v4m-4 3h8m-6-3h4",
   dollar: "M12 2v20m4.5-16H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H7",
+  navigate: "M3 11l18-8-8 18-2-8-8-2Z",
   pin: "M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11Zm0-8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
   message: "M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12Z",
   clipboard: "M9 4h6v3H9zM8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2m-7 7h6m-6 4h4",

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
+import Avatar from "@/components/Avatar";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -13,44 +14,65 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const { id } = await params;
   const { nogeo, welcome } = await searchParams;
   const sql = await db();
-  const [c] = await sql`select c.*, z.name as zone_name, z.color as zone_color from clients c left join zones z on z.id=c.zone_id where c.id=${Number(id)}`;
+  const [c] = await sql`select c.*, z.name as zone_name, z.color as zone_color, su.name as signer from clients c left join zones z on z.id=c.zone_id left join users su on su.id=c.signed_by where c.id=${Number(id)}`;
   if (!c) notFound();
   const payments = owner ? await sql`select * from payments where client_id=${c.id} order by paid_on desc, id desc limit 50` : [];
   const services = await sql`select s.*, u.name as who from services s left join users u on u.id=s.user_id where client_id=${c.id} order by service_date desc, kind limit 12`;
   const people = owner ? await sql<{ id: number; name: string }[]>`select id, name from users where active or id = ${c.signed_by ?? 0} order by name` : [];
   const paidTotal = payments.reduce((a, p) => a + Number(p.amount), 0);
   const today = todayISO();
+  const facts: { icon: Parameters<typeof Icon>[0]["name"]; label: string; value: React.ReactNode }[] = [
+    { icon: "bin", label: "Garbage day", value: c.garbage_day || "—" },
+    { icon: "repeat", label: "Recycling day", value: c.recycling_day || "—" },
+    { icon: "clipboard", label: "Cans", value: c.cans },
+    { icon: "map", label: "Zone", value: c.zone_name ? <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c.zone_color }} />{c.zone_name}</span> : "None" },
+    { icon: "calendar", label: "Started", value: prettyDate(c.start_date) },
+    ...(c.signer ? [{ icon: "user" as const, label: "Signed up by", value: c.signer }] : []),
+    ...(owner ? [
+      { icon: "dollar" as const, label: "Price", value: `${money(c.monthly_price)}/month` },
+      { icon: "sparkle" as const, label: "Pays with", value: <>{c.payment_method || "—"}{c.payment_handle ? <span className="text-[var(--muted)] font-normal"> · {c.payment_handle}</span> : null}</> },
+    ] : []),
+  ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 max-w-2xl mx-auto w-full">
       <Link href={owner ? "/clients" : "/customers"} className="back-link"><Icon name="arrowLeft" size={15} />{owner ? "Clients" : "Customers"}</Link>
       {welcome && <div className="animate-slide-down rounded-xl border border-green-200 bg-green-50 text-green-800 px-4 py-3 text-sm font-medium">New customer signed up. <Link href="/knock" className="underline underline-offset-2">Back to knocking</Link></div>}
       {nogeo && <div className="rounded-xl bg-amber-100 text-amber-900 p-3 text-sm">Saved, but I couldn&apos;t find that address on the map. Edit the address (add city and state) or tap the pin button while standing there.</div>}
-      <div className="card">
-        <div className="flex justify-between gap-2">
-          <div>
-            <h1 className="h1">{c.name}</h1>
-            <p className="text-gray-700">{c.address}</p>
+      <div className="card p-0 overflow-hidden">
+        <div className="flex items-start gap-3 sm:gap-4 p-4 sm:p-5">
+          <Avatar name={c.name} className="h-12 w-12 sm:h-14 sm:w-14 text-base sm:text-lg font-semibold bg-[var(--accent-soft)] text-[var(--accent-text)]" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight truncate">{c.name}</h1>
+              <span className={`pill text-[11px] capitalize ${c.status === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>{c.status}</span>
+            </div>
+            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-[var(--text-2)]"><Icon name="pin" size={14} className="shrink-0 text-[var(--muted)]" /><span className="truncate">{c.address}</span></p>
           </div>
-          <span className={`pill h-fit ${c.status === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>{c.status}</span>
         </div>
-        <div className="grid grid-cols-2 gap-y-2 mt-3 text-sm">
-          <div><span className="muted">Garbage</span><div className="font-medium">{c.garbage_day || "—"}</div></div>
-          <div><span className="muted">Recycling</span><div className="font-medium">{c.recycling_day || "—"}</div></div>
-          <div><span className="muted">Cans</span><div className="font-medium">{c.cans}</div></div>
-          <div><span className="muted">Zone</span><div className="font-medium">{c.zone_name ? <span className="pill text-white" style={{ background: c.zone_color }}>{c.zone_name}</span> : "None"}</div></div>
-          {owner && <div><span className="muted">Price</span><div className="font-medium">{money(c.monthly_price)}/month</div></div>}
-          {owner && <div><span className="muted">Pays with</span><div className="font-medium">{c.payment_method || "—"}{c.payment_handle ? <div className="text-gray-700">{c.payment_handle}</div> : null}</div></div>}
-          <div><span className="muted">Started</span><div className="font-medium">{prettyDate(c.start_date)}</div></div>
+        <div className="flex flex-wrap gap-2 px-4 sm:px-5 pb-4">
+          <a className="btn-secondary py-1.5 text-sm" target="_blank" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.lat != null ? `${c.lat},${c.lng}` : c.address)}`}><Icon name="navigate" size={15} />Directions</a>
+          {c.phone && <a className="btn-secondary py-1.5 text-sm" href={`tel:${c.phone}`}><Icon name="phone" size={15} />Call</a>}
+          {c.phone && <a className="btn-secondary py-1.5 text-sm" href={`sms:${c.phone}`}><Icon name="message" size={15} />Text</a>}
+          {c.email && owner && <a className="btn-secondary py-1.5 text-sm" href={`mailto:${c.email}`}><Icon name="note" size={15} />Email</a>}
         </div>
-        {c.access_notes && <p className="mt-3 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm"><Icon name="lock" size={16} className="mt-0.5 shrink-0 text-amber-700" />{c.access_notes}</p>}
-        {owner && c.notes && <p className="mt-2 text-sm text-gray-700">{c.notes}</p>}
-        <div className="flex flex-wrap gap-2 mt-4">
-          {c.phone && <a className="btn-secondary py-2" href={`tel:${c.phone}`}><Icon name="phone" size={16} />Call</a>}
-          {c.phone && <a className="btn-secondary py-2" href={`sms:${c.phone}`}><Icon name="message" size={16} />Text</a>}
-          {c.email && owner && <a className="btn-secondary py-2" href={`mailto:${c.email}`}><Icon name="note" size={16} />Email</a>}
-          <a className="btn-secondary py-2" target="_blank" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.lat != null ? `${c.lat},${c.lng}` : c.address)}`}>🧭 Directions</a>
-        </div>
+        <dl className="grid grid-cols-2 sm:grid-cols-3 py-1.5 border-t border-[var(--border)] bg-[var(--surface-2)]">
+          {facts.map((f) => (
+            <div key={f.label} className="flex items-start gap-2.5 px-4 sm:px-5 py-2.5">
+              <Icon name={f.icon} size={16} className="mt-0.5 shrink-0 text-[var(--muted)]" />
+              <div className="min-w-0">
+                <dt className="text-xs text-[var(--muted)]">{f.label}</dt>
+                <dd className="text-sm font-medium truncate">{f.value}</dd>
+              </div>
+            </div>
+          ))}
+        </dl>
+        {(c.access_notes || (owner && c.notes)) && (
+          <div className="space-y-2 p-4 sm:px-5 border-t border-[var(--border)]">
+            {c.access_notes && <p className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm"><Icon name="lock" size={16} className="mt-0.5 shrink-0 text-amber-700" />{c.access_notes}</p>}
+            {owner && c.notes && <p className="flex gap-2 text-sm text-[var(--text-2)]"><Icon name="note" size={16} className="mt-0.5 shrink-0 text-[var(--muted)]" />{c.notes}</p>}
+          </div>
+        )}
       </div>
 
       {owner && (
@@ -102,19 +124,19 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       )}
 
       <div className="card">
-        <h2 className="h2">Recent service</h2>
-        <ul className="divide-y mt-2">
+        <h2 className="h2 flex items-center gap-2"><Icon name="truck" size={18} className="text-[var(--muted)]" />Recent service</h2>
+        <ul className="divide-y divide-[var(--border)] mt-2">
           {services.map((s) => (
             <li key={s.id} className="flex justify-between py-2 text-sm">
               <span>{prettyDate(s.service_date)} • {s.kind === "out" ? "To curb" : "Back up"}</span>
               <span className="muted">{s.who || ""}</span>
             </li>
           ))}
-          {services.length === 0 && <li className="muted py-2">Nothing logged yet.</li>}
+          {services.length === 0 && <li className="py-6 text-center text-sm text-[var(--muted)]">No pickups logged yet. They&apos;ll show here once the crew takes the cans out.</li>}
         </ul>
       </div>
 
-      {!owner && <p className="muted flex items-center justify-center gap-1.5"><Icon name="lock" size={14} />Only an owner can change this customer.</p>}
+      {!owner && <p className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--muted)]"><Icon name="lock" size={14} className="shrink-0" />Only an owner can change this customer.</p>}
       {owner && (
         <details className="card">
           <summary className="h2 cursor-pointer">Edit client</summary>
