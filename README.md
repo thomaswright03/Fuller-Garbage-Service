@@ -1,4 +1,4 @@
-# Fuller Garbage Service CRM
+# The Garbage Service CRM
 
 A phone-first CRM for a trash can curb service: we roll customers' cans to the curb the night before pickup and bring them back up after.
 
