@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/app/actions";
 import Icon from "./Icon";
+import Avatar from "./Avatar";
 
 const roleLabel: Record<string, string> = { owner: "Owner", knocker: "Door knocker", employee: "Can crew" };
 
@@ -47,13 +48,12 @@ function groupsFor(role: string): Group[] {
 }
 
 /** Left sidebar (computer screens). On a phone the bottom bar is used instead. */
-export default function Sidebar({ role, name }: { role: string; name: string }) {
+export default function Sidebar({ role, name, avatar }: { role: string; name: string; avatar: string | null }) {
   const path = usePathname();
   const groups = groupsFor(role);
   const all = groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
   // The most specific link wins, so /clients/new doesn't also light up Clients.
   const current = all.filter((i) => i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
-  const initials = name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   return (
     <aside className="sidebar hidden md:flex fixed inset-y-0 left-0 w-60 z-[1000] flex-col border-r px-3 pb-3 overflow-y-auto">
       <Link href="/" className="flex items-center gap-2.5 px-2 h-16 shrink-0">
@@ -95,7 +95,7 @@ export default function Sidebar({ role, name }: { role: string; name: string }) 
         ))}
       </nav>
       <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 flex items-center gap-2.5">
-        <span className="grid place-items-center h-8 w-8 shrink-0 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold">{initials}</span>
+        <Avatar name={name} src={avatar} className="h-8 w-8 bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{name}</span>
           <span className="block text-[0.72rem] text-[var(--muted)]">{roleLabel[role] || role}</span>

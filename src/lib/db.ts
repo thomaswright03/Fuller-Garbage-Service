@@ -138,6 +138,7 @@ alter table users add column if not exists knock_goal int not null default 30;
 alter table users add column if not exists royalty_monthly numeric not null default 0;
 alter table users add column if not exists payout_method text;
 alter table users add column if not exists payout_handle text;
+alter table users add column if not exists avatar text;
 alter table clients add column if not exists signed_by int references users(id) on delete set null;
 alter table clients add column if not exists ended_on date;
 alter table leads add column if not exists owner_id int references users(id) on delete set null;

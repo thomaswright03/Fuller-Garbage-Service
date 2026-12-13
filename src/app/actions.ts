@@ -53,6 +53,19 @@ export async function logout() {
   redirect("/login");
 }
 
+/** Saves the signed-in person's profile picture (a small JPEG made in the browser), or clears it. */
+export async function saveAvatar(dataUrl: string | null): Promise<{ ok?: boolean; error?: string }> {
+  const me = await requireUser();
+  if (dataUrl !== null) {
+    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) return { error: "That picture didn't work. Try a JPG or PNG." };
+    if (dataUrl.length > 400_000) return { error: "That picture is too big." };
+  }
+  const sql = await db();
+  await sql`update users set avatar=${dataUrl} where id=${me.id}`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 export async function changePassword(_: FormState, f: FormData): Promise<FormState> {
   const me = await requireUser();
   const sql = await db();

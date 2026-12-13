@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireKnocking } from "@/lib/auth";
 import { leaderboard } from "@/lib/knocking";
+import Avatar from "@/components/Avatar";
 import { startOfMonth, startOfWeek, todayISO } from "@/lib/util";
 
 const RANGES = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["all", "All"]] as const;
@@ -56,7 +57,7 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
                   const delay = { animationDelay: `${120 + (podium.length - order) * 400}ms` };
                   return (
                     <div key={p.id} className="flex flex-col items-center flex-1 max-w-[11rem] min-w-0">
-                      <div className={`podium-avatar podium-reveal ${m.tone} relative z-10 -mb-7 grid place-items-center h-14 w-14 rounded-full text-base font-semibold`} style={delay}>{initials(p.name)}</div>
+                      <div className={`podium-avatar podium-reveal ${m.tone} relative z-10 -mb-7 h-14 w-14 rounded-full overflow-hidden`} style={delay}><Avatar name={p.name} src={p.avatar} className="h-full w-full text-base font-semibold" /></div>
                       <div className={`podium-block ${m.tone} ${m.height} w-full rounded-t-2xl flex flex-col items-center pt-9 px-2 text-center min-w-0 overflow-hidden ${mine ? "is-me" : ""}`}>
                         <div className="podium-reveal w-full min-w-0" style={delay}>
                           <div className="w-full truncate text-sm font-semibold leading-tight">{p.name}</div>
@@ -79,7 +80,7 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
                     <li key={b.id} className={`flex items-center justify-between gap-3 py-2.5 px-2 -mx-1 rounded-lg ${b.id === me.id ? "bg-[var(--accent-soft)]" : ""}`}>
                       <span className="flex items-center gap-3 min-w-0">
                         <span className="w-5 text-right text-sm text-[var(--muted)] num">{i + 4}</span>
-                        <span className="grid place-items-center h-8 w-8 shrink-0 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text-2)]">{initials(b.name)}</span>
+                        <Avatar name={b.name} src={b.avatar} className="h-8 w-8 bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text-2)]" />
                         <span className="truncate font-medium">{b.name}</span>{b.id === me.id && <span className="pill shrink-0 bg-[var(--surface)] border border-[var(--border)] text-[11px] py-0.5">you</span>}
                       </span>
                       <span className="shrink-0"><span className="font-semibold num">{b.signups}</span> <span className="muted">{b.signups === 1 ? "signup" : "signups"}</span></span>
@@ -93,8 +94,4 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
       </div>
     </div>
   );
-}
-
-function initials(name: string) {
-  return name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 }

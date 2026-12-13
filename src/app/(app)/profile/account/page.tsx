@@ -2,6 +2,7 @@ import Icon from "@/components/Icon";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import PasswordForm from "@/components/PasswordForm";
+import AvatarForm from "@/components/AvatarForm";
 
 export default async function Account() {
   const me = await requireUser();
@@ -15,6 +16,7 @@ export default async function Account() {
         <p className="muted mt-2">{me.role === "owner" ? "Usernames are changed on the Team page." : "Only an owner can change your username."}</p>
       </div>
       <PasswordForm />
+      <AvatarForm name={me.name} current={me.avatar ?? null} />
     </div>
   );
 }
