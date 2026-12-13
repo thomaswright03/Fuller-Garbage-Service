@@ -30,7 +30,7 @@ function groupsFor(role: string): Group[] {
   if (role === "knocker") {
     return [
       { items: [{ href: "/knock", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/leaderboard", label: "Leaderboard", icon: "trophy" }] },
-      { items: [{ href: "/money", label: "Profile & money", icon: "user" }, SETTINGS] },
+      { items: [{ href: "/money", label: "Profile", icon: "user" }, SETTINGS] },
     ];
   }
   return [

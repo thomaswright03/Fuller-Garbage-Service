@@ -19,7 +19,7 @@ const EMPLOYEE = [
 const KNOCKER = [
   { href: "/knock", label: "Knock", icon: "door" },
   { href: "/leaderboard", label: "Leaders", icon: "trophy" },
-  { href: "/money", label: "Money", icon: "dollar" },
+  { href: "/money", label: "Profile", icon: "user" },
 ];
 
 export default function Nav({ role }: { role: string }) {

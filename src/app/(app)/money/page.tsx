@@ -7,6 +7,7 @@ import { money, prettyDate, todayISO } from "@/lib/util";
 import PayoutHandleForm from "@/components/PayoutHandleForm";
 import PasswordForm from "../me/PasswordForm";
 import KnockStatsSection from "@/components/KnockStatsSection";
+import PopSection from "@/components/PopSection";
 import { addPayout, logout } from "../../actions";
 
 type Person = { id: number; name: string; royalty_monthly: number; payout_method: string | null; payout_handle: string | null };
@@ -64,50 +65,85 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
     select id, amount, paid_on::text, note from payouts where user_id = ${who.id} and kind = 'royalty' order by paid_on desc, id desc limit 20`;
   const self = who.id === me.id;
 
+  const royaltyCard = (
+    <div className="card">
+      <p className="muted">{money(who.royalty_monthly)} a month for every active customer {self ? "you" : "they"} signed.</p>
+      <div className="grid grid-cols-3 text-center mt-3">
+        <div><div className="text-2xl font-bold">{r.active}</div><div className="muted">active customers</div></div>
+        <div><div className="text-2xl font-bold">{money(r.monthly)}</div><div className="muted">per month now</div></div>
+        <div><div className="text-2xl font-bold text-green-700">{money(r.owed)}</div><div className="muted">owed</div></div>
+      </div>
+      <p className="muted text-center mt-2">{money(r.earned)} earned all time • {money(r.paid)} paid out</p>
+    </div>
+  );
+  const customersCard = (
+    <div className="card">
+      <h2 className="h2">Customers {self ? "I" : "they"} signed ({r.clients.length})</h2>
+      {r.clients.length === 0 && <p className="muted mt-1">None yet.</p>}
+      <ul className="divide-y mt-1">
+        {r.clients.map((c) => (
+          <li key={c.id} className="flex justify-between py-2 gap-2">
+            <div className="min-w-0">
+              <div className="font-medium truncate">{c.name}</div>
+              <div className="muted truncate">{c.address} • since {prettyDate(c.start_date)}{c.status === "cancelled" ? ` • cancelled ${prettyDate(c.ended_on)}` : c.status === "paused" ? " • paused" : ""}</div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="font-semibold">{money(c.earned)}</div>
+              <div className="muted">{c.months} mo</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  const payoutsCard = (
+    <div className="card">
+      <h2 className="h2">Payout history</h2>
+      {payouts.length === 0 ? <p className="muted mt-1">No payouts yet.</p> : (
+        <ul className="divide-y mt-1">
+          {payouts.map((p) => <li key={p.id} className="flex justify-between py-2"><span>{prettyDate(p.paid_on)}{p.note ? ` • ${p.note}` : ""}</span><span className="font-semibold">{money(p.amount)}</span></li>)}
+        </ul>
+      )}
+    </div>
+  );
+
+  // A knocker's own Profile: three pop-out sections.
+  if (self && !owner) {
+    return (
+      <div className="space-y-3">
+        <div className="pb-1">
+          <h1 className="h1">Profile</h1>
+          <p className="muted">{me.name}</p>
+        </div>
+        <PopSection title="Payouts" icon="dollar" hint={`${money(r.owed)} owed • ${r.active} active customers`} open>
+          {royaltyCard}
+          {customersCard}
+          {payoutsCard}
+          <PayoutHandleForm method={who.payout_method} handle={who.payout_handle} />
+        </PopSection>
+        <PopSection title="Personal Stats" icon="chart" hint="Doors, signups, close rate and your last 14 days">
+          <KnockStatsSection me={me} basePath="/money" />
+        </PopSection>
+        <PopSection title="Username and Password" icon="lock" hint={`Signed in as ${me.username}`}>
+          <div className="card">
+            <div className="muted">Username</div>
+            <div className="font-semibold mt-0.5">{me.username}</div>
+            <p className="muted mt-2">Only an owner can change your username.</p>
+          </div>
+          <PasswordForm />
+        </PopSection>
+        <form action={logout} className="pt-2"><button className="btn-secondary w-full">Log out</button></form>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {owner && <Link href="/money" className="back-link"><Icon name="arrowLeft" size={15} />Royalties</Link>}
-      <h1 className="h1">{self ? (owner ? "My money" : me.name) : who.name}</h1>
-      {self && !owner && <KnockStatsSection me={me} basePath="/money" />}
-      {self && !owner && <h2 className="h2 pt-2">My money</h2>}
-      <div className="card">
-        <p className="muted">{money(who.royalty_monthly)} a month for every active customer {self ? "you" : "they"} signed.</p>
-        <div className="grid grid-cols-3 text-center mt-3">
-          <div><div className="text-2xl font-bold">{r.active}</div><div className="muted">active customers</div></div>
-          <div><div className="text-2xl font-bold">{money(r.monthly)}</div><div className="muted">per month now</div></div>
-          <div><div className="text-2xl font-bold text-green-700">{money(r.owed)}</div><div className="muted">owed</div></div>
-        </div>
-        <p className="muted text-center mt-2">{money(r.earned)} earned all time • {money(r.paid)} paid out</p>
-      </div>
-
-      <div className="card">
-        <h2 className="h2">Customers {self ? "I" : "they"} signed ({r.clients.length})</h2>
-        {r.clients.length === 0 && <p className="muted mt-1">None yet.</p>}
-        <ul className="divide-y mt-1">
-          {r.clients.map((c) => (
-            <li key={c.id} className="flex justify-between py-2 gap-2">
-              <div className="min-w-0">
-                <div className="font-medium truncate">{c.name}</div>
-                <div className="muted truncate">{c.address} • since {prettyDate(c.start_date)}{c.status === "cancelled" ? ` • cancelled ${prettyDate(c.ended_on)}` : c.status === "paused" ? " • paused" : ""}</div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="font-semibold">{money(c.earned)}</div>
-                <div className="muted">{c.months} mo</div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="card">
-        <h2 className="h2">Payouts</h2>
-        {payouts.length === 0 ? <p className="muted mt-1">No payouts yet.</p> : (
-          <ul className="divide-y mt-1">
-            {payouts.map((p) => <li key={p.id} className="flex justify-between py-2"><span>{prettyDate(p.paid_on)}{p.note ? ` • ${p.note}` : ""}</span><span className="font-semibold">{money(p.amount)}</span></li>)}
-          </ul>
-        )}
-      </div>
-
+      <h1 className="h1">{self ? "My money" : who.name}</h1>
+      {royaltyCard}
+      {customersCard}
+      {payoutsCard}
       {self ? (
         <>
           <PayoutHandleForm method={who.payout_method} handle={who.payout_handle} />
