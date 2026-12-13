@@ -18,7 +18,6 @@ const EMPLOYEE = [
 
 const KNOCKER = [
   { href: "/knock", label: "Knock", icon: "door" },
-  { href: "/comebacks", label: "Come-backs", icon: "repeat" },
   { href: "/stats", label: "Stats", icon: "chart" },
   { href: "/money", label: "Money", icon: "dollar" },
 ];

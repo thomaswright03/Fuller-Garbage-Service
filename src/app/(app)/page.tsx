@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stopsFor } from "@/lib/stops";
-import { LEAD_STATUS, addDays, prettyDate, todayISO, weekdayOf, TZ, startOfWeek } from "@/lib/util";
+import { addDays, prettyDate, todayISO, weekdayOf, TZ, startOfWeek } from "@/lib/util";
 import { clock } from "../actions";
 
 export default async function Today() {
@@ -13,10 +13,6 @@ export default async function Today() {
   const sql = await db();
   const today = todayISO();
   const [outStops, inStops] = await Promise.all([stopsFor(today, "out", me), stopsFor(today, "in", me)]);
-  const followUps = await sql<{ id: number; address: string; name: string | null; follow_up_date: string; notes: string | null }[]>`
-    select id, address, name, follow_up_date::text, notes from leads
-    where status = 'come_back' and follow_up_date is not null and follow_up_date <= ${addDays(today, 1)}
-    order by follow_up_date limit 20`;
   const [open] = await sql<{ start_at: Date }[]>`select start_at from time_entries where user_id=${me.id} and end_at is null order by start_at desc limit 1`;
   const [k] = await sql<{ today: number; week: number; clients: number }[]>`
     select count(*) filter (where (created_at at time zone ${TZ})::date = ${today})::int as today,
@@ -74,26 +70,6 @@ export default async function Today() {
         </div>
       </div>
 
-      <div className="card">
-        <h2 className="h2">Come-backs due</h2>
-        {followUps.length === 0 ? (
-          <p className="muted mt-2">Nobody to revisit right now.</p>
-        ) : (
-          <ul className="divide-y mt-2">
-            {followUps.map((f) => (
-              <li key={f.id}>
-                <Link href={`/leads/${f.id}`} className="flex justify-between py-3 gap-2">
-                  <div>
-                    <div className="font-medium">{f.address}</div>
-                    <div className="muted">{f.name || "No name"}{f.notes ? ` • ${f.notes}` : ""}</div>
-                  </div>
-                  <span className={`pill h-fit ${LEAD_STATUS.come_back.badge}`}>{prettyDate(f.follow_up_date)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 }

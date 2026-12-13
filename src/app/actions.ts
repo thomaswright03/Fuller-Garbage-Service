@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { currentUser, endSession, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
-import { RELEASE_DAYS } from "@/lib/knocking";
 import { geocode, reassignAllClients, zoneFor } from "@/lib/zones";
 import { MONTHLY_PRICE, addDays, todayISO } from "@/lib/util";
 
@@ -125,7 +124,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
     }
     if (!l.client_id) redirect(`/clients/new?lead=${leadId}`);
   }
-  if (id) redirect(me.role === "knocker" ? "/comebacks" : "/leads");
+  if (id) redirect(me.role === "knocker" ? "/knock" : "/leads");
   return { ok: "Saved! On to the next door.", leadId };
 }
 
@@ -377,25 +376,6 @@ export async function undoKnock(id: number) {
   return r.length ? { ok: true } : { error: "Too late to undo. Open the knock to change it." };
 }
 
-/** Takes a come-back house from the shared pool. */
-export async function claimLead(f: FormData) {
-  const me = await requireKnocking();
-  const sql = await db();
-  const id = n(f, "id");
-  await sql`update leads set owner_id=${me.id}, follow_up_date=${todayISO()}
-    where id=${id} and status='come_back'
-      and (owner_id is null or follow_up_date is null or follow_up_date < ${addDays(todayISO(), -RELEASE_DAYS)}::date or ${me.role === "owner"})`;
-  revalidatePath("/", "layout");
-}
-
-/** Owner hands a come-back house to someone (or back to the pool). */
-export async function reassignLead(f: FormData) {
-  await requireOwner();
-  const sql = await db();
-  const to = n(f, "owner_id");
-  await sql`update leads set owner_id=${to}, follow_up_date=greatest(coalesce(follow_up_date, ${todayISO()}::date), ${todayISO()}::date) where id=${n(f, "id")}`;
-  revalidatePath("/", "layout");
-}
 
 export async function setKnockGoal(f: FormData) {
   const me = await requireKnocking();

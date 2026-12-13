@@ -18,7 +18,6 @@ function groupsFor(role: string): Group[] {
       { items: [{ href: "/", label: "Today", icon: "home" }, { href: "/map", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/clients", label: "Clients", icon: "users" }] },
       { title: "Door knocking", items: [
         { href: "/knock", label: "Knock", icon: "door" },
-        { href: "/comebacks", label: "Come-backs", icon: "repeat" },
         { href: "/stats", label: "Knocking stats", icon: "chart" },
         { href: "/money", label: "Royalties", icon: "dollar" },
         { href: "/turf", label: "Turf", icon: "pin" },
@@ -30,7 +29,7 @@ function groupsFor(role: string): Group[] {
   }
   if (role === "knocker") {
     return [
-      { items: [{ href: "/knock", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/comebacks", label: "Come-backs", icon: "repeat" }, { href: "/stats", label: "Stats", icon: "chart" }] },
+      { items: [{ href: "/knock", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/stats", label: "Stats", icon: "chart" }] },
       { items: [{ href: "/money", label: "Profile & money", icon: "user" }, SETTINGS] },
     ];
   }
