@@ -1,13 +1,16 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 const SELECTOR = ".text-2xl.font-bold, .text-3xl.font-bold, .text-xl.font-bold";
 
 /** After each page change, big stat numbers count up from zero to their real value. */
 export default function CountUp() {
   const path = usePathname();
+  const first = useRef(true);
   useEffect(() => {
+    // Skip the first page load: changing text before React hydrates breaks hydration.
+    if (first.current) { first.current = false; return; }
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const els = Array.from(document.querySelectorAll<HTMLElement>(SELECTOR)).filter((el) => el.childElementCount === 0 && /\d/.test(el.textContent || ""));
     const jobs = els.map((el) => {
@@ -19,7 +22,7 @@ export default function CountUp() {
     const dur = 650;
     let raf = 0;
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / dur);
+      const t = Math.max(0, Math.min(1, (now - start) / dur));
       const e = 1 - Math.pow(1 - t, 3);
       for (const j of jobs) {
         if (t >= 1) { j.el.textContent = j.final; continue; }

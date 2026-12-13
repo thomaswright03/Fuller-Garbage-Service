@@ -335,6 +335,22 @@ export async function toggleService(clientId: number, date: string, kind: "out" 
 /* ---------- door knocking ---------- */
 
 /** Takes back a knock the person just logged (mis-tap). Only their own, only within 5 minutes, never a signed-up client. */
+/** Adds or changes the note on a knock from its map pin. */
+export async function saveKnockNote(id: number, notes: string): Promise<{ ok?: boolean; error?: string }> {
+  const me = await requireKnocking();
+  const sql = await db();
+  const [l] = await sql<{ knocked_by: number | null; owner_id: number | null; client_id: number | null }[]>`select knocked_by, owner_id, client_id from leads where id=${id}`;
+  if (!l) return { error: "That knock is gone." };
+  if (me.role !== "owner") {
+    if (l.client_id) return { error: "This house is a customer now. Only an owner can change it." };
+    if (l.knocked_by !== me.id && l.owner_id !== me.id) return { error: "Only the person who knocked this door can change its note." };
+  }
+  const text = notes.trim() || null;
+  await sql`update leads set notes=${text} where id=${id}`;
+  // No revalidate here: it would redraw the map and close the pin's preview mid-edit.
+  return { ok: true };
+}
+
 export async function undoKnock(id: number) {
   const me = await requireUser();
   const sql = await db();

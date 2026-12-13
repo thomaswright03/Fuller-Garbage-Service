@@ -5,7 +5,7 @@ import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import ClientFields from "@/components/ClientFields";
 import Toast from "@/components/Toast";
 import { dotSvg } from "@/lib/dotIcons";
-import { saveLead, undoKnock } from "../../actions";
+import { saveKnockNote, saveLead, undoKnock } from "../../actions";
 import { addDays, distKm, type LatLng } from "@/lib/util";
 
 const OPTIONS = [
@@ -86,20 +86,22 @@ export default function KnockForm({
     setWarn(flagged && st !== "no_knock" ? `Careful: there's a Do not knock house right here${flagged.notes ? ` (${flagged.notes})` : ""}` : "");
     setUndo(null);
     setUndoMsg("");
-    if (NOTE_REQUIRED.includes(st)) {
+    // A customer needs a name, address and garbage day, so that one opens the sign-up form.
+    if (st === "client") {
       setPicked(p);
       setStatus(st);
       setNote("");
       setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
       return;
     }
-    // Not home saves right away, by coordinates only.
+    // Everything else saves on the ✓, by coordinates only. Notes get added later from the pin.
     setPicked(null);
     setStatus("");
     const fd = new FormData();
     fd.set("status", st);
     fd.set("lat", String(p[0]));
     fd.set("lng", String(p[1]));
+    if (st === "come_back") fd.set("follow_up_date", addDays(today, 3));
     startTransition(() => action(fd));
   }
 
@@ -118,7 +120,7 @@ export default function KnockForm({
 
   return (
     <div className="space-y-4">
-    {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onChoose={choose} />}
+    {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onChoose={choose} onSaveNote={saveKnockNote} />}
     {warn && <div className="animate-slide-down flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 text-red-800 px-4 py-3 text-sm font-medium"><span className="inline-block h-2.5 w-2.5 rounded-full bg-gray-900" />{warn}</div>}
     {mapMode && pending && !picked && <Toast key="saving" message="Saving…" tone="info" ms={0} />}
     {mapMode && !picked && state?.error && <p className="animate-fade-in text-sm text-red-700">{state.error}</p>}
