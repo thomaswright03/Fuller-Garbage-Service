@@ -172,7 +172,7 @@ function pinPopup(k: KnockPin, title: string, link: string, linkText: string, sa
   box.addEventListener("mousedown", (e) => e.stopPropagation());
   let note = k.notes || "";
   const render = (editing: boolean, msg = "") => {
-    const meta = [k.knocker ? esc(k.knocker) : "", k.knocked_on ? esc(k.knocked_on) : ""].filter(Boolean).join(" · ");
+    const meta = [k.knocker ? "Placed by " + esc(k.knocker) : "", k.knocked_on ? esc(k.knocked_on) : ""].filter(Boolean).join(" · ");
     const locked = !!k.client_id || k.can_edit === false;
     // Tap another icon to change this pin's status. Customer goes through signup.
     const statusRow = locked ? "" : `<div style="display:flex;gap:4px;margin:6px 0 2px">${DOTS.map((st) =>
