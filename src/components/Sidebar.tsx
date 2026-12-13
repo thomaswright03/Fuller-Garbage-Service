@@ -8,7 +8,7 @@ const roleLabel: Record<string, string> = { owner: "Owner", knocker: "Door knock
 type Item = { href: string; label: string; icon: string };
 type Group = { title?: string; items: Item[] };
 
-const NEW_CUSTOMER: Item = { href: "/clients/new", label: "New customer", icon: "➕" };
+const NEW_CUSTOMER: Item = { href: "/customers", label: "Customers", icon: "🧾" };
 const SETTINGS: Item = { href: "/settings", label: "Settings", icon: "⚙️" };
 
 function groupsFor(role: string): Group[] {

@@ -174,6 +174,7 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
         values (${address}, ${lat}, ${lng}, ${name}, ${row.phone}, ${row.email}, 'client', ${me.id}, ${c.id})`;
   }
   revalidatePath("/", "layout");
+  if (!id && s(f, "return_to") === "/customers") redirect(`/customers?added=${clientId}`);
   redirect(`/clients/${clientId}${lat == null ? "?nogeo=1" : ""}`);
 }
 

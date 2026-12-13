@@ -24,11 +24,12 @@ export type ClientInit = {
   status?: string | null;
 };
 
-export default function ClientForm({ client, today, defaultPrice }: { client: ClientInit; today: string; defaultPrice?: number }) {
+export default function ClientForm({ client, today, defaultPrice, returnTo }: { client: ClientInit; today: string; defaultPrice?: number; returnTo?: string }) {
   const [state, action, pending] = useActionState(saveClient, undefined);
   return (
     <form action={action} className="space-y-4">
       {client.id && <input type="hidden" name="id" value={client.id} />}
+      {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
       {client.lead_id && <input type="hidden" name="lead_id" value={client.lead_id} />}
       <div className="card space-y-3">
         <div>
