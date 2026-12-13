@@ -12,7 +12,6 @@ const OWNER = [
 const EMPLOYEE = [
   { href: "/", label: "Today", icon: "🏠" },
   { href: "/route", label: "Route", icon: "🛻" },
-  { href: "/knock", label: "Knock", icon: "🚪" },
   { href: "/me", label: "Me", icon: "💵" },
 ];
 
@@ -28,7 +27,7 @@ export default function Nav({ role }: { role: string }) {
   const path = usePathname();
   const items = role === "owner" ? OWNER : role === "knocker" ? KNOCKER : EMPLOYEE;
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-[1000] bg-white border-t border-gray-200 pb-[env(safe-area-inset-bottom)]">
+    <nav className="md:hidden fixed bottom-0 inset-x-0 z-[1000] bg-white border-t border-gray-200 pb-[env(safe-area-inset-bottom)]">
       <ul className="flex max-w-3xl mx-auto">
         {items.map((it) => {
           const active = it.href === "/" ? path === "/" : path.startsWith(it.href);

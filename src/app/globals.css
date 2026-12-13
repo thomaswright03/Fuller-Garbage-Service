@@ -44,3 +44,40 @@ body {
 }
 
 .leaflet-container { font: inherit; }
+
+/* Dark mode: html[data-theme="dark"] is set by the script in app/layout.tsx. */
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="dark"] body { background: #0e1310; color: #e5e7eb; }
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .input,
+html[data-theme="dark"] .btn-secondary,
+html[data-theme="dark"] .btn-danger { background-color: #1a211c; color: #e5e7eb; }
+html[data-theme="dark"] .btn-secondary:hover,
+html[data-theme="dark"] .btn-danger:hover { background-color: #232c25; }
+html[data-theme="dark"] .bg-gray-50 { background-color: #1f2721; }
+html[data-theme="dark"] .bg-gray-100 { background-color: #2a332c; }
+html[data-theme="dark"] .bg-gray-200 { background-color: #343e36; }
+html[data-theme="dark"] .bg-green-50 { background-color: #12261a; }
+html[data-theme="dark"] .bg-green-100 { background-color: #153a22; }
+html[data-theme="dark"] .bg-amber-50,
+html[data-theme="dark"] .bg-amber-100 { background-color: #3a2e0f; }
+html[data-theme="dark"] .bg-red-100 { background-color: #3d1919; }
+html[data-theme="dark"] .text-gray-900,
+html[data-theme="dark"] .text-gray-800,
+html[data-theme="dark"] .text-gray-700 { color: #e5e7eb; }
+html[data-theme="dark"] .text-gray-600,
+html[data-theme="dark"] .text-gray-500,
+html[data-theme="dark"] .muted { color: #9ca3af; }
+html[data-theme="dark"] .text-green-800,
+html[data-theme="dark"] .text-green-900 { color: #86efac; }
+html[data-theme="dark"] .text-amber-800 { color: #fcd34d; }
+html[data-theme="dark"] .text-red-800,
+html[data-theme="dark"] .text-red-700 { color: #fca5a5; }
+html[data-theme="dark"] .border-gray-200,
+html[data-theme="dark"] .border-gray-300,
+html[data-theme="dark"] .border,
+html[data-theme="dark"] .card { border-color: #2f3a32; }
+html[data-theme="dark"] .divide-y > :not(:last-child) { border-color: #2f3a32; }
+html[data-theme="dark"] .bg-gray-900 { background-color: #f3f4f6; color: #111827; }
+html[data-theme="dark"] .leaflet-container { filter: brightness(0.75) contrast(1.1); }
