@@ -10,8 +10,8 @@ const SYMBOL: Record<string, string> = {
   client: `<path d="M7 12.5 L10.5 16 L17 8.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
   // gray: house with a line through it
   not_home: `<path d="M7.5 12 L12 8 L16.5 12 V16.5 H7.5 Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" fill="none"/><path d="M6.5 17.5 L17.5 6.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`,
-  // black: plain dot
-  no_knock: "",
+  // black: Do Not Enter bar
+  no_knock: `<rect x="6" y="10" width="12" height="4" rx="1" fill="#fff"/>`,
 };
 
 /** SVG for a knock dot of the given status, `size` pixels across. */
