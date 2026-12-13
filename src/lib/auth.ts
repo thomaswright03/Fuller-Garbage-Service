@@ -1,6 +1,6 @@
 import "server-only";
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 
@@ -27,7 +27,14 @@ export type User = {
   payout_handle: string | null;
 };
 
-const COOKIE = "crm_session";
+/** Door knocking side (/login) and can crew side (/crew/login) keep separate sign-ins. */
+const MAIN_COOKIE = "crm_session";
+const CREW_COOKIE = "crew_session";
+
+/** True on /crew pages (the proxy tags those requests), including server actions posted from them. */
+export async function isCrewSide(): Promise<boolean> {
+  return (await headers()).get("x-crm-side") === "crew";
+}
 
 function secret() {
   const s = process.env.AUTH_SECRET;
@@ -35,13 +42,13 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export async function startSession(userId: number) {
+export async function startSession(userId: number, side: "main" | "crew" = "main") {
   const token = await new SignJWT({ uid: userId })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("60d")
     .sign(secret());
-  (await cookies()).set(COOKIE, token, {
+  (await cookies()).set(side === "crew" ? CREW_COOKIE : MAIN_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -50,12 +57,18 @@ export async function startSession(userId: number) {
   });
 }
 
+/** Signs out of the side this request is on. An owner who reached the crew side through the main sign-in is signed out of both. */
 export async function endSession() {
-  (await cookies()).delete(COOKIE);
+  const jar = await cookies();
+  if (await isCrewSide()) {
+    const viaMain = !(await userFrom(CREW_COOKIE)) && (await userFrom(MAIN_COOKIE))?.role === "owner";
+    jar.delete(CREW_COOKIE);
+    if (viaMain) jar.delete(MAIN_COOKIE);
+  } else jar.delete(MAIN_COOKIE);
 }
 
-export async function currentUser(): Promise<User | null> {
-  const token = (await cookies()).get(COOKIE)?.value;
+async function userFrom(cookie: string): Promise<User | null> {
+  const token = (await cookies()).get(cookie)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret());
@@ -68,15 +81,29 @@ export async function currentUser(): Promise<User | null> {
   }
 }
 
+/**
+ * The signed-in person for this side. Crew side: the crew sign-in (crew or owner), or an owner already
+ * signed in on the main side. Main side: the main sign-in only.
+ */
+export async function currentUser(): Promise<User | null> {
+  if (await isCrewSide()) {
+    const c = await userFrom(CREW_COOKIE);
+    if (c && (c.role === "employee" || c.role === "owner")) return c;
+    const m = await userFrom(MAIN_COOKIE);
+    return m?.role === "owner" ? m : null;
+  }
+  return userFrom(MAIN_COOKIE);
+}
+
 export async function requireUser() {
   const u = await currentUser();
-  if (!u) redirect("/login");
+  if (!u) redirect((await isCrewSide()) ? "/crew/login" : "/login");
   return u;
 }
 
 export async function requireOwner() {
   const u = await requireUser();
-  if (u.role !== "owner") redirect("/");
+  if (u.role !== "owner") redirect((await isCrewSide()) ? "/crew" : "/");
   return u;
 }
 

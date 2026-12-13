@@ -5,10 +5,11 @@ import { logout } from "../../actions";
 
 export default async function Profile() {
   const me = await requireUser();
+  const base = me.role === "employee" ? "/crew/profile" : "/profile";
   const pages = [
-    { href: "/profile/payouts", icon: "dollar", t: "Payouts", d: me.role === "knocker" ? "What you're owed, customers you signed, and how you get paid" : "Your pay" },
-    ...(me.role !== "employee" ? [{ href: "/profile/stats", icon: "chart", t: "Personal Stats", d: "Doors, signups, close rate and the last 14 days" }] : []),
-    { href: "/profile/account", icon: "lock", t: "Username and Password", d: `Signed in as ${me.username}` },
+    { href: `${base}/payouts`, icon: "dollar", t: "Payouts", d: me.role === "knocker" ? "What you're owed, customers you signed, and how you get paid" : "Your pay, hours and zones" },
+    { href: `${base}/stats`, icon: "chart", t: "Personal Stats", d: me.role === "employee" ? "Stops done, cans moved, streak and the last 14 days" : "Doors, signups, close rate and the last 14 days" },
+    { href: `${base}/account`, icon: "lock", t: "Username and Password", d: `Signed in as ${me.username}` },
   ];
   return (
     <div className="space-y-4">

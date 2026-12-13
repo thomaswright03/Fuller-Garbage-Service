@@ -166,6 +166,20 @@ create table if not exists settings (
   key text primary key,
   value text not null
 );
+-- Can crew: skips, photo proof, who/when, per-day stop reassignment (2026-12-13)
+alter table services add column if not exists status text not null default 'done';
+alter table services add column if not exists skip_reason text;
+alter table services add column if not exists note text;
+alter table services add column if not exists photo text;
+create table if not exists stop_assignments (
+  client_id int not null references clients(id) on delete cascade,
+  service_date date not null,
+  kind text not null,
+  user_id int not null references users(id) on delete cascade,
+  assigned_by int references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (client_id, service_date, kind)
+);
 update clients c set signed_by = l.knocked_by from leads l where c.signed_by is null and l.client_id = c.id and l.knocked_by is not null;
 update leads set owner_id = knocked_by where owner_id is null and status = 'come_back' and knocked_by is not null;
 update clients set monthly_price = 25 where monthly_price is distinct from 25;

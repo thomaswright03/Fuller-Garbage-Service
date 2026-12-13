@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { currentUser, endSession, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
+import { currentUser, endSession, isCrewSide, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { geocode, reassignAllClients, zoneFor } from "@/lib/zones";
 import { MONTHLY_PRICE, TZ, addDays, todayISO } from "@/lib/util";
 
@@ -45,15 +45,29 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
   const sql = await db();
   const username = s(f, "username")?.toLowerCase(), password = s(f, "password");
   if (!username || !password) return { error: "Enter your username and password." };
-  const [u] = await sql<{ id: number; password_hash: string; active: boolean }[]>`select id, password_hash, active from users where username = ${username}`;
+  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username}`;
   if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
+  if (u.role === "employee") return { error: "Can crew sign in on the crew page: /crew/login" };
   await startSession(u.id);
   redirect("/");
 }
 
+/** Can crew sign-in (/crew/login). Its own session, separate from the door knocking one. */
+export async function crewLogin(_: FormState, f: FormData): Promise<FormState> {
+  const sql = await db();
+  const username = s(f, "username")?.toLowerCase(), password = s(f, "password");
+  if (!username || !password) return { error: "Enter your username and password." };
+  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username}`;
+  if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
+  if (u.role === "knocker") return { error: "This login is for the can crew. Door knockers sign in at /login." };
+  await startSession(u.id, "crew");
+  redirect("/crew");
+}
+
 export async function logout() {
+  const crew = await isCrewSide();
   await endSession();
-  redirect("/login");
+  redirect(crew ? "/crew/login" : "/login");
 }
 
 /** Saves the signed-in person's profile picture (a small JPEG made in the browser), or clears it. */
@@ -359,10 +373,87 @@ export async function toggleService(clientId: number, date: string, kind: "out" 
     const [c] = await sql<{ cans: number }[]>`select cans from clients where id=${clientId}`;
     const uid = me.role === "owner" && forUser ? forUser : me.id;
     await sql`insert into services (client_id, user_id, service_date, kind, cans) values (${clientId}, ${uid}, ${date}, ${kind}, ${c?.cans ?? 1})
-      on conflict (client_id, service_date, kind) do update set user_id = excluded.user_id`;
+      on conflict (client_id, service_date, kind) do update set user_id = excluded.user_id, status = 'done', skip_reason = null, created_at = now()`;
   } else {
     await sql`delete from services where client_id=${clientId} and service_date=${date} and kind=${kind}`;
   }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/* ---------- can crew ---------- */
+
+const SKIP_REASONS = ["Cans not out", "Gate locked", "No access", "Other"];
+
+/** True when this person may check off this customer's stop on this date (their zone, or moved to them). */
+async function canWorkStop(me: { id: number; role: string }, clientId: number, date: string, kind: string) {
+  if (me.role === "owner") return true;
+  if (me.role !== "employee") return false;
+  const today = todayISO();
+  if (date !== today && date !== addDays(today, -1)) return false;
+  const sql = await db();
+  const [r] = await sql<{ ok: boolean }[]>`
+    select (a.user_id = ${me.id} or (a.user_id is null and c.zone_id in (select zone_id from employee_zones where user_id = ${me.id}))) as ok
+    from clients c left join stop_assignments a on a.client_id = c.id and a.service_date = ${date} and a.kind = ${kind}
+    where c.id = ${clientId}`;
+  return !!r?.ok;
+}
+
+/** Marks a stop done or skipped. Records who did it and when (customer notifications will hang off this later). */
+export async function markStop(clientId: number, date: string, kind: "out" | "in", status: "done" | "skipped", reason?: string | null, note?: string | null): Promise<{ ok?: boolean; error?: string; at?: string }> {
+  const me = await currentUser();
+  if (!me) return { error: "You're signed out." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (kind !== "out" && kind !== "in") || (status !== "done" && status !== "skipped")) return { error: "Something went wrong." };
+  if (!(await canWorkStop(me, clientId, date, kind))) return { error: "That stop isn't on your route." };
+  const why = status === "skipped" ? (SKIP_REASONS.includes(reason || "") ? reason! : "Other") : null;
+  const n = (note || "").trim().slice(0, 300) || null;
+  if (status === "skipped" && why === "Other" && !n) return { error: "Add a short note so the owner knows what happened." };
+  const sql = await db();
+  const [c] = await sql<{ cans: number }[]>`select cans from clients where id=${clientId}`;
+  if (!c) return { error: "That customer is gone." };
+  const [row] = await sql<{ created_at: Date }[]>`
+    insert into services (client_id, user_id, service_date, kind, cans, status, skip_reason, note)
+    values (${clientId}, ${me.id}, ${date}, ${kind}, ${c.cans}, ${status}, ${why}, ${n})
+    on conflict (client_id, service_date, kind) do update
+      set user_id = excluded.user_id, status = excluded.status, skip_reason = excluded.skip_reason, note = excluded.note, created_at = now()
+    returning created_at`;
+  revalidatePath("/", "layout");
+  return { ok: true, at: new Date(row.created_at).toISOString() };
+}
+
+/** Takes back a Done or Skip. Crew can only undo their own. */
+export async function undoStop(clientId: number, date: string, kind: "out" | "in"): Promise<{ ok?: boolean; error?: string }> {
+  const me = await currentUser();
+  if (!me) return { error: "You're signed out." };
+  if (!(await canWorkStop(me, clientId, date, kind))) return { error: "That stop isn't on your route." };
+  const sql = await db();
+  if (me.role === "owner") await sql`delete from services where client_id=${clientId} and service_date=${date} and kind=${kind}`;
+  else await sql`delete from services where client_id=${clientId} and service_date=${date} and kind=${kind} and user_id=${me.id}`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Optional photo proof for a finished stop (a small JPEG made in the browser). */
+export async function saveStopPhoto(clientId: number, date: string, kind: "out" | "in", dataUrl: string): Promise<{ ok?: boolean; error?: string }> {
+  const me = await currentUser();
+  if (!me) return { error: "You're signed out." };
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) || dataUrl.length > 600_000) return { error: "That photo didn't work. Try again." };
+  if (!(await canWorkStop(me, clientId, date, kind))) return { error: "That stop isn't on your route." };
+  const sql = await db();
+  const r = await sql`update services set photo=${dataUrl} where client_id=${clientId} and service_date=${date} and kind=${kind}`;
+  if (!r.count) return { error: "Mark the stop done first." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Owner: moves one stop to a crew member for that day (null puts it back on its zone). */
+export async function assignStop(clientId: number, date: string, kind: "out" | "in", userId: number | null): Promise<{ ok?: boolean; error?: string }> {
+  const me = await currentUser();
+  if (me?.role !== "owner") return { error: "Only an owner can move stops." };
+  const sql = await db();
+  if (userId) await sql`insert into stop_assignments (client_id, service_date, kind, user_id, assigned_by) values (${clientId}, ${date}, ${kind}, ${userId}, ${me.id})
+    on conflict (client_id, service_date, kind) do update set user_id = excluded.user_id, assigned_by = excluded.assigned_by, created_at = now()`;
+  else await sql`delete from stop_assignments where client_id=${clientId} and service_date=${date} and kind=${kind}`;
   revalidatePath("/", "layout");
   return { ok: true };
 }

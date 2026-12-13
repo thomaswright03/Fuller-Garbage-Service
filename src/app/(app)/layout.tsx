@@ -9,11 +9,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await requireUser();
   return (
     <>
-      <Sidebar role={me.role} name={me.name} avatar={me.avatar ?? null} />
+      <Sidebar role={me.role} name={me.name} avatar={me.avatar ?? null} payType={me.pay_type} />
       <div className="md:pl-60">
         <main className="max-w-4xl mx-auto px-4 pt-5 md:px-8 md:pt-8 pb-28 md:pb-12">{children}</main>
       </div>
-      <Nav role={me.role} />
+      <Nav role={me.role} payType={me.pay_type} />
       <CountUp />
     </>
   );

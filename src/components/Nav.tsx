@@ -10,11 +10,15 @@ const OWNER = [
   { href: "/map", label: "Map", icon: "map" },
   { href: "/more", label: "More", icon: "more" },
 ];
-const EMPLOYEE = [
-  { href: "/", label: "Today", icon: "home" },
-  { href: "/route", label: "Route", icon: "truck" },
-  { href: "/profile", label: "Profile", icon: "user" },
-];
+function employee(payType: string) {
+  return [
+    { href: "/crew", label: "Today", icon: "truck" },
+    { href: "/crew/map", label: "Map", icon: "map" },
+    ...(payType === "hourly" ? [{ href: "/crew/clock", label: "Clock", icon: "clock" }] : []),
+    { href: "/crew/profile/payouts", label: "Pay", icon: "dollar" },
+    { href: "/crew/profile", label: "Profile", icon: "user" },
+  ];
+}
 
 const KNOCKER = [
   { href: "/knock", label: "Knock", icon: "door" },
@@ -22,14 +26,16 @@ const KNOCKER = [
   { href: "/profile", label: "Profile", icon: "user" },
 ];
 
-export default function Nav({ role }: { role: string }) {
+export default function Nav({ role, payType = "none" }: { role: string; payType?: string }) {
   const path = usePathname();
-  const items = role === "owner" ? OWNER : role === "knocker" ? KNOCKER : EMPLOYEE;
+  const items = role === "owner" ? OWNER : role === "knocker" ? KNOCKER : employee(payType);
+  // The most specific link wins, so /crew/map doesn't also light up Today.
+  const current = items.filter((i) => (i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/"))).sort((a, b) => b.href.length - a.href.length)[0]?.href;
   return (
     <nav className="bottom-bar md:hidden fixed bottom-0 inset-x-0 z-[1000] border-t pb-[env(safe-area-inset-bottom)]">
       <ul className="flex max-w-3xl mx-auto px-1">
         {items.map((it) => {
-          const active = it.href === "/" ? path === "/" : path.startsWith(it.href);
+          const active = it.href === current;
           return (
             <li key={it.href} className="flex-1">
               <Link href={it.href} className={`relative flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[0.68rem] font-medium transition-colors ${active ? "text-[var(--accent-text)]" : "text-[var(--muted)]"}`}>

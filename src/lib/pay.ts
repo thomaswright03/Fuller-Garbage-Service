@@ -27,7 +27,7 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
     group by user_id`;
   const cans = await sql<{ user_id: number; cans: number }[]>`
     select user_id, coalesce(sum(cans), 0)::int as cans from services
-    where service_date between ${from} and ${to} and user_id is not null
+    where service_date between ${from} and ${to} and user_id is not null and status = 'done'
     group by user_id`;
   const zones = await sql<{ user_id: number; weekly: number }[]>`
     select ez.user_id, coalesce(sum(coalesce(ez.flat_rate, z.flat_rate)), 0)::float as weekly

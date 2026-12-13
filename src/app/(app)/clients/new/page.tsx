@@ -1,12 +1,12 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
-import { requireUser } from "@/lib/auth";
+import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { todayISO } from "@/lib/util";
 import ClientForm from "@/components/ClientForm";
 
 export default async function NewClient({ searchParams }: { searchParams: Promise<{ lead?: string }> }) {
-  await requireUser();
+  await requireKnocking();
   const { lead } = await searchParams;
   const sql = await db();
   const [l] = lead ? await sql`select * from leads where id=${Number(lead)}` : [];

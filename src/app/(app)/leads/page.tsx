@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { LEAD_STATUS, prettyDate } from "@/lib/util";
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const me = await requireUser();
+  const me = await requireKnocking();
   const { status } = await searchParams;
   const sql = await db();
   const leads = await sql<{ id: number; address: string; name: string | null; notes: string | null; status: string; follow_up_date: string | null; created_at: Date; knocker: string | null; client_id: number | null }[]>`

@@ -152,3 +152,17 @@ export function googleMapsLinks(stops: { lat: number | null; lng: number | null;
   }
   return links;
 }
+
+/** Turn-by-turn directions to one stop (opens the Maps app on a phone). */
+export function directionsUrl(s: { lat: number | null; lng: number | null; address: string }): string {
+  const u = new URL("https://www.google.com/maps/dir/");
+  u.searchParams.set("api", "1");
+  u.searchParams.set("destination", s.lat != null && s.lng != null ? `${s.lat},${s.lng}` : s.address);
+  u.searchParams.set("travelmode", "driving");
+  return u.toString();
+}
+
+/** Current hour (0-23) in the business time zone. */
+export function hourNow(): number {
+  return Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }));
+}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import Avatar from "@/components/Avatar";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PAYMENT_METHODS, isoDate, money, prettyDate, todayISO } from "@/lib/util";
@@ -10,6 +10,7 @@ import { deleteClient, deletePayment, recordPayment, setSignedBy } from "../../.
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string }> }) {
   const me = await requireUser();
+  if (me.role === "employee") redirect("/crew");
   const owner = me.role === "owner";
   const { id } = await params;
   const { nogeo, welcome } = await searchParams;
@@ -128,7 +129,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <ul className="divide-y divide-[var(--border)] mt-2">
           {services.map((s) => (
             <li key={s.id} className="flex justify-between py-2 text-sm">
-              <span>{prettyDate(s.service_date)} • {s.kind === "out" ? "To curb" : "Back up"}</span>
+              <span>{prettyDate(s.service_date)} • {s.kind === "out" ? "To curb" : "Back up"}{s.status === "skipped" ? ` • skipped${s.skip_reason ? `: ${s.skip_reason}` : ""}` : ""}</span>
               <span className="muted">{s.who || ""}</span>
             </li>
           ))}

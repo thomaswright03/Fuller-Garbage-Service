@@ -10,6 +10,7 @@ import { clock } from "../actions";
 export default async function Today() {
   const me = await requireUser();
   if (me.role === "knocker") redirect("/knock");
+  if (me.role === "employee") redirect("/crew");
   const sql = await db();
   const today = todayISO();
   const [outStops, inStops] = await Promise.all([stopsFor(today, "out", me), stopsFor(today, "in", me)]);
@@ -42,13 +43,13 @@ export default async function Today() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Link href={`/route?date=${today}&kind=out`} className="card block hover:border-green-600">
+        <Link href="/crew?run=out" className="card block hover:border-green-600">
           <div className="text-sm text-gray-500">Tonight • pickup is {weekdayOf(addDays(today, 1))}</div>
           <div className="text-lg font-semibold mt-1 flex items-center gap-2"><Icon name="arrowDown" size={18} className="text-[var(--muted)]" />Cans to the curb</div>
           <div className="mt-2 text-3xl font-bold text-green-700">{outDone}/{outStops.length}</div>
           <div className="muted">houses done</div>
         </Link>
-        <Link href={`/route?date=${today}&kind=in`} className="card block hover:border-green-600">
+        <Link href="/crew?run=in" className="card block hover:border-green-600">
           <div className="text-sm text-gray-500">Today • after pickup</div>
           <div className="text-lg font-semibold mt-1 flex items-center gap-2"><Icon name="arrowUp" size={18} className="text-[var(--muted)]" />Cans back up</div>
           <div className="mt-2 text-3xl font-bold text-green-700">{inDone}/{inStops.length}</div>

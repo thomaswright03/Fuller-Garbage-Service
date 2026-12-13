@@ -16,31 +16,57 @@ export type Stop = {
   zone_name: string | null;
   zone_color: string | null;
   why: string;
+  garbage: boolean;
+  recycling: boolean;
+  /** Name of whoever marked it done (null when not done, or skipped). */
   done_by: string | null;
+  status: "todo" | "done" | "skipped";
+  skip_reason: string | null;
+  note: string | null;
+  has_photo: boolean;
+  done_at: string | null;
+  worker: string | null;
+  worker_id: number | null;
+  /** Set when an owner moved this stop to a specific person for the day. */
+  assigned_to: number | null;
+  assigned_name: string | null;
 };
+
+/** forUserId: an owner looking at one crew member's run. */
+export type StopOpts = { forUserId?: number | null };
 
 /**
  * Stops for a date. kind "out": cans go to the curb on `date` because pickup is the next day.
  * kind "in": pickup is on `date`, so cans come back up.
+ * Crew see stops in their zones, plus any an owner moved to them for that day, minus any moved away.
+ * Owners see everything, or one crew member's run with opts.forUserId.
  */
-export async function stopsFor(date: string, kind: "out" | "in", user: User, zoneId?: number | null): Promise<Stop[]> {
+export async function stopsFor(date: string, kind: "out" | "in", user: User, zoneId?: number | null, opts: StopOpts = {}): Promise<Stop[]> {
   const sql = await db();
   const pickupDay = kind === "out" ? weekdayOf(addDays(date, 1)) : weekdayOf(date);
-  const onlyMine = user.role !== "owner";
+  const who = user.role === "owner" ? opts.forUserId ?? null : user.id;
   const rows = await sql<Stop[]>`
     select c.id, c.name, c.address, c.lat, c.lng, c.cans, c.access_notes, c.phone, c.zone_id,
       z.name as zone_name, z.color as zone_color,
       concat_ws(' + ', case when c.garbage_day = ${pickupDay} then 'trash' end, case when c.recycling_day = ${pickupDay} then 'recycling' end) as why,
-      u.name as done_by
+      (c.garbage_day = ${pickupDay}) as garbage, (c.recycling_day = ${pickupDay}) as recycling,
+      case when s.status = 'done' then u.name end as done_by,
+      coalesce(s.status, 'todo') as status, s.skip_reason, s.note, (s.photo is not null) as has_photo,
+      s.created_at as done_at, u.name as worker, s.user_id as worker_id,
+      a.user_id as assigned_to, au.name as assigned_name
     from clients c
     left join zones z on z.id = c.zone_id
     left join services s on s.client_id = c.id and s.service_date = ${date} and s.kind = ${kind}
     left join users u on u.id = s.user_id
+    left join stop_assignments a on a.client_id = c.id and a.service_date = ${date} and a.kind = ${kind}
+    left join users au on au.id = a.user_id
     where c.status = 'active'
       and (c.garbage_day = ${pickupDay} or c.recycling_day = ${pickupDay})
       and (c.start_date is null or c.start_date <= ${kind === "out" ? addDays(date, 1) : date})
       and (${zoneId ?? null}::int is null or c.zone_id = ${zoneId ?? null}::int)
-      and (${!onlyMine} or c.zone_id in (select zone_id from employee_zones where user_id = ${user.id}))
+      and (${who}::int is null
+        or a.user_id = ${who}::int
+        or (a.user_id is null and c.zone_id in (select zone_id from employee_zones where user_id = ${who}::int)))
     order by c.name`;
-  return rows;
+  return rows.map((r) => ({ ...r, done_at: r.done_at ? new Date(r.done_at).toISOString() : null }));
 }

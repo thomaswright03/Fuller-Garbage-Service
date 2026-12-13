@@ -11,7 +11,7 @@ export default function ProfileHeader({ me, icon, title, sub }: { me: Me; icon: 
   const since = me.created_at ? new Date(me.created_at).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : null;
   return (
     <header className="space-y-4">
-      <div className="md:hidden"><Link href="/profile" className="back-link"><Icon name="arrowLeft" size={15} />Profile</Link></div>
+      <div className="md:hidden"><Link href={me.role === "employee" ? "/crew/profile" : "/profile"} className="back-link"><Icon name="arrowLeft" size={15} />Profile</Link></div>
       <div className="flex items-center gap-3">
         <Avatar name={me.name} src={me.avatar} className="h-12 w-12 text-base font-semibold bg-[var(--accent-soft)] text-[var(--accent-text)] ring-2 ring-[var(--surface)] shadow-sm" />
         <div className="min-w-0">

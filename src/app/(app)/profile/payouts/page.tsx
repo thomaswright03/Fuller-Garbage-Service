@@ -33,6 +33,23 @@ export default async function Payouts() {
           <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-sm font-medium">{PAY_TYPE_LABEL[me.pay_type]}: {rate}</div>
         </div>
       </div>
+      {me.role === "employee" && (
+        <div className="card space-y-3">
+          <CardTitle icon="dollar">This week&apos;s math</CardTitle>
+          <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 text-center">
+            {me.pay_type === "per_can" ? (<>
+              <Eq n={String(week?.cans || 0)} l="cans moved" /><span className="text-[var(--muted)]">×</span><Eq n={money(me.per_can_rate)} l="per can" />
+            </>) : me.pay_type === "hourly" ? (<>
+              <Eq n={String(week?.hours || 0)} l="hours" /><span className="text-[var(--muted)]">×</span><Eq n={money(me.hourly_rate)} l="per hour" />
+            </>) : (<>
+              <Eq n={money(zones.reduce((a, z) => a + z.rate, 0))} l="per week" /><span className="text-[var(--muted)]">÷</span><Eq n="7" l="days, so far" />
+            </>)}
+            <span className="text-[var(--muted)]">=</span>
+            <div className="rounded-2xl bg-[var(--accent-soft)] p-3"><div className="text-xl font-bold num text-[var(--accent-text)]">{money(week?.earned)}</div><div className="text-xs text-[var(--muted)]">this week</div></div>
+          </div>
+          {me.pay_type === "per_can" && <p className="text-xs text-[var(--muted)]">Only stops marked Done count. Skipped stops aren&apos;t paid.</p>}
+        </div>
+      )}
       <div className="card space-y-3">
         <CardTitle icon="bars">Earnings</CardTitle>
         <div className="grid grid-cols-2 gap-2">
@@ -88,6 +105,15 @@ export default async function Payouts() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function Eq({ n, l }: { n: string; l: string }) {
+  return (
+    <div className="stat-tile p-3">
+      <div className="text-xl font-bold num">{n}</div>
+      <div className="text-xs text-[var(--muted)]">{l}</div>
     </div>
   );
 }

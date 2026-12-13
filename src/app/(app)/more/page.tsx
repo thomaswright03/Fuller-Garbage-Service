@@ -9,7 +9,8 @@ const KNOCKING = [
   { href: "/turf", icon: "map", t: "Turf", d: "Draw neighborhoods and give them to knockers" },
 ];
 const LINKS = [
-  { href: "/route", icon: "truck", t: "Route", d: "Tonight's and today's stops, in driving order" },
+  { href: "/crew", icon: "truck", t: "Crew today", d: "Tonight's and today's stops, in driving order" },
+  { href: "/crew/dispatch", icon: "flag", t: "Dispatch", d: "Who's out, how far along, skipped stops, move a stop" },
   { href: "/leads", icon: "clipboard", t: "Leads", d: "Every door you've knocked" },
   { href: "/results", icon: "chart", t: "Results", d: "Door knocking and money stats" },
   { href: "/team", icon: "users", t: "Team", d: "Employees, logins and commission" },

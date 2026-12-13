@@ -14,14 +14,15 @@ type Group = { title?: string; items: Item[] };
 const NEW_CUSTOMER: Item = { href: "/customers", label: "Customers", icon: "customers" };
 const SETTINGS: Item = { href: "/settings", label: "Settings", icon: "settings" };
 function profile(role: string): Item {
-  return { href: "/profile", label: "Profile", icon: "user", children: [
-    { href: "/profile/payouts", label: "Payouts", icon: "dollar" },
-    ...(role !== "employee" ? [{ href: "/profile/stats", label: "Personal Stats", icon: "chart" }] : []),
-    { href: "/profile/account", label: "Username and Password", icon: "lock" },
+  const b = role === "employee" ? "/crew/profile" : "/profile";
+  return { href: b, label: "Profile", icon: "user", children: [
+    { href: `${b}/payouts`, label: role === "employee" ? "Pay" : "Payouts", icon: "dollar" },
+    { href: `${b}/stats`, label: "Personal Stats", icon: "chart" },
+    { href: `${b}/account`, label: "Username and Password", icon: "lock" },
   ] };
 }
 
-function groupsFor(role: string): Group[] {
+function groupsFor(role: string, payType: string): Group[] {
   if (role === "owner") {
     return [
       { items: [{ href: "/", label: "Today", icon: "home" }, { href: "/map", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/clients", label: "Clients", icon: "users" }] },
@@ -32,7 +33,12 @@ function groupsFor(role: string): Group[] {
         { href: "/turf", label: "Turf", icon: "pin" },
         { href: "/leads", label: "Leads", icon: "clipboard" },
       ] },
-      { title: "Can crew", items: [{ href: "/route", label: "Route", icon: "truck" }, { href: "/team", label: "Team", icon: "users" }] },
+      { title: "Can crew", items: [
+        { href: "/crew", label: "Crew today", icon: "truck" },
+        { href: "/crew/dispatch", label: "Dispatch", icon: "flag" },
+        { href: "/crew/map", label: "Route map", icon: "navigate" },
+        { href: "/team", label: "Team", icon: "users" },
+      ] },
       { items: [{ href: "/results", label: "Results", icon: "bars" }, profile(role), SETTINGS] },
     ];
   }
@@ -43,21 +49,25 @@ function groupsFor(role: string): Group[] {
     ];
   }
   return [
-    { items: [{ href: "/", label: "Today", icon: "home" }, { href: "/route", label: "Route", icon: "truck" }] },
-    { items: [profile(role), SETTINGS] },
+    { items: [
+      { href: "/crew", label: "Today", icon: "truck" },
+      { href: "/crew/map", label: "Route map", icon: "map" },
+      ...(payType === "hourly" ? [{ href: "/crew/clock", label: "Time clock", icon: "clock" }] : []),
+    ] },
+    { items: [profile(role), { href: "/crew/settings", label: "Settings", icon: "settings" }] },
   ];
 }
 
 /** Left sidebar (computer screens). On a phone the bottom bar is used instead. */
-export default function Sidebar({ role, name, avatar }: { role: string; name: string; avatar: string | null }) {
+export default function Sidebar({ role, name, avatar, payType = "none" }: { role: string; name: string; avatar: string | null; payType?: string }) {
   const path = usePathname();
-  const groups = groupsFor(role);
+  const groups = groupsFor(role, payType);
   const all = groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
   // The most specific link wins, so /clients/new doesn't also light up Clients.
   const current = all.filter((i) => i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
   return (
     <aside className="sidebar hidden md:flex fixed inset-y-0 left-0 w-60 z-[1000] flex-col border-r px-3 pb-3 overflow-y-auto">
-      <Link href="/" className="flex items-center gap-2.5 px-2 h-16 shrink-0">
+      <Link href={role === "employee" ? "/crew" : "/"} className="flex items-center gap-2.5 px-2 h-16 shrink-0">
         <BrandLogo size={34} className="drop-shadow-sm" />
         <span className="leading-tight">
           <span className="block text-[0.9rem] font-semibold tracking-tight">The Garbage Service</span>

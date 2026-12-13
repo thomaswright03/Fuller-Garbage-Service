@@ -1,14 +1,14 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { notFound, redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isoDate, prettyDate, todayISO } from "@/lib/util";
 import KnockForm from "../../knock/KnockForm";
 import { deleteLead } from "../../../actions";
 
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
-  const me = await requireUser();
+  const me = await requireKnocking();
   const { id } = await params;
   const sql = await db();
   const [lead] = await sql`select l.*, u.name as knocker from leads l left join users u on u.id=l.knocked_by where l.id=${Number(id)}`;
