@@ -94,7 +94,7 @@ export default function KnockMap({
     knocks.forEach((k) => {
       const s = LEAD_STATUS[k.status];
       const link = k.status === "client" && !k.client_id ? `/clients/new?lead=${k.id}` : k.client_id ? `/clients/${k.client_id}` : `/leads/${k.id}`;
-      const linkText = k.status === "client" && !k.client_id ? "Finish signup →" : k.client_id ? "Open customer →" : "Change this knock →";
+      const linkText = k.status === "client" && !k.client_id ? "Finish signup" : k.client_id ? "Open customer" : "Details";
       const title = k.address.startsWith("Pin at ") ? (k.name ? esc(k.name) : s?.label || "Knock") : esc(k.address);
       Lm.marker([k.lat, k.lng], { icon: Lm.divIcon({ className: "", html: dotSvg(k.status, 22), iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -10] }) })
         .bindPopup(() => pinPopup(k, title, link, linkText, (id, text) => onSaveNoteRef.current?.(id, text) ?? Promise.resolve({ error: "Can't save here." }), (id, st) => onChangeStatusRef.current?.(id, st)), { maxWidth: 280, minWidth: 236 })
@@ -177,17 +177,27 @@ function pinPopup(k: KnockPin, title: string, link: string, linkText: string, sa
     // Tap another icon to change this pin's status. Customer goes through signup.
     const statusRow = locked ? "" : `<div style="display:flex;gap:4px;margin:6px 0 2px">${DOTS.map((st) =>
       `<button type="button" data-status="${st}" title="${LEAD_STATUS[st].label}" aria-label="${LEAD_STATUS[st].label}" style="padding:2px;border-radius:9999px;border:2px solid ${st === k.status ? "#0f172a" : "transparent"};background:none;cursor:pointer;line-height:0">${dotSvg(st, 24)}</button>`).join("")}</div>`;
+    const sub = [s?.label && s.label !== title ? s.label : "", k.name && !k.address.startsWith("Pin at ") ? esc(k.name) : ""].filter(Boolean).join(" • ");
+    const noteIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+    const initial = k.knocker ? esc(k.knocker.trim()[0]?.toUpperCase() || "") : "";
     box.innerHTML =
-      `<b>${title}</b><br>${s?.label || ""}${k.name && !k.address.startsWith("Pin at ") ? ` • ${esc(k.name)}` : ""}` +
+      `<div style="font-weight:700;font-size:15px;line-height:1.25">${title}</div>` +
+      (sub ? `<div style="color:#4b5563;font-size:13px;margin-top:1px">${sub}</div>` : "") +
       statusRow +
       (editing
-        ? `<textarea data-note rows="3" placeholder="What happened? (optional)" style="display:block;width:100%;margin:6px 0 4px;padding:6px 8px;border:1px solid #d3d9e2;border-radius:8px;font:inherit;font-size:13px;resize:vertical">${esc(note)}</textarea>
-           <div style="display:flex;gap:6px"><button type="button" data-save style="flex:1;padding:5px 8px;border:0;border-radius:8px;background:#15803d;color:#fff;font-weight:600;cursor:pointer">Save note</button><button type="button" data-cancel style="padding:5px 8px;border:1px solid #d3d9e2;border-radius:8px;background:#fff;cursor:pointer">Cancel</button></div>`
-        : (note ? `<div style="margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#f3f5f8;color:#1f2937;white-space:pre-wrap;overflow-wrap:anywhere;max-height:8.5em;overflow-y:auto;line-height:1.4">${esc(note)}</div>` : "") +
-          (locked ? "" : `<button type="button" data-edit style="margin-top:4px;padding:0;border:0;background:none;color:#15803d;font-weight:600;cursor:pointer">${note ? "Edit note" : "+ Add a note"}</button>`)) +
-      (msg ? `<div style="color:#b91c1c;font-size:12px;margin-top:4px">${esc(msg)}</div>` : "") +
-      (meta ? `<div style="color:#6b7686;font-size:11px;margin-top:4px">${meta}</div>` : "") +
-      `<a href="${link}" style="font-weight:600;display:inline-block;margin-top:4px">${linkText}</a>`;
+        ? `<textarea data-note rows="3" placeholder="What happened? (optional)" style="display:block;width:100%;margin:8px 0 6px;padding:7px 9px;border:1px solid #d3d9e2;border-radius:10px;font:inherit;font-size:13px;resize:vertical">${esc(note)}</textarea>
+           <div style="display:flex;gap:6px"><button type="button" data-save style="flex:1;padding:6px 10px;border:0;border-radius:9px;background:#15803d;color:#fff;font-weight:600;font-size:13px;cursor:pointer">Save note</button><button type="button" data-cancel style="padding:6px 10px;border:1px solid #d3d9e2;border-radius:9px;background:#fff;color:#374151;font-size:13px;cursor:pointer">Cancel</button></div>`
+        : note
+          ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#f3f5f8;border:1px solid #e5e9ef;color:#1f2937;font-size:13px">
+               <div style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:8.5em;overflow-y:auto;line-height:1.4">${esc(note)}</div>
+               ${locked ? "" : `<button type="button" data-edit style="display:inline-flex;align-items:center;gap:4px;margin-top:6px;padding:0;border:0;background:none;color:#15803d;font-size:12px;font-weight:600;cursor:pointer">${noteIcon}Edit note</button>`}
+             </div>`
+          : locked ? "" : `<button type="button" data-edit style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:8px;padding:7px 10px;border:1px dashed #c4ccd7;border-radius:10px;background:#fafbfc;color:#374151;font-size:13px;font-weight:600;cursor:pointer">${noteIcon}Add a note</button>`) +
+      (msg ? `<div style="color:#b91c1c;font-size:12px;margin-top:6px">${esc(msg)}</div>` : "") +
+      `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid #e5e9ef;font-size:12px">
+         <span style="display:flex;align-items:center;gap:6px;min-width:0;color:#6b7686">${initial ? `<span style="display:grid;place-items:center;width:18px;height:18px;flex:none;border-radius:9999px;background:#e8f3ec;color:#166534;font-size:10px;font-weight:700">${initial}</span>` : ""}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${meta}</span></span>
+         <a href="${link}" style="flex:none;color:#374151;font-weight:600;text-decoration:none">${linkText} ›</a>
+       </div>`;
     box.querySelector("[data-edit]")?.addEventListener("click", () => render(true));
     box.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((b) => b.addEventListener("click", () => {
       const st = b.dataset.status!;
