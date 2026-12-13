@@ -9,6 +9,8 @@ export default function NicknameForm({ nickname, useNickname }: { nickname: stri
   const [nick, setNick] = useState(nickname || "");
   const [show, setShow] = useState(useNickname);
   const has = nick.trim().length > 0;
+  // The checkbox is re-mounted after each save: React resets the form after a server action,
+  // which would otherwise leave it showing unchecked while it's actually on.
   return (
     <form action={action} className="card space-y-3">
       <div>
@@ -21,7 +23,7 @@ export default function NicknameForm({ nickname, useNickname }: { nickname: stri
           <span id="nick-count" className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs num ${nick.length >= 20 ? "text-amber-600" : "text-[var(--muted)]"}`}>{nick.length}/20</span>
         </div>
         <label className={`flex items-center gap-2 text-sm font-medium whitespace-nowrap select-none ${has ? "cursor-pointer" : "opacity-40 cursor-not-allowed"}`}>
-          <input type="checkbox" name="use_nickname" className="h-4 w-4 accent-[var(--accent)]" disabled={!has} checked={has && show} onChange={(e) => setShow(e.target.checked)} />
+          <input key={state?.ok || state?.error || "init"} type="checkbox" name="use_nickname" className="h-4 w-4 accent-[var(--accent)]" disabled={!has} checked={has && show} onChange={(e) => setShow(e.target.checked)} />
           Display nickname
         </label>
       </div>

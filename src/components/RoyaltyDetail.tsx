@@ -53,8 +53,8 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
       </div>
       <p className="sr-only">{r.active} active customers times {money(who.royalty_monthly)} equals {money(r.monthly)} per month.</p>
       <div className="grid grid-cols-2 gap-2 text-sm">
-        <div className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3 py-2"><span className="text-[var(--muted)]">Earned all time</span><span className="font-semibold num">{money(r.earned)}</span></div>
-        <div className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3 py-2"><span className="text-[var(--muted)]">Paid out</span><span className="font-semibold num">{money(r.paid)}</span></div>
+        <div className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3 py-2"><span className="text-xs text-[var(--muted)]">Earned all time</span><span className="font-semibold num">{money(r.earned)}</span></div>
+        <div className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3 py-2"><span className="text-xs text-[var(--muted)]">Paid out</span><span className="font-semibold num">{money(r.paid)}</span></div>
       </div>
     </div>
   );
