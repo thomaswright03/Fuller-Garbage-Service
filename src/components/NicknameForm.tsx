@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { saveNickname } from "@/app/actions";
+import { CardTitle } from "./ProfileHeader";
 
 /** Optional nickname; the leaderboard shows it instead of the real name when "Display nickname" is on. */
 export default function NicknameForm({ nickname, useNickname }: { nickname: string | null; useNickname: boolean }) {
@@ -11,8 +12,8 @@ export default function NicknameForm({ nickname, useNickname }: { nickname: stri
   return (
     <form action={action} className="card space-y-3">
       <div>
-        <h2 className="h2">Nickname</h2>
-        <p className="muted mt-0.5">Optional, up to 20 characters. Shows on the leaderboard instead of your name.</p>
+        <CardTitle icon="trophy">Nickname</CardTitle>
+        <p className="text-sm text-[var(--muted)] mt-1">Optional, up to 20 characters. Shows on the leaderboard instead of your name.</p>
       </div>
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
         <div className="relative flex-1">
@@ -24,9 +25,10 @@ export default function NicknameForm({ nickname, useNickname }: { nickname: stri
           Display nickname
         </label>
       </div>
-      {state?.error && <p className="text-red-700 text-sm">{state.error}</p>}
-      {state?.ok && <p className="text-green-700 text-sm">{state.ok}</p>}
-      <button className="btn-secondary w-full" disabled={pending}>{pending ? "Saving…" : "Save nickname"}</button>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm">{state?.error ? <span className="text-red-700">{state.error}</span> : state?.ok ? <span className="text-green-700">{state.ok}</span> : null}</span>
+        <button className="btn-primary py-2 px-4" disabled={pending}>{pending ? "Saving…" : "Save nickname"}</button>
+      </div>
     </form>
   );
 }

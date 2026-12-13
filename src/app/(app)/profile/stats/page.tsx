@@ -1,5 +1,4 @@
-import Icon from "@/components/Icon";
-import Link from "next/link";
+import ProfileHeader from "@/components/ProfileHeader";
 import { requireKnocking } from "@/lib/auth";
 import KnockStatsSection from "@/components/KnockStatsSection";
 
@@ -7,9 +6,8 @@ export default async function PersonalStats({ searchParams }: { searchParams: Pr
   const me = await requireKnocking();
   const { u } = await searchParams;
   return (
-    <div className="space-y-4">
-      <div className="md:hidden"><Link href="/profile" className="back-link"><Icon name="arrowLeft" size={15} />Profile</Link></div>
-      <h1 className="h1">Personal Stats</h1>
+    <div className="space-y-4 max-w-3xl">
+      <ProfileHeader me={me} icon="chart" title="Personal Stats" sub="Doors, signups and how close you are to today's goal." />
       <KnockStatsSection me={me} u={u} basePath="/profile/stats" />
     </div>
   );

@@ -1,24 +1,26 @@
 import Icon from "@/components/Icon";
-import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import PasswordForm from "@/components/PasswordForm";
 import AvatarForm from "@/components/AvatarForm";
 import NicknameForm from "@/components/NicknameForm";
+import ProfileHeader, { CardTitle } from "@/components/ProfileHeader";
 
 export default async function Account() {
   const me = await requireUser();
   return (
-    <div className="space-y-4">
-      <div className="md:hidden"><Link href="/profile" className="back-link"><Icon name="arrowLeft" size={15} />Profile</Link></div>
-      <h1 className="h1">Username and Password</h1>
-      <div className="card">
-        <div className="muted">Username</div>
-        <div className="font-semibold mt-0.5">{me.username}</div>
-        <p className="muted mt-2">{me.role === "owner" ? "Usernames are changed on the Team page." : "Only an owner can change your username."}</p>
+    <div className="space-y-4 max-w-2xl stagger">
+      <ProfileHeader me={me} icon="settings" title="Username and Password" sub="Your sign-in, picture and leaderboard name." />
+      <AvatarForm name={me.name} current={me.avatar ?? null} />
+      <NicknameForm nickname={me.nickname ?? null} useNickname={!!me.use_nickname} />
+      <div className="card space-y-3">
+        <CardTitle icon="users">Username</CardTitle>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2.5">
+          <span className="font-mono text-sm font-semibold">{me.username}</span>
+          <span className="flex items-center gap-1 text-xs text-[var(--muted)]"><Icon name="lock" size={13} />Read only</span>
+        </div>
+        <p className="text-sm text-[var(--muted)]">{me.role === "owner" ? "Usernames are changed on the Team page." : "Only an owner can change your username."}</p>
       </div>
       <PasswordForm />
-      <NicknameForm nickname={me.nickname ?? null} useNickname={!!me.use_nickname} />
-      <AvatarForm name={me.name} current={me.avatar ?? null} />
     </div>
   );
 }

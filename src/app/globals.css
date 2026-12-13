@@ -313,3 +313,14 @@ html[data-theme="dark"] .podium-avatar.bronze { color: #fdba74; }
 .side-sub > div { overflow: hidden; }
 .side-chev { margin-left: auto; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); opacity: .55; transition: transform 220ms var(--ease-out-quick); }
 .side-chev.is-open { transform: rotate(45deg); }
+
+/* Profile pages: cards rise in one after another. */
+.stagger > * { animation: fade-up 320ms var(--ease-out-quick) both; }
+.stagger > *:nth-child(2) { animation-delay: 50ms; }
+.stagger > *:nth-child(3) { animation-delay: 100ms; }
+.stagger > *:nth-child(4) { animation-delay: 150ms; }
+.stagger > *:nth-child(5) { animation-delay: 200ms; }
+.stagger > *:nth-child(n+6) { animation-delay: 250ms; }
+.hero-card { background: linear-gradient(135deg, #15803d 0%, #166534 60%, #14532d 100%); color: #fff; border: 0; }
+html[data-theme="dark"] .hero-card { background: linear-gradient(135deg, #166534 0%, #14532d 60%, #052e16 100%); }
+.stat-tile { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; }
