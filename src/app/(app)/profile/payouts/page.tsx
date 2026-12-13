@@ -1,5 +1,6 @@
+import { redirect } from "next/navigation";
 import Icon from "@/components/Icon";
-import { requireUser } from "@/lib/auth";
+import { isCrewSide, isOwnerView, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PAY_TYPE_LABEL, payroll } from "@/lib/pay";
 import { TZ, money, prettyDate, startOfMonth, startOfWeek, todayISO } from "@/lib/util";
@@ -10,6 +11,10 @@ import Link from "next/link";
 
 export default async function Payouts() {
   const me = await requireUser();
+  const crewSide = me.role === "employee" || (await isCrewSide());
+  const ownerView = await isOwnerView();
+  // Owners get no pay or royalty here; their numbers live on the owner portal.
+  if (ownerView) redirect(crewSide ? "/crew/profile/stats" : "/profile/stats");
   const sql = await db();
   const today = todayISO();
   const [week] = await payroll(startOfWeek(today), today, me.id);
@@ -81,7 +86,7 @@ export default async function Payouts() {
 
   return (
     <div className="space-y-4 max-w-2xl stagger">
-      <ProfileHeader me={me} icon="dollar" title="Payouts" sub={me.role === "knocker" ? "What you've earned and when it's paid." : "Your pay, hours and zones."} />
+      <ProfileHeader crew={crewSide} me={me} icon="dollar" title="Payouts" sub={me.role === "knocker" ? "What you've earned and when it's paid." : "Your pay, hours and zones."} />
       {me.role === "knocker" ? <RoyaltyDetail userId={me.id} self /> : (
         <>
           {payCard || <div className="card"><p className="muted">{owner ? "You don't have pay set up for yourself." : "No pay is set up for you yet. Ask an owner."}</p></div>}

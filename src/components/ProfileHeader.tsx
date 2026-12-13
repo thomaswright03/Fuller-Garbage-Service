@@ -7,11 +7,11 @@ const ROLE: Record<string, string> = { owner: "Owner", knocker: "Door knocker", 
 type Me = { name: string; role: string; avatar?: string | null; nickname?: string | null; use_nickname?: boolean; created_at?: Date | string | null };
 
 /** Shared top of the Profile pages: who you are, then this page's title. */
-export default function ProfileHeader({ me, icon, title, sub }: { me: Me; icon: string; title: string; sub?: React.ReactNode }) {
+export default function ProfileHeader({ me, icon, title, sub, crew }: { me: Me; icon: string; title: string; sub?: React.ReactNode; crew?: boolean }) {
   const since = me.created_at ? new Date(me.created_at).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : null;
   return (
     <header className="space-y-4">
-      <div className="md:hidden"><Link href={me.role === "employee" ? "/crew/profile" : "/profile"} className="back-link"><Icon name="arrowLeft" size={15} />Profile</Link></div>
+      <div className="md:hidden"><Link href={crew ?? me.role === "employee" ? "/crew/profile" : "/profile"} className="back-link"><Icon name="arrowLeft" size={15} />Profile</Link></div>
       <div className="flex items-center gap-3">
         <Avatar name={me.name} src={me.avatar} className="h-12 w-12 text-base font-semibold bg-[var(--accent-soft)] text-[var(--accent-text)] ring-2 ring-[var(--surface)] shadow-sm" />
         <div className="min-w-0">

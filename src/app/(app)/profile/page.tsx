@@ -1,16 +1,18 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
-import { requireUser } from "@/lib/auth";
+import { isCrewSide, isOwnerView, requireUser } from "@/lib/auth";
 import { logout } from "../../actions";
 
 export default async function Profile() {
   const me = await requireUser();
-  const base = me.role === "employee" ? "/crew/profile" : "/profile";
+  const crew = me.role === "employee" || (await isCrewSide());
+  const ownerView = await isOwnerView();
+  const base = crew ? "/crew/profile" : "/profile";
   const pages = [
     { href: `${base}/payouts`, icon: "dollar", t: "Payouts", d: me.role === "knocker" ? "What you're owed, customers you signed, and how you get paid" : "Your pay, hours and zones" },
-    { href: `${base}/stats`, icon: "chart", t: "Personal Stats", d: me.role === "employee" ? "Stops done, cans moved, streak and the last 14 days" : "Doors, signups, close rate and the last 14 days" },
+    { href: `${base}/stats`, icon: "chart", t: "Personal Stats", d: crew ? "Stops done, cans moved, streak and the last 14 days" : "Doors, signups, close rate and the last 14 days" },
     { href: `${base}/account`, icon: "lock", t: "Username and Password", d: `Signed in as ${me.username}` },
-  ];
+  ].filter((p) => !(ownerView && p.href.endsWith("/payouts")));
   return (
     <div className="space-y-4">
       <div>
@@ -29,7 +31,7 @@ export default async function Profile() {
           </Link>
         ))}
       </div>
-      <form action={logout}><button className="btn-secondary w-full">Log out</button></form>
+      {ownerView ? <a href="/owner" className="btn-secondary w-full">Back to owner</a> : <form action={logout}><button className="btn-secondary w-full">Log out</button></form>}
     </div>
   );
 }

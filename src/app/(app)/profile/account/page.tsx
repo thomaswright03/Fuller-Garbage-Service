@@ -1,5 +1,5 @@
 import Icon from "@/components/Icon";
-import { requireUser } from "@/lib/auth";
+import { isCrewSide, requireUser } from "@/lib/auth";
 import PasswordForm from "@/components/PasswordForm";
 import AvatarForm from "@/components/AvatarForm";
 import NicknameForm from "@/components/NicknameForm";
@@ -7,9 +7,10 @@ import ProfileHeader, { CardTitle } from "@/components/ProfileHeader";
 
 export default async function Account() {
   const me = await requireUser();
+  const crewSide = me.role === "employee" || (await isCrewSide());
   return (
     <div className="space-y-4 max-w-2xl stagger">
-      <ProfileHeader me={me} icon="settings" title="Username and Password" sub={me.role === "employee" ? "Your sign-in and picture." : "Your sign-in, picture and leaderboard name."} />
+      <ProfileHeader crew={crewSide} me={me} icon="settings" title="Username and Password" sub={me.role === "employee" ? "Your sign-in and picture." : "Your sign-in, picture and leaderboard name."} />
       <AvatarForm name={me.name} current={me.avatar ?? null} />
       {/* Nicknames are for the door knocking leaderboard; the can crew portal has none. */}
       {me.role !== "employee" && <NicknameForm nickname={me.nickname ?? null} useNickname={!!me.use_nickname} />}

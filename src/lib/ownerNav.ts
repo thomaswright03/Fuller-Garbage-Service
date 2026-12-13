@@ -8,6 +8,10 @@ export const OWNER_PORTAL: NavGroup[] = [
     { href: "/owner/customers", label: "Customers", icon: "customers" },
     { href: "/owner/problems", label: "Problems", icon: "flag" },
   ] },
+  { title: "Work as me", items: [
+    { href: "/owner/go/knock", label: "Door Knocker", icon: "door" },
+    { href: "/owner/go/crew", label: "Can Crew", icon: "truck" },
+  ] },
   { title: "Can crew", items: [
     { href: "/owner/crew", label: "Dispatch", icon: "truck" },
     { href: "/owner/crew/routes", label: "Route order", icon: "navigate" },

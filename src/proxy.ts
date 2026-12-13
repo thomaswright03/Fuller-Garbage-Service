@@ -16,8 +16,18 @@ export function proxy(req: NextRequest) {
     if (path === "/") return NextResponse.redirect(new URL("/owner", req.url));
     if (!req.cookies.has("owner_session") && path !== "/owner/login") return NextResponse.redirect(new URL("/owner/login", req.url));
     const h = new Headers(req.headers);
-    h.set("x-crm-side", "owner");
-    return NextResponse.next({ request: { headers: h } });
+    const isOwnerPath = path === "/owner" || path.startsWith("/owner/");
+    // "Door knocker" / "Can crew" tabs: the owner uses that portal as themselves (owner_view cookie).
+    const view = isOwnerPath ? null : req.cookies.get("owner_view")?.value;
+    const crewPath = path === "/crew" || path.startsWith("/crew/");
+    if (view === "crew" && crewPath && req.cookies.has("crew_session")) h.set("x-crm-side", "crew");
+    else if (view === "knock" && !crewPath && req.cookies.has("crm_session")) h.delete("x-crm-side");
+    else h.set("x-crm-side", "owner");
+    if (h.get("x-crm-side") !== "owner") h.set("x-owner-view", "1"); else h.delete("x-owner-view");
+    const res = NextResponse.next({ request: { headers: h } });
+    // Back on an owner page: leave the knocker/crew view.
+    if (isOwnerPath && req.cookies.has("owner_view") && !path.startsWith("/owner/go/")) res.cookies.delete("owner_view");
+    return res;
   }
   // Owner pages only exist on the owner portal.
   if (path === "/owner" || path.startsWith("/owner/")) return NextResponse.redirect(new URL("/login", req.url));
@@ -29,10 +39,12 @@ export function proxy(req: NextRequest) {
     if (!signedIn && path !== "/crew/login") return NextResponse.redirect(new URL("/crew/login", req.url));
     const h = new Headers(req.headers);
     h.set("x-crm-side", "crew");
+    h.delete("x-owner-view");
     return NextResponse.next({ request: { headers: h } });
   }
   const h = new Headers(req.headers);
   h.delete("x-crm-side");
+  h.delete("x-owner-view");
   if (!req.cookies.has("crm_session") && !path.startsWith("/login")) return NextResponse.redirect(new URL("/login", req.url));
   return NextResponse.next({ request: { headers: h } });
 }

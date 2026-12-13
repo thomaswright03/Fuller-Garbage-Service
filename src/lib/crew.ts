@@ -34,11 +34,11 @@ function defaultRun(out: Stop[], back: Stop[]): Run {
 }
 
 /** Today's two runs for a crew member (or, for an owner, everyone, or one person with forUserId). */
-export async function runData(me: User, wanted: string | undefined, forUserId: number | null = null): Promise<RunData> {
+export async function runData(me: User, wanted: string | undefined, forUserId: number | null = null, zoneId: number | null = null): Promise<RunData> {
   const date = todayISO();
   const [out, back] = await Promise.all([
-    stopsFor(date, "out", me, null, { forUserId }),
-    stopsFor(date, "in", me, null, { forUserId }),
+    stopsFor(date, "out", me, zoneId, { forUserId }),
+    stopsFor(date, "in", me, zoneId, { forUserId }),
   ]);
   const run: Run = wanted === "out" || wanted === "in" ? wanted : defaultRun(out, back);
   const picked = run === "out" ? out : back;

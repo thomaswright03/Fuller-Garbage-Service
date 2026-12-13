@@ -1,4 +1,5 @@
-import { requireUser, ROLE_LABEL } from "@/lib/auth";
+import Link from "next/link";
+import { isOwnerView, requireUser, ROLE_LABEL } from "@/lib/auth";
 import ThemePicker from "@/components/ThemePicker";
 import { logout } from "../../actions";
 
@@ -18,7 +19,7 @@ export default async function Settings() {
         <h2 className="h2">Signed in as</h2>
         <p>{me.name} <span className="muted">• {ROLE_LABEL[me.role] || me.role}</span></p>
       </div>
-      <form action={logout} className="md:hidden"><button className="btn-secondary w-full">Log out</button></form>
+      {(await isOwnerView()) ? <a href="/owner" className="btn-secondary w-full md:hidden">Back to owner</a> : <form action={logout} className="md:hidden"><button className="btn-secondary w-full">Log out</button></form>}
     </div>
   );
 }

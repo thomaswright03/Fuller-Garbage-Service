@@ -14,7 +14,12 @@ export default async function OwnerMore() {
           {g.title && <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{g.title}</h2>}
           <ul className="card p-0 divide-y divide-[var(--border)] overflow-hidden">
             {g.items.map((it) => (
-              <li key={it.href}><Link href={it.href} className="flex items-center gap-3 px-4 py-3 hover:bg-[var(--surface-2)]"><Icon name={it.icon} size={18} className="text-[var(--muted)]" /><span className="flex-1 font-medium">{it.label}</span><Icon name="chevronRight" size={16} className="text-[var(--muted)]" /></Link></li>
+              <li key={it.href}>{(() => {
+                const inner = <><Icon name={it.icon} size={18} className="text-[var(--muted)]" /><span className="flex-1 font-medium">{it.label}</span><Icon name="chevronRight" size={16} className="text-[var(--muted)]" /></>;
+                const cls = "flex items-center gap-3 px-4 py-3 hover:bg-[var(--surface-2)]";
+                // The "work as me" tabs sign you into that portal, so they must not be prefetched.
+                return it.href.startsWith("/owner/go/") ? <a href={it.href} className={cls}>{inner}</a> : <Link href={it.href} className={cls}>{inner}</Link>;
+              })()}</li>
             ))}
           </ul>
         </section>

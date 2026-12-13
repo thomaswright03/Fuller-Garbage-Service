@@ -48,6 +48,11 @@ export async function isCrewSide(): Promise<boolean> {
   return (await portalSide()) === "crew";
 }
 
+/** An owner using the door knocker or can crew portal as themselves (owner portal tabs). */
+export async function isOwnerView(): Promise<boolean> {
+  return (await headers()).get("x-owner-view") === "1";
+}
+
 /** True anywhere on the owner portal. */
 export async function isOwnerSide(): Promise<boolean> {
   return (await portalSide()) === "owner";

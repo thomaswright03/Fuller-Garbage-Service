@@ -24,8 +24,13 @@ function profile(role: string): Item {
 }
 
 
-function groupsFor(role: string, payType: string, portal: string): Group[] {
+function groupsFor(role: string, payType: string, portal: string, ownerView = false): Group[] {
   if (portal === "owner") return OWNER_PORTAL;
+  // An owner using the knocker or crew portal sees exactly what a knocker / crew member sees, minus pay.
+  if (ownerView) {
+    const g = groupsFor(portal === "crew" ? "employee" : "knocker", "none", portal);
+    return g.map((x) => ({ ...x, items: x.items.map((i) => (i.children ? { ...i, children: i.children.filter((c) => !c.href.endsWith("/payouts")) } : i)) }));
+  }
   if (role === "owner") {
     return [
       { items: [{ href: "/", label: "Today", icon: "home" }, { href: "/map", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/clients", label: "Clients", icon: "users" }] },
@@ -62,19 +67,19 @@ function groupsFor(role: string, payType: string, portal: string): Group[] {
 }
 
 /** Left sidebar (computer screens). On a phone the bottom bar is used instead. */
-export default function Sidebar({ role, name, avatar, payType = "none", portal = "main" }: { role: string; name: string; avatar: string | null; payType?: string; portal?: string }) {
+export default function Sidebar({ role, name, avatar, payType = "none", portal = "main", ownerView = false }: { role: string; name: string; avatar: string | null; payType?: string; portal?: string; ownerView?: boolean }) {
   const path = usePathname();
-  const groups = groupsFor(role, payType, portal);
+  const groups = groupsFor(role, payType, portal, ownerView);
   const all = groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
   // The most specific link wins, so /clients/new doesn't also light up Clients.
   const current = all.filter((i) => i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
   return (
     <aside className="sidebar hidden md:flex fixed inset-y-0 left-0 w-60 z-[1000] flex-col border-r px-3 pb-3 overflow-y-auto">
-      <Link href={portal === "owner" ? "/owner" : role === "employee" ? "/crew" : "/"} className="flex items-center gap-2.5 px-2 h-16 shrink-0">
+      <Link href={portal === "owner" ? "/owner" : ownerView ? (portal === "crew" ? "/crew" : "/knock") : role === "employee" ? "/crew" : "/"} className="flex items-center gap-2.5 px-2 h-16 shrink-0">
         <BrandLogo size={34} className="drop-shadow-sm" />
         <span className="leading-tight">
           <span className="block text-[0.9rem] font-semibold tracking-tight">The Garbage Service</span>
-          <span className="block text-[0.72rem] text-[var(--muted)]">{portal === "owner" ? "Owner portal" : roleLabel[role] || role}</span>
+          <span className="block text-[0.72rem] text-[var(--muted)]">{portal === "owner" ? "Owner portal" : ownerView ? (portal === "crew" ? "Can crew" : "Door knocking") : roleLabel[role] || role}</span>
         </span>
       </Link>
       <nav className="flex-1 mt-1 space-y-5">
@@ -86,11 +91,17 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
               const inside = !!it.children && (on || it.children.includes(current!));
               return (
                 <div key={it.href + it.label}>
-                  <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""}`}>
+                  {it.href.startsWith("/owner/go/") ? (
+                    <a href={it.href} className="side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium">
+                      <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
+                      {it.label}
+                      <Icon name="chevronRight" size={14} className="ml-auto opacity-50" />
+                    </a>
+                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""}`}>
                     <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
                     {it.label}
                     {it.children && <span className={`side-chev ${inside ? "is-open" : ""}`} aria-hidden />}
-                  </Link>
+                  </Link>}
                   {it.children && (
                     <div className={`side-sub ${inside ? "is-open" : ""}`}>
                       <div className="ml-[1.2rem] pl-2.5 border-l border-[var(--border)] space-y-0.5 py-0.5">
@@ -108,15 +119,18 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
           </div>
         ))}
       </nav>
-      <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 flex items-center gap-2.5">
+      {ownerView && (
+        <a href="/owner" className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-[var(--text)] text-[var(--surface)] h-10 text-sm font-semibold hover:opacity-90 transition-opacity"><Icon name="arrowLeft" size={15} />Back to owner</a>
+      )}
+      <div className={`${ownerView ? "mt-2" : "mt-4"} rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 flex items-center gap-2.5`}>
         <Avatar name={name} src={avatar} className="h-8 w-8 bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{name}</span>
           <span className="block text-[0.72rem] text-[var(--muted)]">{portal === "owner" ? "Owner portal" : roleLabel[role] || role}</span>
         </span>
-        <form action={logout}>
+        {!ownerView && <form action={logout}>
           <button className="grid place-items-center h-8 w-8 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] transition-colors" title="Log out" aria-label="Log out"><Icon name="logout" size={16} /></button>
-        </form>
+        </form>}
       </div>
     </aside>
   );
