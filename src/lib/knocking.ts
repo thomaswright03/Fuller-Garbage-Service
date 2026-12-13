@@ -54,16 +54,17 @@ export async function dailyKnocks(userId: number | null, days = 14) {
 /** Knockers ranked by signups, then doors, since a date. Everyone who knocked or is a knocker. */
 export async function leaderboard(from: string) {
   const sql = await db();
-  return sql<{ id: number; name: string; doors: number; signups: number }[]>`
+  // Ranked on signups only. Ties go to whoever reached that count first, then by name.
+  return sql<{ id: number; name: string; signups: number }[]>`
     select u.id, u.name,
-      count(l.id)::int as doors,
-      count(l.id) filter (where l.status = 'client')::int as signups
+      count(l.id) filter (where l.status = 'client')::int as signups,
+      max(l.created_at) filter (where l.status = 'client') as last_signup
     from users u
     left join leads l on l.knocked_by = u.id and (l.created_at at time zone ${TZ})::date >= ${from}
     where u.active
     group by u.id, u.name
     having count(l.id) > 0 or bool_or(u.role = 'knocker')
-    order by signups desc, doors desc, u.name`;
+    order by signups desc, last_signup asc nulls last, u.name`;
 }
 
 /** Calendar months a customer was active, from their start month through their end (or this) month. */

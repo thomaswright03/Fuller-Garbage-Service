@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { changePassword } from "../../actions";
+import { changePassword } from "@/app/actions";
 
 export default function PasswordForm() {
   const [state, action, pending] = useActionState(changePassword, undefined);

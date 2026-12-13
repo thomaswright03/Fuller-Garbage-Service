@@ -7,10 +7,12 @@ const SELECTOR = ".text-2xl.font-bold, .text-3xl.font-bold, .text-xl.font-bold";
 /** After each page change, big stat numbers count up from zero to their real value. */
 export default function CountUp() {
   const path = usePathname();
-  const first = useRef(true);
+  const shown = useRef(path);
   useEffect(() => {
-    // Skip the first page load: changing text before React hydrates breaks hydration.
-    if (first.current) { first.current = false; return; }
+    // Only animate after moving to another page. Skipping the page we loaded on keeps the
+    // numbers untouched while React hydrates (dev mode runs this effect twice on mount).
+    if (shown.current === path) return;
+    shown.current = path;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const els = Array.from(document.querySelectorAll<HTMLElement>(SELECTOR)).filter((el) => el.childElementCount === 0 && /\d/.test(el.textContent || ""));
     const jobs = els.map((el) => {

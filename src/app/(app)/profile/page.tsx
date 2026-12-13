@@ -1,0 +1,34 @@
+import Link from "next/link";
+import Icon from "@/components/Icon";
+import { requireUser } from "@/lib/auth";
+import { logout } from "../../actions";
+
+export default async function Profile() {
+  const me = await requireUser();
+  const pages = [
+    { href: "/profile/payouts", icon: "dollar", t: "Payouts", d: me.role === "knocker" ? "What you're owed, customers you signed, and how you get paid" : "Your pay" },
+    ...(me.role !== "employee" ? [{ href: "/profile/stats", icon: "chart", t: "Personal Stats", d: "Doors, signups, close rate and the last 14 days" }] : []),
+    { href: "/profile/account", icon: "lock", t: "Username and Password", d: `Signed in as ${me.username}` },
+  ];
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="h1">Profile</h1>
+        <p className="muted">{me.name}</p>
+      </div>
+      <div className="card p-0 divide-y overflow-hidden">
+        {pages.map((p) => (
+          <Link key={p.href} href={p.href} className="flex items-center gap-3 px-4 py-3.5 hover:bg-[var(--surface-hover)] transition-colors">
+            <span className="grid place-items-center h-9 w-9 rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)] shrink-0"><Icon name={p.icon} size={18} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{p.t}</span>
+              <span className="block muted truncate">{p.d}</span>
+            </span>
+            <span className="text-[var(--muted)]">›</span>
+          </Link>
+        ))}
+      </div>
+      <form action={logout}><button className="btn-secondary w-full">Log out</button></form>
+    </div>
+  );
+}

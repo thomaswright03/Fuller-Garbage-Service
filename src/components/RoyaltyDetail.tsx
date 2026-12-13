@@ -1,0 +1,67 @@
+import { db } from "@/lib/db";
+import { royaltiesFor } from "@/lib/knocking";
+import { money, prettyDate } from "@/lib/util";
+import PayoutHandleForm from "@/components/PayoutHandleForm";
+
+type Person = { id: number; name: string; royalty_monthly: number; payout_method: string | null; payout_handle: string | null };
+
+/** Royalties for one person: what they earn per customer, who they signed, payouts, and how they get paid. */
+export default async function RoyaltyDetail({ userId, self }: { userId: number; self: boolean }) {
+  const sql = await db();
+  const [who] = await sql<Person[]>`select id, name, royalty_monthly, payout_method, payout_handle from users where id = ${userId}`;
+  const r = await royaltiesFor(who.id, who.royalty_monthly);
+  const payouts = await sql<{ id: number; amount: number; paid_on: string; note: string | null }[]>`
+    select id, amount, paid_on::text, note from payouts where user_id = ${who.id} and kind = 'royalty' order by paid_on desc, id desc limit 20`;
+  const royaltyCard = (
+    <div className="card">
+      <p className="muted">{money(who.royalty_monthly)} a month for every active customer {self ? "you" : "they"} signed.</p>
+      <div className="grid grid-cols-3 text-center mt-3">
+        <div><div className="text-2xl font-bold">{r.active}</div><div className="muted">active customers</div></div>
+        <div><div className="text-2xl font-bold">{money(r.monthly)}</div><div className="muted">per month now</div></div>
+        <div><div className="text-2xl font-bold text-green-700">{money(r.owed)}</div><div className="muted">owed</div></div>
+      </div>
+      <p className="muted text-center mt-2">{money(r.earned)} earned all time • {money(r.paid)} paid out</p>
+    </div>
+  );
+  const customersCard = (
+    <div className="card">
+      <h2 className="h2">Customers {self ? "I" : "they"} signed ({r.clients.length})</h2>
+      {r.clients.length === 0 && <p className="muted mt-1">None yet.</p>}
+      <ul className="divide-y mt-1">
+        {r.clients.map((c) => (
+          <li key={c.id} className="flex justify-between py-2 gap-2">
+            <div className="min-w-0">
+              <div className="font-medium truncate">{c.name}</div>
+              <div className="muted truncate">{c.address} • since {prettyDate(c.start_date)}{c.status === "cancelled" ? ` • cancelled ${prettyDate(c.ended_on)}` : c.status === "paused" ? " • paused" : ""}</div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="font-semibold">{money(c.earned)}</div>
+              <div className="muted">{c.months} mo</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  const payoutsCard = (
+    <div className="card">
+      <h2 className="h2">Payout history</h2>
+      {payouts.length === 0 ? <p className="muted mt-1">No payouts yet.</p> : (
+        <ul className="divide-y mt-1">
+          {payouts.map((p) => <li key={p.id} className="flex justify-between py-2"><span>{prettyDate(p.paid_on)}{p.note ? ` • ${p.note}` : ""}</span><span className="font-semibold">{money(p.amount)}</span></li>)}
+        </ul>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {royaltyCard}
+      {customersCard}
+      {payoutsCard}
+      {self ? <PayoutHandleForm method={who.payout_method} handle={who.payout_handle} /> : (
+        <p className="muted">Pay them on: {who.payout_method ? `${who.payout_method} ${who.payout_handle || ""}` : "not set yet"}</p>
+      )}
+    </>
+  );
+}

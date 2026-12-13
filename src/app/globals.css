@@ -277,15 +277,6 @@ details.card[open] > summary ~ * { animation: slide-down 220ms var(--ease-out-qu
 .card div[class*="rounded"][style*="height"]:not(.leaflet-container *) { transform-origin: bottom; animation: grow-y 650ms var(--ease-out-quick) both; }
 html[data-theme="dark"] [style*="background: rgb(17, 24, 39)"], html[data-theme="dark"] [style*="background:#111827"] { box-shadow: inset 0 0 0 1px #3a463f; }
 
-/* Profile pop-out sections: a card-like row that opens to show its cards underneath. */
-details.pop > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .75rem; padding: .9rem 1rem; border-radius: var(--radius, 14px); background: var(--surface); border: 1px solid var(--border); transition: background-color 150ms, box-shadow 150ms; }
-details.pop > summary::-webkit-details-marker { display: none; }
-details.pop > summary:hover { background: var(--surface-2, var(--surface)); }
-details.pop > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-details.pop > summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 1.75px solid var(--muted); border-bottom: 1.75px solid var(--muted); transform: rotate(45deg); transition: transform 220ms var(--ease-out-quick); }
-details.pop[open] > summary::after { transform: rotate(-135deg); }
-details.pop > .pop-body { padding-top: .75rem; }
-details.pop[open] > .pop-body { animation: slide-down 240ms var(--ease-out-quick) both; }
 
 /* Leaderboard: segmented period filter, results crossfade, podium blocks grow up. */
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
@@ -298,3 +289,10 @@ details.pop[open] > .pop-body { animation: slide-down 240ms var(--ease-out-quick
 html[data-theme="dark"] .podium-block.bg-amber-100 { background: rgba(245, 158, 11, .18); color: #fcd34d; }
 html[data-theme="dark"] .podium-block.bg-gray-200 { background: rgba(203, 213, 225, .14); color: #e2e8f0; }
 html[data-theme="dark"] .podium-block.bg-orange-100 { background: rgba(249, 115, 22, .16); color: #fdba74; }
+
+/* Sidebar: Profile's sub-pages open under it when you're anywhere in Profile. */
+.side-sub { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 240ms var(--ease-out-quick); }
+.side-sub.is-open { grid-template-rows: 1fr; }
+.side-sub > div { overflow: hidden; }
+.side-chev { margin-left: auto; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); opacity: .55; transition: transform 220ms var(--ease-out-quick); }
+.side-chev.is-open { transform: rotate(45deg); }

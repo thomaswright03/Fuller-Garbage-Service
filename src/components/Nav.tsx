@@ -13,13 +13,13 @@ const OWNER = [
 const EMPLOYEE = [
   { href: "/", label: "Today", icon: "home" },
   { href: "/route", label: "Route", icon: "truck" },
-  { href: "/me", label: "Me", icon: "dollar" },
+  { href: "/profile", label: "Profile", icon: "user" },
 ];
 
 const KNOCKER = [
   { href: "/knock", label: "Knock", icon: "door" },
   { href: "/leaderboard", label: "Leaders", icon: "trophy" },
-  { href: "/money", label: "Profile", icon: "user" },
+  { href: "/profile", label: "Profile", icon: "user" },
 ];
 
 export default function Nav({ role }: { role: string }) {

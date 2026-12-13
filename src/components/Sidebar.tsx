@@ -6,11 +6,18 @@ import Icon from "./Icon";
 
 const roleLabel: Record<string, string> = { owner: "Owner", knocker: "Door knocker", employee: "Can crew" };
 
-type Item = { href: string; label: string; icon: string };
+type Item = { href: string; label: string; icon: string; children?: Item[] };
 type Group = { title?: string; items: Item[] };
 
 const NEW_CUSTOMER: Item = { href: "/customers", label: "Customers", icon: "customers" };
 const SETTINGS: Item = { href: "/settings", label: "Settings", icon: "settings" };
+function profile(role: string): Item {
+  return { href: "/profile", label: "Profile", icon: "user", children: [
+    { href: "/profile/payouts", label: "Payouts", icon: "dollar" },
+    ...(role !== "employee" ? [{ href: "/profile/stats", label: "Personal Stats", icon: "chart" }] : []),
+    { href: "/profile/account", label: "Username and Password", icon: "lock" },
+  ] };
+}
 
 function groupsFor(role: string): Group[] {
   if (role === "owner") {
@@ -24,18 +31,18 @@ function groupsFor(role: string): Group[] {
         { href: "/leads", label: "Leads", icon: "clipboard" },
       ] },
       { title: "Can crew", items: [{ href: "/route", label: "Route", icon: "truck" }, { href: "/team", label: "Team", icon: "users" }] },
-      { items: [{ href: "/results", label: "Results", icon: "bars" }, { href: "/me", label: "Profile", icon: "user" }, SETTINGS] },
+      { items: [{ href: "/results", label: "Results", icon: "bars" }, profile(role), SETTINGS] },
     ];
   }
   if (role === "knocker") {
     return [
       { items: [{ href: "/knock", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/leaderboard", label: "Leaderboard", icon: "trophy" }] },
-      { items: [{ href: "/money", label: "Profile", icon: "user" }, SETTINGS] },
+      { items: [profile(role), SETTINGS] },
     ];
   }
   return [
     { items: [{ href: "/", label: "Today", icon: "home" }, { href: "/route", label: "Route", icon: "truck" }] },
-    { items: [{ href: "/me", label: "Profile", icon: "user" }, SETTINGS] },
+    { items: [profile(role), SETTINGS] },
   ];
 }
 
@@ -43,7 +50,7 @@ function groupsFor(role: string): Group[] {
 export default function Sidebar({ role, name }: { role: string; name: string }) {
   const path = usePathname();
   const groups = groupsFor(role);
-  const all = groups.flatMap((g) => g.items);
+  const all = groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
   // The most specific link wins, so /clients/new doesn't also light up Clients.
   const current = all.filter((i) => i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
   const initials = name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -62,11 +69,26 @@ export default function Sidebar({ role, name }: { role: string; name: string }) 
             {g.title && <div className="px-2.5 pb-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">{g.title}</div>}
             {g.items.map((it) => {
               const on = current === it;
+              const inside = !!it.children && (on || it.children.includes(current!));
               return (
-                <Link key={it.href + it.label} href={it.href} aria-current={on ? "page" : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""}`}>
-                  <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
-                  {it.label}
-                </Link>
+                <div key={it.href + it.label}>
+                  <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""}`}>
+                    <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
+                    {it.label}
+                    {it.children && <span className={`side-chev ${inside ? "is-open" : ""}`} aria-hidden />}
+                  </Link>
+                  {it.children && (
+                    <div className={`side-sub ${inside ? "is-open" : ""}`}>
+                      <div className="ml-[1.2rem] pl-2.5 border-l border-[var(--border)] space-y-0.5 py-0.5">
+                        {it.children.map((c) => (
+                          <Link key={c.href} href={c.href} tabIndex={inside ? undefined : -1} aria-current={current === c ? "page" : undefined} className={`side-link relative flex items-center rounded-lg px-2.5 h-8 text-[0.82rem] font-medium ${current === c ? "is-active" : ""}`}>
+                            {c.label}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>

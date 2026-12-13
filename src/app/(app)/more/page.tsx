@@ -13,7 +13,7 @@ const LINKS = [
   { href: "/leads", icon: "clipboard", t: "Leads", d: "Every door you've knocked" },
   { href: "/results", icon: "chart", t: "Results", d: "Door knocking and money stats" },
   { href: "/team", icon: "users", t: "Team", d: "Employees, logins and commission" },
-  { href: "/me", icon: "user", t: "My account", d: "Change your password" },
+  { href: "/profile", icon: "user", t: "Profile", d: "Payouts, personal stats, username and password" },
 ];
 
 export default async function More() {
