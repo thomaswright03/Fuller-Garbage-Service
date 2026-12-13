@@ -53,6 +53,10 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
       if (all.length) map.fitBounds(Lm.latLngBounds(all), { padding: [30, 30], maxZoom: 16 });
       else if (navigator.geolocation)
         navigator.geolocation.getCurrentPosition((p) => map.setView([p.coords.latitude, p.coords.longitude], 15), () => {}, { timeout: 8000 });
+      // Zone names only when zoomed in far enough to read them without piling up.
+      const labels = () => el.current?.classList.toggle("labels-off", map.getZoom() < 15);
+      map.on("zoomend", labels);
+      labels();
       setReady(true);
     })();
     return () => {
@@ -72,7 +76,8 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
     zones.forEach((z) => {
       if (z.polygon.length < 3 || editing?.id === z.id) return;
       const poly = Lm.polygon(z.polygon, { color: z.color, weight: 2, fillOpacity: 0.15 });
-      poly.bindTooltip(z.name, { permanent: true, direction: "center", className: "!bg-white/80 !border-0 !shadow-none font-semibold" });
+      const short = z.name.replace(/\s*\(demo\)\s*/i, "").replace(/^Arcadia /, "");
+      poly.bindTooltip(escapeHtml(short.length > 14 ? `${short.slice(0, 13)}…` : short), { permanent: true, direction: "center", className: "zone-label" });
       poly.on("click", (e) => {
         if (drawingRef.current) return;
         Lm.DomEvent.stopPropagation(e);
