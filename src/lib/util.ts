@@ -16,6 +16,17 @@ export function todayISO(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+/** Door knockers are paid their royalties on this day of every month. */
+export const PAYOUT_DAY = 10;
+
+/** The next payout date (YYYY-MM-DD) on or after `today`. */
+export function nextPayoutDate(today = todayISO()): string {
+  const [y, m, d] = today.split("-").map(Number);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (d <= PAYOUT_DAY) return `${y}-${pad(m)}-${pad(PAYOUT_DAY)}`;
+  return m === 12 ? `${y + 1}-01-${pad(PAYOUT_DAY)}` : `${y}-${pad(m + 1)}-${pad(PAYOUT_DAY)}`;
+}
+
 export function addDays(iso: string, n: number): string {
   const d = new Date(iso + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);

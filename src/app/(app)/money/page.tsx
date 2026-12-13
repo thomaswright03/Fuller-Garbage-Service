@@ -3,7 +3,7 @@ import Icon from "@/components/Icon";
 import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { royaltiesFor } from "@/lib/knocking";
-import { money, todayISO } from "@/lib/util";
+import { PAYOUT_DAY, money, nextPayoutDate, prettyDate, todayISO } from "@/lib/util";
 import { addPayout } from "../../actions";
 import { redirect } from "next/navigation";
 import RoyaltyDetail from "@/components/RoyaltyDetail";
@@ -28,7 +28,7 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
       <div className="space-y-4">
         <h1 className="h1">Royalties</h1>
         <p className="muted">Each knocker earns their monthly royalty for every customer they signed, for every month that customer is active. Set someone&apos;s royalty on their Team page.</p>
-        <div className="card text-center"><div className="muted">Owed to knockers right now</div><div className="text-3xl font-bold text-green-700">{money(owed)}</div></div>
+        <div className="card text-center"><div className="muted">Owed to knockers right now</div><div className="text-3xl font-bold text-green-700">{money(owed)}</div><div className="muted mt-1">Next payout: {prettyDate(nextPayoutDate())} • knockers are paid on the {PAYOUT_DAY}th of every month</div></div>
         {all.map(({ p, r }) => (
           <div key={p.id} className="card space-y-2">
             <div className="flex justify-between items-baseline">

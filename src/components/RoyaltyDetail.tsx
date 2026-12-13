@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { royaltiesFor } from "@/lib/knocking";
-import { money, prettyDate } from "@/lib/util";
+import { PAYOUT_DAY, money, nextPayoutDate, prettyDate } from "@/lib/util";
 import PayoutHandleForm from "@/components/PayoutHandleForm";
 
 type Person = { id: number; name: string; royalty_monthly: number; payout_method: string | null; payout_handle: string | null };
@@ -24,8 +24,8 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
     </div>
   );
   const customersCard = (
-    <div className="card">
-      <h2 className="h2">Customers {self ? "I" : "they"} signed ({r.clients.length})</h2>
+    <details className="card" open={r.clients.length <= 5}>
+      <summary className="cursor-pointer"><h2 className="h2">Customers {self ? "I" : "they"} signed ({r.clients.length})</h2></summary>
       {r.clients.length === 0 && <p className="muted mt-1">None yet.</p>}
       <ul className="divide-y mt-1">
         {r.clients.map((c) => (
@@ -41,7 +41,7 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
   const payoutsCard = (
     <div className="card">
@@ -54,8 +54,18 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
     </div>
   );
 
+  const schedule = (
+    <div className="card flex items-center justify-between gap-3">
+      <div>
+        <div className="font-semibold">Next payout: {prettyDate(nextPayoutDate())}</div>
+        <div className="muted">Door knockers are paid on the {PAYOUT_DAY}th of every month.</div>
+      </div>
+      <div className="text-right shrink-0"><div className="text-xl font-bold text-green-700">{money(r.owed)}</div><div className="muted">owed</div></div>
+    </div>
+  );
   return (
     <>
+      {schedule}
       {royaltyCard}
       {customersCard}
       {payoutsCard}
