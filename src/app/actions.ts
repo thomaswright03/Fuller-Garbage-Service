@@ -86,6 +86,7 @@ export async function saveAvatar(dataUrl: string | null): Promise<{ ok?: boolean
 /** Saves the signed-in person's nickname and whether the leaderboard shows it. */
 export async function saveNickname(_: FormState, f: FormData): Promise<FormState> {
   const me = await requireUser();
+  if (me.role === "employee") return { error: "Nicknames are only for the door knocking leaderboard." };
   const nick = (s(f, "nickname") ?? "").replace(/\s+/g, " ").slice(0, 40);
   if (nick.length > 20) return { error: "Keep the nickname to 20 characters or fewer." };
   const use = !!nick && f.get("use_nickname") === "on";

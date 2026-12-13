@@ -9,9 +9,10 @@ export default async function Account() {
   const me = await requireUser();
   return (
     <div className="space-y-4 max-w-2xl stagger">
-      <ProfileHeader me={me} icon="settings" title="Username and Password" sub="Your sign-in, picture and leaderboard name." />
+      <ProfileHeader me={me} icon="settings" title="Username and Password" sub={me.role === "employee" ? "Your sign-in and picture." : "Your sign-in, picture and leaderboard name."} />
       <AvatarForm name={me.name} current={me.avatar ?? null} />
-      <NicknameForm nickname={me.nickname ?? null} useNickname={!!me.use_nickname} />
+      {/* Nicknames are for the door knocking leaderboard; the can crew portal has none. */}
+      {me.role !== "employee" && <NicknameForm nickname={me.nickname ?? null} useNickname={!!me.use_nickname} />}
       <div className="card space-y-3">
         <CardTitle icon="users">Username</CardTitle>
         <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2.5">
