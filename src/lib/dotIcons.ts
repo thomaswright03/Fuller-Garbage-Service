@@ -9,7 +9,7 @@ const SYMBOL: Record<string, string> = {
   // light blue: head and shoulders
   client: `<circle cx="12" cy="9.3" r="2.9" stroke="#fff" stroke-width="1.9" fill="none"/><path d="M6.8 17.6 a5.2 4.6 0 0 1 10.4 0" stroke="#fff" stroke-width="1.9" stroke-linecap="round" fill="none"/>`,
   // green: check mark
-  interested: `<path d="M7 12.5 L10.5 16 L17 8.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+  interested: `<path d="M9.2 9.4 a2.9 2.9 0 1 1 4.3 2.5 c-1 .6 -1.5 1.1 -1.5 2.2 v.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="12" cy="17.6" r="1.4" fill="#fff"/>`,
   // gray: house with a line through it
   not_home: `<path d="M7.5 12 L12 8 L16.5 12 V16.5 H7.5 Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" fill="none"/><path d="M6.5 17.5 L17.5 6.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`,
   // black: Do Not Enter bar
