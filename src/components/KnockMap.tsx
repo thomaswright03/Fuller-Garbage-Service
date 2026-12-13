@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
-import { LEAD_STATUS, type LatLng, SERVICE_CENTER, SERVICE_ZOOM } from "@/lib/util";
+import { LEAD_STATUS, type LatLng, SERVICE_CENTER, SERVICE_ZOOM, drawKnockStreets } from "@/lib/util";
 import { dotSvg } from "@/lib/dotIcons";
 
 export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null; knocker?: string | null; knocked_on?: string | null; can_edit?: boolean };
@@ -21,6 +21,7 @@ export default function KnockMap({
   onChoose,
   onSaveNote,
   onChangeStatus,
+  streets,
 }: {
   knocks: KnockPin[];
   zones: Zone[];
@@ -28,6 +29,7 @@ export default function KnockMap({
   onChoose: (p: LatLng, status: string) => void;
   onSaveNote?: (id: number, notes: string) => Promise<{ ok?: boolean; error?: string }>;
   onChangeStatus?: (id: number, status: string) => void;
+  streets?: { name: string; lines: [number, number][][] }[];
 }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -81,10 +83,11 @@ export default function KnockMap({
     const Lm = LRef.current, layer = zoneLayer.current;
     if (!ready || !Lm || !layer) return;
     layer.clearLayers();
+    drawKnockStreets(Lm, layer, streets);
     zones.forEach((z) => {
       if (z.polygon.length >= 3) Lm.polygon(z.polygon, { color: z.color, weight: 2, fillOpacity: 0.05, interactive: false }).addTo(layer);
     });
-  }, [ready, zones]);
+  }, [ready, zones, streets]);
 
   // past knocks
   useEffect(() => {

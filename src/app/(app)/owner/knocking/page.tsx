@@ -2,6 +2,7 @@ import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { LEAD_STATUS, TZ, addDays, todayISO } from "@/lib/util";
 import PinsMap from "@/components/PinsMap";
+import { knockStreets } from "@/lib/knockStreets";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function KnockingMap({ searchParams }: { searchParams: Prom
         <button className="btn-secondary py-2 text-sm">Show</button>
         <span className="ml-auto text-sm text-[var(--muted)]">{pins.length} doors</span>
       </form>
-      <PinsMap pins={pins} turfs={turfs} />
+      <PinsMap pins={pins} turfs={turfs} streets={await knockStreets()} />
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[var(--text-2)]">
         {Object.entries(LEAD_STATUS).map(([k, v]) => <span key={k} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border border-white/60" style={{ background: v.color }} />{v.label} <span className="text-[var(--muted)] num">{counts[k]}</span></span>)}
       </div>

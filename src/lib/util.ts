@@ -210,3 +210,10 @@ export function polygonsOverlap(a: LatLng[], b: LatLng[]): boolean {
   for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) if (hit(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length])) return true;
   return pointInPolygon(a[0], b) || pointInPolygon(b[0], a);
 }
+
+/** Knock streets highlighted on a Leaflet map: a soft yellow band under the pins. */
+export function drawKnockStreets(Lm: typeof import("leaflet"), target: import("leaflet").Map | import("leaflet").LayerGroup, streets: { name: string; lines: LatLng[][] }[] | undefined) {
+  (streets || []).forEach((s) => s.lines.forEach((l) => {
+    Lm.polyline(l, { color: "#facc15", weight: 9, opacity: 0.55, lineCap: "round", interactive: true }).bindTooltip(s.name.replace(/[&<>"']/g, ""), { sticky: true }).addTo(target);
+  }));
+}

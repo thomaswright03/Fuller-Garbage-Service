@@ -3,14 +3,14 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "./Icon";
 import ZonesOverviewMap from "./ZonesOverviewMap";
-import { addTestCustomers, applyZoning, clearTestData, previewZoning, type Preview } from "@/app/zoneTest";
+import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, type Preview } from "@/app/zoneTest";
 
 /**
  * Test zoning: drop random customers on real Arcadia houses, let "Suggest zones" group them with the
  * zone rules (cap, distance, pickup day, one zone per house, no crossing major roads or canals),
  * preview the result on the map, then apply or throw it away. Rules here only affect the test run.
  */
-export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unzonedReal }: { cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number }) {
+export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unzonedReal, streets }: { cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
@@ -19,6 +19,10 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
   const [rules, setRules] = useState({ cap, maxMiles, minSize: 3, includeReal: false });
   const [preview, setPreview] = useState<Preview | null>(null);
   const [alsoDemo, setAlsoDemo] = useState(false);
+  const [onStreets, setOnStreets] = useState(true);
+  const [editStreets, setEditStreets] = useState(false);
+  const [streetText, setStreetText] = useState(streets.map((s) => s.name).join("\n"));
+  const totalHouses = streets.reduce((a, s) => a + s.houses, 0);
 
   const act = (fn: () => Promise<{ ok?: string; error?: string }>, after?: () => void) =>
     start(async () => { setMsg(null); const r = await fn(); setMsg(r); if (!r.error) { after?.(); router.refresh(); } });
@@ -41,13 +45,33 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
       </div>
 
       <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-sm font-semibold">Knock streets <span className="font-normal text-[var(--muted)]">· {streets.length} streets, {totalHouses} real houses</span></div>
+          <button type="button" className="text-sm font-semibold text-[var(--accent-text)]" onClick={() => setEditStreets(!editStreets)}>{editStreets ? "Close" : "Edit"}</button>
+        </div>
+        {editStreets ? (
+          <div className="space-y-2">
+            <textarea className="input min-h-48 font-mono text-sm" value={streetText} onChange={(e) => setStreetText(e.target.value)} aria-label="Knock streets, one per line" />
+            <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => act(() => saveKnockStreets(streetText), () => setEditStreets(false))}>Save streets</button>
+            <p className="text-xs text-[var(--muted)]">One street per line, like E Exeter Blvd or N 61st St. These are highlighted yellow on the knock map and turf map.</p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">{streets.map((s) => <span key={s.name} className={`pill text-xs ${s.houses ? "" : "bg-red-100 text-red-700"}`}>{s.name} · {s.houses}</span>)}</div>
+        )}
+      </div>
+
+      <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
         <div className="text-sm font-semibold">1. Add test customers <span className="font-normal text-[var(--muted)]">· {testCount} now</span></div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-[var(--muted)]">How many<input type="number" min={1} max={1000} className="input w-24 py-1.5" value={count} onChange={(e) => setCount(num(e.target.value, 100))} /></label>
-          <label className="text-xs text-[var(--muted)]">Within (miles of 5240 E Lafayette)<input type="number" min={0.1} max={1.5} step={0.1} className="input w-24 py-1.5" value={radius} onChange={(e) => setRadius(num(e.target.value, 1))} /></label>
-          <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => act(() => addTestCustomers(count, radius), () => setPreview(null))}>Add test customers</button>
+          {!onStreets && <label className="text-xs text-[var(--muted)]">Within (miles of 5240 E Lafayette)<input type="number" min={0.1} max={2} step={0.1} className="input w-24 py-1.5" value={radius} onChange={(e) => setRadius(num(e.target.value, 1))} /></label>}
+          <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => act(() => addTestCustomers(count, radius, onStreets), () => setPreview(null))}>Add test customers</button>
         </div>
-        <p className="text-xs text-[var(--muted)]">Random real houses (OpenStreetMap). Pickup day by area (Tue NE, Wed NW, Thu SW, Fri SE) with about 1 in 8 on a different day.</p>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-2"><input type="radio" checked={onStreets} onChange={() => setOnStreets(true)} />Only on the knock streets</label>
+          <label className="flex items-center gap-2"><input type="radio" checked={!onStreets} onChange={() => setOnStreets(false)} />Anywhere within a radius</label>
+        </div>
+        <p className="text-xs text-[var(--muted)]">Random real houses (OpenStreetMap), not picked by zone. Pickup day by area (Tue NE, Wed NW, Thu SW, Fri SE) with about 1 in 8 on a different day.</p>
       </div>
 
       <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">

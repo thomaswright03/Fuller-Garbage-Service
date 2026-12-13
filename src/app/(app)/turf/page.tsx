@@ -1,6 +1,7 @@
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import ZoneMap from "@/components/ZoneMap";
+import { knockStreets } from "@/lib/knockStreets";
 
 export default async function TurfPage() {
   await requireOwner();
@@ -15,8 +16,8 @@ export default async function TurfPage() {
   return (
     <div className="space-y-3">
       <h1 className="h1">Knocking turf</h1>
-      <p className="muted">Draw a neighborhood and pick who knocks it. Knockers see their turf outlined on their Knock map, so two people don&apos;t hit the same street.</p>
-      <ZoneMap mode="turf" zones={turfs as never} clients={clients as never} leads={leads as never} employees={knockers as never} />
+      <p className="muted">Draw a neighborhood and pick who knocks it. Knockers see their turf outlined on their Knock map, so two people don&apos;t hit the same street. Yellow streets are the knock streets (edit them on the Zones page).</p>
+      <ZoneMap mode="turf" zones={turfs as never} clients={clients as never} leads={leads as never} employees={knockers as never} streets={await knockStreets()} />
     </div>
   );
 }

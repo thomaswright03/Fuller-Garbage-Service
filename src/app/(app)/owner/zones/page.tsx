@@ -7,6 +7,7 @@ import Icon from "@/components/Icon";
 import ZonesOverviewMap from "@/components/ZonesOverviewMap";
 import { MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } from "@/components/ZoneTools";
 import ZoneTestPanel from "@/components/ZoneTestPanel";
+import { houseCounts, knockStreetNames } from "@/lib/knockStreets";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,7 @@ export default async function Zones() {
         pins={needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone` }))}
       />
 
-      <ZoneTestPanel cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} />
+      <ZoneTestPanel cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} streets={houseCounts(await knockStreetNames())} />
 
       {needs.length > 0 && (
         <section id="needs" className="card space-y-3 border-red-300">

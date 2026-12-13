@@ -4,7 +4,7 @@ import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { planZones, type FixedZone, type PlanPoint, type PlanResult } from "@/lib/zonePlan";
 import { distKm, SERVICE_CENTER, type LatLng } from "@/lib/util";
-import housesFile from "@/data/arcadia-houses.json";
+import { allHouses, housesOn, houseCounts, knockStreetNames } from "@/lib/knockStreets";
 import barriersFile from "@/data/arcadia-barriers.json";
 
 /** Test data made from this panel. 'demo-zoning' is the earlier grid test, cleared along with it. */
@@ -37,13 +37,26 @@ function pickupDay(lat: number, lng: number): string {
   return d;
 }
 
-export async function addTestCustomers(count: number, radiusMiles: number): Promise<{ ok?: string; error?: string }> {
+/** Save the knock streets list. Accepts one street per line (numbers and tabs in front are ignored). */
+export async function saveKnockStreets(text: string): Promise<{ ok?: string; error?: string }> {
   await requireOwner();
-  const n = clamp(Math.round(count), 1, 1000, 100), r = clamp(radiusMiles, 0.1, 1.5, 1);
+  const names = [...new Set(text.split(/\r?\n|,/).map((l) => l.replace(/^[\s\d.)\t-]*(?=[NSEW]\s)/i, "").replace(/\s+/g, " ").trim()).filter(Boolean))].slice(0, 100);
+  if (!names.length) return { error: "Add at least one street, one per line, like E Exeter Blvd." };
+  const sql = await db();
+  await sql`insert into settings (key, value) values ('knock_streets', ${JSON.stringify(names)}) on conflict (key) do update set value = excluded.value`;
+  const missing = houseCounts(names).filter((c) => !c.houses).map((c) => c.name);
+  revalidatePath("/", "layout");
+  return { ok: `Saved ${names.length} knock streets.${missing.length ? ` No houses found on: ${missing.join(", ")}. Check the spelling (like E Calle del Norte, N 61st St).` : ""}` };
+}
+
+export async function addTestCustomers(count: number, radiusMiles: number, onKnockStreets = true): Promise<{ ok?: string; error?: string }> {
+  await requireOwner();
+  const n = clamp(Math.round(count), 1, 1000, 100), r = clamp(radiusMiles, 0.1, 2, 1);
   const sql = await db();
   const taken = new Set((await sql<{ a: string }[]>`select lower(split_part(address, ',', 1)) as a from clients`).map((x) => x.a));
-  const pool = (housesFile.houses as [string, number, number][]).filter(([a, lat, lng]) => !taken.has(a.toLowerCase()) && miles([lat, lng], SERVICE_CENTER) <= r);
-  if (!pool.length) return { error: "No more real houses left in that radius. Clear the test data or widen the radius." };
+  const source = onKnockStreets ? housesOn(await knockStreetNames()) : allHouses().filter(([, lat, lng]) => miles([lat, lng], SERVICE_CENTER) <= r);
+  const pool = source.filter(([a]) => !taken.has(a.toLowerCase()));
+  if (!pool.length) return { error: onKnockStreets ? "Every house on the knock streets already has a customer. Clear the test data or add streets." : "No more real houses left in that radius. Clear the test data or widen the radius." };
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const first = ["Alex", "Brooke", "Carmen", "Derek", "Elena", "Felix", "Gwen", "Hector", "Isla", "Jack", "Kendra", "Liam", "Marisol", "Noah", "Olivia", "Pablo", "Quinn", "Rosa", "Sam", "Tessa", "Victor", "Willa"];
   const last = ["Alvarez", "Bennett", "Castillo", "Dawson", "Ellis", "Flores", "Hughes", "Ibarra", "Keller", "Lambert", "Morales", "Nash", "Ortiz", "Porter", "Reyes", "Sloan", "Torres", "Vance", "Walsh", "Young"];
@@ -54,7 +67,7 @@ export async function addTestCustomers(count: number, radiusMiles: number): Prom
   });
   await sql`insert into clients ${sql(rows)}`;
   revalidatePath("/owner", "layout");
-  return { ok: `Added ${rows.length} test customers at real houses${rows.length < n ? ` (only ${rows.length} houses were left in that radius)` : ""}.` };
+  return { ok: `Added ${rows.length} test customers at real houses${onKnockStreets ? " on the knock streets" : ""}${rows.length < n ? ` (only ${rows.length} houses were left)` : ""}.` };
 }
 
 async function buildPlan(p: TestParams): Promise<{ plan: PlanResult; byId: Map<number, PlanPoint>; testZoneIds: number[] }> {

@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useRef } from "react";
 import type * as L from "leaflet";
-import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM } from "@/lib/util";
+import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM, drawKnockStreets } from "@/lib/util";
 
 type Pin = { id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string };
 type Turf = { id: number; name: string; color: string; polygon: [number, number][] };
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Every knocked door on one map, colored by result, with turf outlines. */
-export default function PinsMap({ pins, turfs }: { pins: Pin[]; turfs: Turf[] }) {
+export default function PinsMap({ pins, turfs, streets }: { pins: Pin[]; turfs: Turf[]; streets?: { name: string; lines: [number, number][][] }[] }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let map: L.Map | null = null;
@@ -19,6 +19,7 @@ export default function PinsMap({ pins, turfs }: { pins: Pin[]; turfs: Turf[] })
       map = Lm.map(el.current, { zoomControl: false, preferCanvas: true }).setView(SERVICE_CENTER, SERVICE_ZOOM);
       Lm.control.zoom({ position: "bottomright" }).addTo(map);
       Lm.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+      drawKnockStreets(Lm, map, streets);
       turfs.forEach((t) => t.polygon?.length > 2 && Lm.polygon(t.polygon, { color: t.color, weight: 2, fillOpacity: 0.06 }).bindTooltip(esc(t.name)).addTo(map!));
       const pts: [number, number][] = [];
       pins.forEach((p) => {
@@ -30,6 +31,6 @@ export default function PinsMap({ pins, turfs }: { pins: Pin[]; turfs: Turf[] })
       if (pts.length) map.fitBounds(Lm.latLngBounds(pts).pad(0.1), { maxZoom: 17 });
     })();
     return () => { gone = true; map?.remove(); };
-  }, [pins, turfs]);
+  }, [pins, turfs, streets]);
   return <div ref={el} className="h-[62dvh] min-h-80 w-full rounded-2xl border border-[var(--border)] overflow-hidden z-0" />;
 }

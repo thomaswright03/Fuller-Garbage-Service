@@ -3,6 +3,7 @@ import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { TZ, todayISO } from "@/lib/util";
 import KnockForm from "./KnockForm";
+import { knockStreets } from "@/lib/knockStreets";
 import Icon from "@/components/Icon";
 
 export default async function KnockPage() {
@@ -28,7 +29,7 @@ export default async function KnockPage() {
         <span className="rounded-full bg-[var(--accent-soft)] px-2 py-px text-[13px] font-semibold num text-[var(--accent-text)]">{doorsToday}</span>
       </Link>
       {zones.length === 0 && me.role === "knocker" && <p className="muted">You don&apos;t have turf yet. Ask an owner to give you a neighborhood.</p>}
-      <KnockForm today={today} knocks={knocks as never} zones={zones as never} defaultPrice={lastPrice?.monthly_price} />
+      <KnockForm today={today} knocks={knocks as never} zones={zones as never} defaultPrice={lastPrice?.monthly_price} streets={await knockStreets()} />
     </div>
   );
 }
