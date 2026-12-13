@@ -6,7 +6,10 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { currentUser, endSession, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { geocode, reassignAllClients, zoneFor } from "@/lib/zones";
-import { MONTHLY_PRICE, addDays, todayISO } from "@/lib/util";
+import { MONTHLY_PRICE, TZ, addDays, todayISO } from "@/lib/util";
+
+/** Most pins a door knocker can delete in one business day. Owners have no limit. */
+const PIN_DELETE_LIMIT = 15;
 
 const s = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -384,9 +387,16 @@ export async function saveKnockNote(id: number, notes: string): Promise<{ ok?: b
 export async function undoKnock(id: number) {
   const me = await requireUser();
   const sql = await db();
+  if (me.role !== "owner") {
+    const [{ used }] = await sql<{ used: number }[]>`select count(*)::int as used from pin_deletions
+      where user_id=${me.id} and (deleted_at at time zone ${TZ})::date = ${todayISO()}::date`;
+    if (used >= PIN_DELETE_LIMIT) return { error: `Daily limit of ${PIN_DELETE_LIMIT} deleted pins reached. Change the pin's status instead.` };
+  }
   const r = await sql`delete from leads where id=${id} and knocked_by=${me.id} and client_id is null and created_at > now() - interval '5 minutes' returning id`;
+  if (!r.length) return { error: "Too late to undo. Open the knock to change it." };
+  await sql`insert into pin_deletions (user_id, lead_id) values (${me.id}, ${id})`;
   revalidatePath("/", "layout");
-  return r.length ? { ok: true } : { error: "Too late to undo. Open the knock to change it." };
+  return { ok: true };
 }
 
 
