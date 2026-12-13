@@ -12,15 +12,18 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
   const r = await royaltiesFor(who.id, who.royalty_monthly);
   const payouts = await sql<{ id: number; amount: number; paid_on: string; note: string | null }[]>`
     select id, amount, paid_on::text, note from payouts where user_id = ${who.id} and kind = 'royalty' order by paid_on desc, id desc limit 20`;
+  // Active customers × royalty per customer = what they earn each month.
   const royaltyCard = (
     <div className="card">
-      <p className="muted">{money(who.royalty_monthly)} a month for every active customer {self ? "you" : "they"} signed.</p>
-      <div className="grid grid-cols-3 text-center mt-3">
-        <div><div className="text-2xl font-bold">{r.active}</div><div className="muted">active customers</div></div>
-        <div><div className="text-2xl font-bold">{money(r.monthly)}</div><div className="muted">per month now</div></div>
-        <div><div className="text-2xl font-bold text-green-700">{money(r.owed)}</div><div className="muted">owed</div></div>
+      <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-start gap-1 sm:gap-4 text-center">
+        <div className="min-w-0"><div className="text-xl sm:text-3xl font-bold num">{r.active}</div><div className="muted">active customers</div></div>
+        <div className="text-xl sm:text-3xl text-[var(--muted)] font-light leading-tight" aria-hidden>×</div>
+        <div className="min-w-0"><div className="text-xl sm:text-3xl font-bold num">{money(who.royalty_monthly)}</div><div className="muted">royalty per customer</div></div>
+        <div className="text-xl sm:text-3xl text-[var(--muted)] font-light leading-tight" aria-hidden>=</div>
+        <div className="min-w-0"><div className="text-xl sm:text-3xl font-bold num text-green-700">{money(r.monthly)}</div><div className="muted">per month</div></div>
       </div>
-      <p className="muted text-center mt-2">{money(r.earned)} earned all time • {money(r.paid)} paid out</p>
+      <p className="sr-only">{r.active} active customers times {money(who.royalty_monthly)} equals {money(r.monthly)} per month.</p>
+      <p className="muted text-center mt-3">{money(r.earned)} earned all time • {money(r.paid)} paid out</p>
     </div>
   );
   const customersCard = (
