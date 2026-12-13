@@ -10,7 +10,7 @@ import { directionsUrl, googleMapsLinks } from "@/lib/util";
 import type { RunData } from "@/lib/crew";
 import type { Stop } from "@/lib/stops";
 
-const COLORS = { todo: "#16a34a", done: "#94a3b8", skipped: "#f59e0b" };
+const COLORS = { todo: "#475569", done: "#16a34a", skipped: "#f59e0b" };
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** The run on a map: numbered in driving order, green to do, gray done, amber skipped. Tap a pin for the stop. */
@@ -57,18 +57,18 @@ export default function CrewMap({ data }: { data: RunData }) {
       if (s.lat == null || s.lng == null) return;
       all.push([s.lat, s.lng]);
       if (s.status === "todo") route.push([s.lat, s.lng]);
-      const color = COLORS[s.status];
-      // Done and skipped pins keep their stop number, with a small badge on top: a check, or a skip mark.
-      const badge = s.status === "done"
-        ? `<span class="crew-pin-badge" style="background:#16a34a"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`
+      // To do: slate with the stop number. Done: green with a bold white check, number on a small corner tag.
+      // Skipped: amber with the number and a small skip badge.
+      const inner = s.status === "done"
+        ? `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.5 7"/></svg><span class="crew-pin-tag">${s.n}</span>`
         : s.status === "skipped"
-          ? `<span class="crew-pin-badge" style="background:#d97706"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l9 7-9 7V5Zm13 0v14"/></svg></span>`
-          : "";
+          ? `${s.n}<span class="crew-pin-badge" style="background:#b45309"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l9 7-9 7V5Zm13 0v14"/></svg></span>`
+          : String(s.n);
       const m = Lm.marker([s.lat, s.lng], {
         zIndexOffset: s.status === "todo" ? 1000 - s.n : 0,
         icon: Lm.divIcon({
           className: "",
-          html: `<div class="crew-pin crew-pin-${s.status}" style="background:${color}">${s.n}${badge}</div>`,
+          html: `<div class="crew-pin crew-pin-${s.status}">${inner}</div>`,
           iconSize: [30, 30],
           iconAnchor: [15, 15],
         }),
@@ -98,7 +98,7 @@ export default function CrewMap({ data }: { data: RunData }) {
       });
       m.bindPopup(box, { closeButton: false, minWidth: 220 }).addTo(layer);
     });
-    if (route.length > 1) Lm.polyline(route, { color: "#16a34a", weight: 4, opacity: 0.55, dashArray: "2 8", lineCap: "round" }).addTo(layer);
+    if (route.length > 1) Lm.polyline(route, { color: "#475569", weight: 4, opacity: 0.55, dashArray: "2 8", lineCap: "round" }).addTo(layer);
     if (all.length && !fitted.current) { map.fitBounds(Lm.latLngBounds(all), { padding: [40, 40], maxZoom: 18 }); fitted.current = true; }
   }, [ready, stops, data.date, data.run, router]);
 
@@ -111,7 +111,7 @@ export default function CrewMap({ data }: { data: RunData }) {
             <div className="text-sm font-bold num">{stops.length - left.length} of {stops.length} done</div>
             <div className="mt-1 flex gap-3 text-xs text-[var(--muted)]">
               <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS.todo }} />To do</span>
-              <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS.done }} />Done</span>
+              <span className="flex items-center gap-1"><i className="grid place-items-center h-3 w-3 rounded-full" style={{ background: COLORS.done }}><Icon name="check" size={8} strokeWidth={4} className="text-white" /></i>Done</span>
               <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS.skipped }} />Skipped</span>
             </div>
           </div>

@@ -400,9 +400,12 @@ html[data-theme="dark"] .crew-pop-note { background: rgba(245, 158, 11, 0.14); c
 .crew-pop-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 36px; border-radius: 10px; font-size: 13.5px; font-weight: 650; border: 1px solid var(--border); background: var(--surface-2); color: var(--text) !important; text-decoration: none; cursor: pointer; }
 .crew-pop-done { background: var(--accent); border-color: var(--accent); color: #fff !important; }
 html[data-theme="dark"] .leaflet-popup-content-wrapper:has(.crew-pop), html[data-theme="dark"] .leaflet-popup:has(.crew-pop) .leaflet-popup-tip { background: var(--surface); color: var(--text); }
-/* Can crew map pins: number always shown; done/skipped get a corner badge. */
-.crew-pin { position: relative; color: #fff; border: 2.5px solid #fff; border-radius: 9999px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font: 700 13px Inter, system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: background-color 200ms; }
-.crew-pin-done { opacity: .9; }
-.crew-pin-badge { position: absolute; top: -7px; right: -7px; width: 17px; height: 17px; border-radius: 9999px; border: 2px solid #fff; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); animation: pin-pop 260ms var(--ease-out-quick) both; }
-@keyframes pin-pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+/* Can crew map pins: slate = to do, green + check = done, amber = skipped. */
+.crew-pin { position: relative; color: #fff; background: #475569; border: 2.5px solid #fff; border-radius: 9999px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font: 700 13px Inter, system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.crew-pin-done { background: #16a34a; animation: pin-pop 260ms var(--ease-out-quick) both; }
+.crew-pin-skipped { background: #f59e0b; }
+.crew-pin-tag { position: absolute; bottom: -7px; right: -8px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 9999px; background: #fff; color: #15803d; border: 1.5px solid #16a34a; font: 700 9.5px/13px Inter, system-ui, sans-serif; text-align: center; }
+.crew-pin-badge { position: absolute; top: -7px; right: -7px; width: 17px; height: 17px; border-radius: 9999px; border: 2px solid #fff; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+@keyframes pin-pop { from { transform: scale(.5); } 60% { transform: scale(1.15); } to { transform: scale(1); } }
+html[data-theme="dark"] .crew-pin-todo { background: #cbd5e1; color: #0f172a; }
 html[data-theme="dark"] .crew-pin, html[data-theme="dark"] .crew-pin-badge { border-color: #0f1512; }
