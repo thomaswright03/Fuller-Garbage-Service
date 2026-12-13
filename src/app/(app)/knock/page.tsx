@@ -22,7 +22,7 @@ export default async function KnockPage() {
   const [{ n: doorsToday }] = await sql<{ n: number }[]>`select count(*)::int as n from leads where knocked_by = ${me.id} and (created_at at time zone ${TZ})::date = ${today}`;
   const goal = me.knock_goal || 30;
   const pct = Math.min(100, Math.round((doorsToday / goal) * 100));
-  const [lastPrice] = await sql<{ weekly_price: number }[]>`select weekly_price from clients order by id desc limit 1`;
+  const [lastPrice] = await sql<{ monthly_price: number }[]>`select monthly_price from clients order by id desc limit 1`;
   return (
     <div className="space-y-4">
       <h1 className="h1">Log a knock</h1>
@@ -34,7 +34,7 @@ export default async function KnockPage() {
         <div className="h-3 rounded-full bg-gray-200 mt-2 overflow-hidden"><div className="h-full bg-green-600 rounded-full" style={{ width: `${pct}%` }} /></div>
       </Link>
       {zones.length === 0 && me.role === "knocker" && <p className="muted">You don&apos;t have turf yet. Ask an owner to give you a neighborhood.</p>}
-      <KnockForm today={today} knocks={knocks as never} zones={zones as never} defaultPrice={lastPrice?.weekly_price} />
+      <KnockForm today={today} knocks={knocks as never} zones={zones as never} defaultPrice={lastPrice?.monthly_price} />
       {recent.length > 0 && (
         <div className="card">
           <h2 className="h2">Your knocks today ({recent.length})</h2>

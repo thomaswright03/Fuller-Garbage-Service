@@ -10,15 +10,15 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const sql = await db();
   const zones = await sql<{ id: number; name: string; color: string }[]>`select id, name, color from zones order by name`;
   const q = sp.q ? `%${sp.q}%` : null;
-  const clients = await sql<{ id: number; name: string; address: string; garbage_day: string | null; recycling_day: string | null; weekly_price: number; cans: number; status: string; zone_name: string | null; zone_color: string | null; lat: number | null }[]>`
-    select c.id, c.name, c.address, c.garbage_day, c.recycling_day, c.weekly_price, c.cans, c.status, c.lat, z.name as zone_name, z.color as zone_color
+  const clients = await sql<{ id: number; name: string; address: string; garbage_day: string | null; recycling_day: string | null; monthly_price: number; cans: number; status: string; zone_name: string | null; zone_color: string | null; lat: number | null }[]>`
+    select c.id, c.name, c.address, c.garbage_day, c.recycling_day, c.monthly_price, c.cans, c.status, c.lat, z.name as zone_name, z.color as zone_color
     from clients c left join zones z on z.id = c.zone_id
     where (${status} = 'all' or c.status = ${status})
       and (${q}::text is null or c.name ilike ${q} or c.address ilike ${q} or c.phone ilike ${q})
       and (${sp.zone ?? null}::text is null or (${sp.zone ?? null} = 'none' and c.zone_id is null) or c.zone_id::text = ${sp.zone ?? null})
       and (${sp.day ?? null}::text is null or c.garbage_day = ${sp.day ?? null} or c.recycling_day = ${sp.day ?? null})
     order by c.name`;
-  const weekly = clients.filter((c) => c.status === "active").reduce((a, c) => a + c.weekly_price, 0);
+  const monthly = clients.filter((c) => c.status === "active").reduce((a, c) => a + c.monthly_price, 0);
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -44,7 +44,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         </select>
         <button className="btn-secondary col-span-2 sm:col-span-4 py-2">Filter</button>
       </form>
-      <p className="muted">{clients.length} clients • {money(weekly)}/week</p>
+      <p className="muted">{clients.length} clients • {money(monthly)}/month</p>
       <div className="card p-0">
         {clients.length === 0 && <p className="muted p-4">No clients match.</p>}
         <ul className="divide-y">
@@ -60,7 +60,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-semibold">{money(c.weekly_price)}<span className="muted">/wk</span></div>
+                  <div className="font-semibold">{money(c.monthly_price)}<span className="muted">/mo</span></div>
                   {c.zone_name ? (
                     <span className="pill text-white" style={{ background: c.zone_color || "#666" }}>{c.zone_name}</span>
                   ) : (

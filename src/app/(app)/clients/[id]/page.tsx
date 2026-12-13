@@ -38,8 +38,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div><span className="muted">Recycling</span><div className="font-medium">{c.recycling_day || "—"}</div></div>
           <div><span className="muted">Cans</span><div className="font-medium">{c.cans}</div></div>
           <div><span className="muted">Zone</span><div className="font-medium">{c.zone_name ? <span className="pill text-white" style={{ background: c.zone_color }}>{c.zone_name}</span> : "None"}</div></div>
-          {owner && <div><span className="muted">Price</span><div className="font-medium">{money(c.weekly_price)}/week</div></div>}
-          {owner && <div><span className="muted">Pays with</span><div className="font-medium">{c.payment_method || "—"}</div></div>}
+          {owner && <div><span className="muted">Price</span><div className="font-medium">{money(c.monthly_price)}/month</div></div>}
+          {owner && <div><span className="muted">Pays with</span><div className="font-medium">{c.payment_method || "—"}{c.payment_handle ? <div className="text-gray-700">{c.payment_handle}</div> : null}</div></div>}
           <div><span className="muted">Started</span><div className="font-medium">{prettyDate(c.start_date)}</div></div>
         </div>
         {c.access_notes && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm">🔑 {c.access_notes}</p>}
@@ -74,7 +74,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           </div>
           <form action={recordPayment} className="grid grid-cols-2 gap-2">
             <input type="hidden" name="client_id" value={c.id} />
-            <input name="amount" inputMode="decimal" className="input" placeholder="Amount $" defaultValue={c.weekly_price ? String(Number(c.weekly_price) * 4) : ""} required />
+            <input name="amount" inputMode="decimal" className="input" placeholder="Amount $" defaultValue={c.monthly_price ? String(Number(c.monthly_price)) : ""} required />
             <input name="paid_on" type="date" className="input" defaultValue={today} />
             <select name="method" className="input" defaultValue={c.payment_method || ""}>
               {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
@@ -117,7 +117,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <details className="card">
           <summary className="h2 cursor-pointer">✏️ Edit client</summary>
           <div className="mt-4">
-            <ClientForm today={today} client={{ ...c, start_date: isoDate(c.start_date), weekly_price: Number(c.weekly_price) } as never} />
+            <ClientForm today={today} client={{ ...c, start_date: isoDate(c.start_date), monthly_price: Number(c.monthly_price) } as never} />
             <form action={deleteClient} className="mt-4">
               <input type="hidden" name="id" value={c.id} />
               <button className="btn-danger w-full">Delete client forever</button>

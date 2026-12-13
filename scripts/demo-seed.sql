@@ -571,3 +571,7 @@ insert into leads (address,lat,lng,name,status,follow_up_date,knocked_by,owner_i
 insert into leads (address,lat,lng,status,notes,knocked_by,created_at) values ('1234 E Lakeview Dr, Gilbert, AZ',33.3490,-111.7500,'no_knock','No soliciting sign, dog',3,now());
 select setval('clients_id_seq',(select max(id) from clients));
 insert into payouts (user_id,amount,paid_on,note,kind) values (3,20,'2026-12-01','November royalties','royalty');
+-- Every customer is $25 a month.
+alter table clients add column if not exists monthly_price numeric;
+alter table clients add column if not exists payment_handle text;
+update clients set monthly_price = 25;

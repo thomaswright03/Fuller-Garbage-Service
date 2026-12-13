@@ -1,9 +1,22 @@
 "use client";
-import { DAYS, PAYMENT_METHODS } from "@/lib/util";
+import { useState } from "react";
+import { DAYS, MONTHLY_PRICE, PAYMENT_METHODS, money } from "@/lib/util";
 import type { ClientInit } from "./ClientForm";
 
 /** Service + payment fields shared by the client form and the knock form. */
-export default function ClientFields({ client, today, defaultPrice }: { client: ClientInit; today: string; defaultPrice?: number }) {
+/** What to ask for once a payment app is picked. Cash and Check need nothing. */
+const HANDLE: Record<string, { label: string; placeholder: string; type: string }> = {
+  Venmo: { label: "Venmo username", placeholder: "@their-venmo", type: "text" },
+  Zelle: { label: "Zelle email or phone number", placeholder: "name@email.com or (480) 555-1234", type: "text" },
+  "Cash App": { label: "Cash App $cashtag", placeholder: "$theircashtag", type: "text" },
+  "Apple Pay": { label: "Apple Pay phone number", placeholder: "(480) 555-1234", type: "tel" },
+  PayPal: { label: "PayPal email or username", placeholder: "name@email.com", type: "text" },
+  Other: { label: "How they pay", placeholder: "Details", type: "text" },
+};
+
+export default function ClientFields({ client, today }: { client: ClientInit; today: string; defaultPrice?: number }) {
+  const [method, setMethod] = useState(client.payment_method || "");
+  const handle = HANDLE[method];
   return (
     <>
       <div className="card space-y-3">
@@ -45,17 +58,32 @@ export default function ClientFields({ client, today, defaultPrice }: { client: 
         <h2 className="h2">Payment</h2>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="label">Price a week ($)</label>
-            <input name="weekly_price" inputMode="decimal" className="input" required defaultValue={client.weekly_price ?? defaultPrice ?? ""} />
+            <label className="label">Price</label>
+            <div className="input bg-gray-100 text-gray-700">{money(MONTHLY_PRICE)} / month</div>
           </div>
           <div>
             <label className="label">Pays with</label>
-            <select name="payment_method" className="input" defaultValue={client.payment_method || ""}>
+            <select name="payment_method" className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
               <option value="">Pick…</option>
               {PAYMENT_METHODS.map((d) => <option key={d}>{d}</option>)}
             </select>
           </div>
         </div>
+        {handle && (
+          <div>
+            <label className="label">{handle.label}</label>
+            <input
+              key={method}
+              name="payment_handle"
+              className="input"
+              type={handle.type}
+              inputMode={handle.type === "tel" ? "tel" : undefined}
+              placeholder={handle.placeholder}
+              defaultValue={method === client.payment_method ? client.payment_handle || "" : ""}
+              autoComplete="off"
+            />
+          </div>
+        )}
       </div>
     </>
   );

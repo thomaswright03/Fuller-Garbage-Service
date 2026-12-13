@@ -16,7 +16,8 @@ export type ClientInit = {
   phone?: string | null;
   email?: string | null;
   payment_method?: string | null;
-  weekly_price?: number | null;
+  monthly_price?: number | null;
+  payment_handle?: string | null;
   cans?: number | null;
   access_notes?: string | null;
   notes?: string | null;

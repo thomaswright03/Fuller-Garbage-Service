@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { payroll } from "@/lib/pay";
-import { LEAD_STATUS, TZ, WEEKS_PER_MONTH, addDays, money, startOfMonth, startOfWeek, todayISO } from "@/lib/util";
+import { LEAD_STATUS, TZ, addDays, money, startOfMonth, startOfWeek, todayISO } from "@/lib/util";
 
 const PERIODS = { week: "This week", month: "This month", d30: "Last 30 days", all: "All time" } as const;
 
@@ -32,9 +32,9 @@ export default async function Results({ searchParams }: { searchParams: Promise<
     group by u.name order by n desc`;
   const [pending] = await sql<{ n: number }[]>`select count(*)::int as n from leads where status='come_back'`;
 
-  const [cl] = await sql<{ active: number; weekly: number; cans: number; paused: number }[]>`
+  const [cl] = await sql<{ active: number; monthly: number; cans: number; paused: number }[]>`
     select count(*) filter (where status='active')::int as active,
-      coalesce(sum(weekly_price) filter (where status='active'), 0)::float as weekly,
+      coalesce(sum(monthly_price) filter (where status='active'), 0)::float as monthly,
       coalesce(sum(cans) filter (where status='active'), 0)::int as cans,
       count(*) filter (where status='paused')::int as paused
     from clients`;
@@ -43,15 +43,15 @@ export default async function Results({ searchParams }: { searchParams: Promise<
   const [out] = await sql<{ amt: number }[]>`select coalesce(sum(amount), 0)::float as amt from payouts where paid_on between ${from} and ${today}`;
   const team = await payroll(from, today);
   const labor = team.reduce((a, t) => a + t.earned, 0);
-  const unpaid = await sql<{ id: number; name: string; weekly_price: number; last: string | null }[]>`
-    select c.id, c.name, c.weekly_price, (select max(paid_on)::text from payments where client_id=c.id) as last
+  const unpaid = await sql<{ id: number; name: string; monthly_price: number; last: string | null }[]>`
+    select c.id, c.name, c.monthly_price, (select max(paid_on)::text from payments where client_id=c.id) as last
     from clients c where c.status='active' and c.start_date <= ${addDays(today, -7)}
       and not exists (select 1 from payments p where p.client_id=c.id and p.paid_on > ${addDays(today, -30)})
     order by c.name`;
-  const byZone = await sql<{ name: string; color: string; n: number; weekly: number }[]>`
-    select coalesce(z.name, 'No zone') as name, coalesce(z.color, '#9ca3af') as color, count(*)::int as n, coalesce(sum(c.weekly_price),0)::float as weekly
-    from clients c left join zones z on z.id = c.zone_id where c.status='active' group by z.name, z.color order by weekly desc`;
-  const maxZone = Math.max(1, ...byZone.map((z) => z.weekly));
+  const byZone = await sql<{ name: string; color: string; n: number; monthly: number }[]>`
+    select coalesce(z.name, 'No zone') as name, coalesce(z.color, '#9ca3af') as color, count(*)::int as n, coalesce(sum(c.monthly_price),0)::float as monthly
+    from clients c left join zones z on z.id = c.zone_id where c.status='active' group by z.name, z.color order by monthly desc`;
+  const maxZone = Math.max(1, ...byZone.map((z) => z.monthly));
 
   return (
     <div className="space-y-4">
@@ -121,9 +121,9 @@ export default async function Results({ searchParams }: { searchParams: Promise<
         <h2 className="h2">💰 Money</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Tile label="Active clients" value={String(cl.active)} sub={`${cl.cans} cans${cl.paused ? ` • ${cl.paused} paused` : ""}`} />
-          <Tile label="Weekly revenue" value={money(cl.weekly)} sub={`≈ ${money(cl.weekly * WEEKS_PER_MONTH)}/month`} accent />
+          <Tile label="Monthly revenue" value={money(cl.monthly)} sub={`≈ ${money(cl.monthly * 12)}/year`} accent />
           <Tile label={`Collected (${PERIODS[p].toLowerCase()})`} value={money(pay.amt)} sub={`${pay.n} payments`} />
-          <Tile label="Avg price" value={cl.active ? money(cl.weekly / cl.active) : "—"} sub="per client per week" />
+          <Tile label="Avg price" value={cl.active ? money(cl.monthly / cl.active) : "—"} sub="per client per month" />
         </div>
         <div className="card">
           <div className="font-semibold mb-2">{PERIODS[p]}</div>
@@ -147,9 +147,9 @@ export default async function Results({ searchParams }: { searchParams: Promise<
               <div key={z.name} className="flex items-center gap-2 text-sm">
                 <span className="w-28 shrink-0 truncate">{z.name}</span>
                 <div className="flex-1 h-5 bg-gray-100 rounded">
-                  <div className="h-5 rounded-r" style={{ width: `${(z.weekly / maxZone) * 100}%`, background: z.color }} title={`${z.name}: ${money(z.weekly)}/wk, ${z.n} clients`} />
+                  <div className="h-5 rounded-r" style={{ width: `${(z.monthly / maxZone) * 100}%`, background: z.color }} title={`${z.name}: ${money(z.monthly)}/mo, ${z.n} clients`} />
                 </div>
-                <span className="w-24 text-right tabular-nums">{money(z.weekly)} <span className="muted">({z.n})</span></span>
+                <span className="w-24 text-right tabular-nums">{money(z.monthly)} <span className="muted">({z.n})</span></span>
               </div>
             ))}
           </div>

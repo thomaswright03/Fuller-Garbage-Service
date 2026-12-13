@@ -55,6 +55,8 @@ export function money(n: number | null | undefined): string {
 
 /** Weekly price -> average monthly revenue */
 export const WEEKS_PER_MONTH = 52 / 12;
+/** Every customer pays the same price: $25 a month. */
+export const MONTHLY_PRICE = 25;
 
 export type LatLng = [number, number];
 

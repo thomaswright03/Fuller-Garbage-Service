@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { currentUser, endSession, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { RELEASE_DAYS } from "@/lib/knocking";
 import { geocode, reassignAllClients, zoneFor } from "@/lib/zones";
-import { addDays, todayISO } from "@/lib/util";
+import { MONTHLY_PRICE, addDays, todayISO } from "@/lib/util";
 
 const s = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -78,7 +78,6 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   if (status === "client" && f.has("garbage_day")) {
     if (!s(f, "name")) return { error: "Add their name to sign them up." };
     if (!s(f, "garbage_day")) return { error: "Pick their garbage day." };
-    if (n(f, "weekly_price") == null) return { error: "Add their price a week." };
   }
   let lat = n(f, "lat"), lng = n(f, "lng");
   if (lat == null || lng == null) {
@@ -106,8 +105,8 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
       const row = {
         name: s(f, "name") ?? address, address, lat, lng,
         garbage_day: s(f, "garbage_day"), recycling_day: s(f, "recycling_day"),
-        phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"),
-        weekly_price: n(f, "weekly_price") ?? 0, cans: n(f, "cans") ?? 1,
+        phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"), payment_handle: s(f, "payment_handle"),
+        ...prices(), cans: n(f, "cans") ?? 1,
         access_notes: s(f, "access_notes"), notes: s(f, "notes"),
         start_date: s(f, "start_date") ?? todayISO(), status: "active",
         zone_id: await zoneFor(lat, lng), lead_id: leadId, signed_by: me.id,
@@ -133,6 +132,11 @@ export async function deleteLead(f: FormData) {
 
 /* ---------- clients ---------- */
 
+/** Every customer is $25 a month (whatever the form sent); weekly_price is kept in step for older code. */
+function prices() {
+  return { monthly_price: MONTHLY_PRICE, weekly_price: Math.round((MONTHLY_PRICE * 12 / 52) * 100) / 100 };
+}
+
 export async function saveClient(_: FormState, f: FormData): Promise<FormState> {
   const me = await requireUser();
   const sql = await db();
@@ -149,8 +153,8 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   const row = {
     name, address, lat, lng,
     garbage_day: s(f, "garbage_day"), recycling_day: s(f, "recycling_day"),
-    phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"),
-    weekly_price: n(f, "weekly_price") ?? 0, cans: n(f, "cans") ?? 1,
+    phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"), payment_handle: s(f, "payment_handle"),
+    ...prices(), cans: n(f, "cans") ?? 1,
     access_notes: s(f, "access_notes"), notes: s(f, "notes"),
     start_date: s(f, "start_date") ?? todayISO(), status: s(f, "status") ?? "active",
     zone_id: zone,

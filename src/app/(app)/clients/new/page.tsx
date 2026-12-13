@@ -9,7 +9,7 @@ export default async function NewClient({ searchParams }: { searchParams: Promis
   const { lead } = await searchParams;
   const sql = await db();
   const [l] = lead ? await sql`select * from leads where id=${Number(lead)}` : [];
-  const [p] = await sql<{ price: number | null }[]>`select (select weekly_price from clients order by id desc limit 1) as price`;
+  const [p] = await sql<{ price: number | null }[]>`select (select monthly_price from clients order by id desc limit 1) as price`;
   return (
     <div className="space-y-4">
       <Link href={l ? "/knock" : "/clients"} className="text-green-700 font-semibold">← Back</Link>
