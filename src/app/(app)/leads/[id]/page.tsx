@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isoDate, prettyDate, todayISO } from "@/lib/util";
@@ -12,6 +12,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const sql = await db();
   const [lead] = await sql`select l.*, u.name as knocker from leads l left join users u on u.id=l.knocked_by where l.id=${Number(id)}`;
   if (!lead || (me.role !== "owner" && lead.knocked_by !== me.id && lead.owner_id !== me.id)) notFound();
+  // Once a house is a customer, only owners can change it; everyone else sees the customer page.
+  if (lead.client_id && me.role !== "owner") redirect(`/clients/${lead.client_id}`);
   return (
     <div className="space-y-4">
       <Link href={me.role === "owner" ? "/leads" : "/comebacks"} className="text-green-700 font-semibold">← {me.role === "owner" ? "Leads" : "Come-backs"}</Link>

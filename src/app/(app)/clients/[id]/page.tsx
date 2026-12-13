@@ -113,6 +113,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </ul>
       </div>
 
+      {!owner && <p className="muted text-center">🔒 Only an owner can change this customer.</p>}
       {owner && (
         <details className="card">
           <summary className="h2 cursor-pointer">✏️ Edit client</summary>

@@ -89,6 +89,10 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   }
   const id = n(f, "id");
   let leadId: number;
+  if (id && me.role !== "owner") {
+    const [cur] = await sql<{ client_id: number | null }[]>`select client_id from leads where id=${id}`;
+    if (cur?.client_id) return { error: "This house is a customer now. Only an owner can change it." };
+  }
   if (id) {
     await sql`update leads set address=${address}, lat=${lat}, lng=${lng}, name=${s(f, "name")}, phone=${s(f, "phone")}, email=${s(f, "email")},
       status=${status}, follow_up_date=${status === "come_back" ? s(f, "follow_up_date") : null}, notes=${s(f, "notes")},
