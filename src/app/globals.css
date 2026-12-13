@@ -286,3 +286,15 @@ details.pop > summary::after { content: ""; margin-left: auto; width: 8px; heigh
 details.pop[open] > summary::after { transform: rotate(-135deg); }
 details.pop > .pop-body { padding-top: .75rem; }
 details.pop[open] > .pop-body { animation: slide-down 240ms var(--ease-out-quick) both; }
+
+/* Leaderboard: segmented period filter, results crossfade, podium blocks grow up. */
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+.seg > a { padding: .3rem .8rem; border-radius: 8px; font-size: .875rem; font-weight: 500; color: var(--muted); transition: background-color 160ms, color 160ms, box-shadow 160ms; }
+.seg > a:hover { color: var(--text); }
+.seg > a.is-on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--border); }
+.board-fade { animation: board-fade 220ms var(--ease-out-quick) both; }
+@keyframes board-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.podium-block { transform-origin: bottom; animation: grow-y 600ms var(--ease-out-quick) both; }
+html[data-theme="dark"] .podium-block.bg-amber-100 { background: rgba(245, 158, 11, .18); color: #fcd34d; }
+html[data-theme="dark"] .podium-block.bg-gray-200 { background: rgba(203, 213, 225, .14); color: #e2e8f0; }
+html[data-theme="dark"] .podium-block.bg-orange-100 { background: rgba(249, 115, 22, .16); color: #fdba74; }
