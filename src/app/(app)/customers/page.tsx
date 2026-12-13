@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { money, prettyDate, todayISO } from "@/lib/util";
 import NewCustomerPanel from "@/components/NewCustomerPanel";
 import LiveSearch from "@/components/LiveSearch";
+import Toast from "@/components/Toast";
+import Icon from "@/components/Icon";
 
 type Row = { id: number; name: string; address: string; phone: string | null; email: string | null; status: string; monthly_price: number; start_date: string | null; signed: string | null };
 
@@ -25,26 +27,40 @@ export default async function Customers({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-4">
-      <h1 className="h1">Customers</h1>
-      {added && <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium">🎉 Customer added.</div>}
+      <header>
+        <h1 className="h1">Customers</h1>
+        <p className="muted mt-1">{owner ? "Everyone signed up, newest first." : "Everyone you've signed, newest first."}</p>
+      </header>
+      {added && <Toast message="Customer added" />}
       <NewCustomerPanel today={todayISO()} defaultPrice={p?.price ?? undefined} />
       <LiveSearch placeholder="Search name, address, phone, email, notes…" />
-      <p className="muted">{rows.length} {owner ? "customers" : "customers you've signed"}{term ? ` matching “${term}”` : ""} • newest first</p>
+      <p className="muted num">{rows.length} {rows.length === 1 ? "customer" : "customers"}{term ? ` matching “${term}”` : ""}</p>
       <div className="card p-0">
         {rows.length === 0 ? (
-          <p className="muted p-4">{term ? "No customers match that search." : "No customers yet. Tap New customer, or sign someone up from the Knock screen."}</p>
+          <div className="flex flex-col items-center text-center gap-2 px-6 py-12">
+            <span className="grid place-items-center h-11 w-11 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted)]"><Icon name={term ? "search" : "customers"} size={20} /></span>
+            <div className="font-medium">{term ? "No matches" : "No customers yet"}</div>
+            <p className="muted max-w-xs">{term ? "Try a name, street or phone number." : "Tap New customer, or sign someone up from the map."}</p>
+          </div>
         ) : (
           <ul className="divide-y">
             {rows.map((c) => (
               <li key={c.id}>
-                <Link href={`/clients/${c.id}`} className="flex justify-between gap-2 p-3">
-                  <div className="min-w-0">
-                    <div className="font-medium truncate">{c.name}</div>
+                <Link href={`/clients/${c.id}`} className="group flex items-center gap-3 px-4 py-3.5">
+                  <span className="grid place-items-center h-9 w-9 shrink-0 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-[0.72rem] font-semibold text-[var(--text-2)]">
+                    {c.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium truncate">{c.name}</span>
+                      <span className={`pill shrink-0 capitalize ${pill[c.status] || pill.cancelled}`}>{c.status}</span>
+                    </div>
                     <div className="muted truncate">{c.address}</div>
-                    <div className="muted truncate">{[c.phone, c.email].filter(Boolean).join(" • ") || "No contact info"}</div>
-                    <div className="muted">Signed {prettyDate(c.start_date)} • {money(c.monthly_price)}/mo{owner && c.signed ? ` • by ${c.signed}` : ""}</div>
+                    <div className="mt-0.5 text-[0.78rem] text-[var(--muted)] truncate num">
+                      Signed {prettyDate(c.start_date)} · {money(c.monthly_price)}/mo{owner && c.signed ? ` · ${c.signed}` : ""}{c.phone ? ` · ${c.phone}` : ""}
+                    </div>
                   </div>
-                  <span className={`pill h-fit shrink-0 ${pill[c.status] || pill.cancelled}`}>{c.status}</span>
+                  <Icon name="chevronRight" size={16} className="shrink-0 text-[var(--muted)] opacity-0 -translate-x-1 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0" />
                 </Link>
               </li>
             ))}

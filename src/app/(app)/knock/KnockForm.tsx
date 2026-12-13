@@ -3,26 +3,28 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import AddressField from "@/components/AddressField";
 import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import ClientFields from "@/components/ClientFields";
+import Toast from "@/components/Toast";
+import { dotSvg } from "@/lib/dotIcons";
 import { saveLead, undoKnock } from "../../actions";
 import { addDays, distKm, type LatLng } from "@/lib/util";
 
 const OPTIONS = [
-  { v: "client", label: "Customer! 🎉", cls: "border-sky-500 bg-sky-50 text-sky-800" },
+  { v: "client", label: "Customer", cls: "border-sky-500 bg-sky-50 text-sky-800" },
   { v: "interested", label: "Interested", cls: "border-green-600 bg-green-50 text-green-800" },
   { v: "come_back", label: "Come back", cls: "border-amber-500 bg-amber-50 text-amber-800" },
   { v: "not_interested", label: "Not interested", cls: "border-red-500 bg-red-50 text-red-800" },
   { v: "not_home", label: "Nobody home", cls: "border-gray-400 bg-gray-50 text-gray-700" },
-  { v: "no_knock", label: "🚫 Do not knock", cls: "border-gray-900 bg-gray-900 text-white", wide: true },
+  { v: "no_knock", label: "Do not knock", cls: "border-gray-900 bg-gray-900 text-white", wide: true },
 ];
 
 /** These knocks need a note about what happened at the door. */
 export const NOTE_REQUIRED = ["not_interested", "come_back", "interested", "client", "no_knock"];
 const HEADER: Record<string, string> = {
-  not_interested: "❌ Not interested",
-  come_back: "🟠 Come back",
-  interested: "✅ Interested",
-  client: "🔵 New customer",
-  no_knock: "⛔ Do not knock",
+  not_interested: "Not interested",
+  come_back: "Come back",
+  interested: "Interested",
+  client: "New customer",
+  no_knock: "Do not knock",
 };
 
 export type LeadInit = {
@@ -81,7 +83,7 @@ export default function KnockForm({
   const [warn, setWarn] = useState("");
   function choose(p: LatLng, st: string) {
     const flagged = knocks?.find((k) => k.status === "no_knock" && distKm([k.lat, k.lng], p) < 0.02);
-    setWarn(flagged && st !== "no_knock" ? `🚫 Careful: there's a Do not knock dot right here${flagged.notes ? ` (${flagged.notes})` : ""}` : "");
+    setWarn(flagged && st !== "no_knock" ? `Careful: there's a Do not knock house right here${flagged.notes ? ` (${flagged.notes})` : ""}` : "");
     setUndo(null);
     setUndoMsg("");
     if (NOTE_REQUIRED.includes(st)) {
@@ -117,32 +119,34 @@ export default function KnockForm({
   return (
     <div className="space-y-4">
     {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onChoose={choose} />}
-    {warn && <div className="rounded-xl bg-gray-900 text-white p-3 font-semibold">{warn}</div>}
-    {mapMode && pending && !picked && <div className="rounded-xl bg-gray-100 text-gray-800 p-3 font-medium">Saving…</div>}
-    {mapMode && !picked && state?.error && <p className="text-red-700">{state.error}</p>}
+    {warn && <div className="animate-slide-down flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 text-red-800 px-4 py-3 text-sm font-medium"><span className="inline-block h-2.5 w-2.5 rounded-full bg-gray-900" />{warn}</div>}
+    {mapMode && pending && !picked && <Toast key="saving" message="Saving…" tone="info" ms={0} />}
+    {mapMode && !picked && state?.error && <p className="animate-fade-in text-sm text-red-700">{state.error}</p>}
     {mapMode && undo && !picked && (
-      <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium flex items-center justify-between gap-2">
-        <span>✅ {state?.ok}</span>
-        <button type="button" onClick={doUndo} className="btn-secondary py-1.5 px-3 text-sm">Undo ({undo.left})</button>
-      </div>
+      <Toast
+        key={`undo-${state?.leadId}`}
+        message={state?.ok || "Saved"}
+        ms={0}
+        action={<button type="button" onClick={doUndo} className="ml-1 rounded-lg px-2.5 py-1 text-sm font-semibold bg-white/10 hover:bg-white/20 transition-colors num">Undo · {undo.left}</button>}
+      />
     )}
-    {mapMode && undoMsg && !picked && <div className="rounded-xl bg-gray-100 text-gray-800 p-3 font-medium">↩️ {undoMsg}</div>}
+    {mapMode && undoMsg && !picked && <Toast key={`undone-${undoMsg}`} message={undoMsg} tone="info" />}
     {(!mapMode || picked) && (
-    <form key={formKey} ref={formRef} action={action} className="space-y-4">
+    <form key={formKey} ref={formRef} action={action} className={`space-y-4 ${mapMode ? "animate-slide-down" : ""}`}>
       {mapMode ? null : undo ? (
-        <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium flex items-center justify-between gap-2">
-          <span>✅ {state?.ok}</span>
-          <button type="button" onClick={doUndo} className="btn-secondary py-1.5 px-3 text-sm">Undo ({undo.left})</button>
+        <div className="animate-slide-down rounded-xl bg-green-50 text-green-800 border border-green-200 px-4 py-3 text-sm font-medium flex items-center justify-between gap-2">
+          <span>{state?.ok}</span>
+          <button type="button" onClick={doUndo} className="btn-secondary min-h-0 py-1.5 px-3 text-sm num">Undo · {undo.left}</button>
         </div>
       ) : undoMsg ? (
-        <div className="rounded-xl bg-gray-100 text-gray-800 p-3 font-medium">↩️ {undoMsg}</div>
-      ) : state?.ok && <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium">✅ {state.ok}</div>}
+        <div className="animate-slide-down rounded-xl bg-gray-100 text-gray-800 px-4 py-3 text-sm font-medium">{undoMsg}</div>
+      ) : state?.ok && <div className="animate-slide-down rounded-xl bg-green-50 text-green-800 border border-green-200 px-4 py-3 text-sm font-medium">{state.ok}</div>}
       {lead?.id && <input type="hidden" name="id" value={lead.id} />}
       <div className="card space-y-4">
         {mapMode && picked ? (
           <>
             <div className="flex items-center justify-between">
-              <h2 className="h2">{HEADER[status] || "Knock"}</h2>
+              <h2 className="h2 flex items-center gap-2"><span dangerouslySetInnerHTML={{ __html: dotSvg(status, 22) }} />{HEADER[status] || "Knock"}</h2>
               <button type="button" className="muted underline" onClick={() => { setPicked(null); setStatus(""); }}>Cancel</button>
             </div>
             {status === "client" ? (
@@ -223,7 +227,7 @@ export default function KnockForm({
 
       {state?.error && <p className="text-red-700">{state.error}</p>}
       <button className="btn-primary w-full text-lg py-4" disabled={pending || !status || (needNote && !note.trim())}>
-        {pending ? "Saving…" : signup ? "Sign them up ✅" : "Save knock"}
+        {pending ? "Saving…" : signup ? "Sign them up" : "Save knock"}
       </button>
     </form>
     )}
