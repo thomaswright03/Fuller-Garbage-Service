@@ -4,7 +4,7 @@ import type * as L from "leaflet";
 import { LEAD_STATUS, type LatLng } from "@/lib/util";
 import { dotSvg } from "@/lib/dotIcons";
 
-export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null; knocker?: string | null; knocked_on?: string | null };
+export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null; knocker?: string | null; knocked_on?: string | null; can_edit?: boolean };
 type Zone = { id: number; name: string; color: string; polygon: LatLng[] };
 
 /** The 5 dots you can drop on a house, in the order they show when you tap the map. */
@@ -20,12 +20,14 @@ export default function KnockMap({
   picked,
   onChoose,
   onSaveNote,
+  onChangeStatus,
 }: {
   knocks: KnockPin[];
   zones: Zone[];
   picked: LatLng | null;
   onChoose: (p: LatLng, status: string) => void;
   onSaveNote?: (id: number, notes: string) => Promise<{ ok?: boolean; error?: string }>;
+  onChangeStatus?: (id: number, status: string) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -37,6 +39,8 @@ export default function KnockMap({
   useEffect(() => { onChooseRef.current = onChoose; }, [onChoose]);
   const onSaveNoteRef = useRef(onSaveNote);
   useEffect(() => { onSaveNoteRef.current = onSaveNote; }, [onSaveNote]);
+  const onChangeStatusRef = useRef(onChangeStatus);
+  useEffect(() => { onChangeStatusRef.current = onChangeStatus; }, [onChangeStatus]);
   // A pin that's been picked but not confirmed yet: it waits for the ✓.
   const [pending, setPending] = useState<{ p: LatLng; st: string } | null>(null);
   const pendingLayer = useRef<L.LayerGroup | null>(null);
@@ -93,7 +97,7 @@ export default function KnockMap({
       const linkText = k.status === "client" && !k.client_id ? "Finish signup →" : k.client_id ? "Open customer →" : "Change this knock →";
       const title = k.address.startsWith("Pin at ") ? (k.name ? esc(k.name) : s?.label || "Knock") : esc(k.address);
       Lm.marker([k.lat, k.lng], { icon: Lm.divIcon({ className: "", html: dotSvg(k.status, 22), iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -10] }) })
-        .bindPopup(() => pinPopup(k, title, link, linkText, (id, text) => onSaveNoteRef.current?.(id, text) ?? Promise.resolve({ error: "Can't save here." })), { maxWidth: 260, minWidth: 220 })
+        .bindPopup(() => pinPopup(k, title, link, linkText, (id, text) => onSaveNoteRef.current?.(id, text) ?? Promise.resolve({ error: "Can't save here." }), (id, st) => onChangeStatusRef.current?.(id, st)), { maxWidth: 280, minWidth: 236 })
         .addTo(layer);
     });
   }, [ready, knocks]);
@@ -153,14 +157,14 @@ export default function KnockMap({
         {DOTS.map((k) => (
           <span key={k} className="flex items-center gap-1"><span dangerouslySetInnerHTML={{ __html: dotSvg(k, 16) }} />{LEAD_STATUS[k].label}</span>
         ))}
-        <span className="text-gray-500">• Tap a house, pick a dot, then ✓ to place it. Tap a dot to add a note.</span>
+        <span className="text-gray-500">• Tap a house, pick a dot, then ✓ to place it. Tap a dot to change it or add a note.</span>
       </div>
     </div>
   );
 }
 
 /** The preview for a placed pin: status, note (add or edit it right here), who and when. */
-function pinPopup(k: KnockPin, title: string, link: string, linkText: string, save: (id: number, notes: string) => Promise<{ ok?: boolean; error?: string }>) {
+function pinPopup(k: KnockPin, title: string, link: string, linkText: string, save: (id: number, notes: string) => Promise<{ ok?: boolean; error?: string }>, change: (id: number, status: string) => void) {
   const s = LEAD_STATUS[k.status];
   const box = document.createElement("div");
   // Clicks inside the preview must not reach the map (that would open the dot picker).
@@ -169,9 +173,13 @@ function pinPopup(k: KnockPin, title: string, link: string, linkText: string, sa
   let note = k.notes || "";
   const render = (editing: boolean, msg = "") => {
     const meta = [k.knocker ? esc(k.knocker) : "", k.knocked_on ? esc(k.knocked_on) : ""].filter(Boolean).join(" · ");
-    const locked = !!k.client_id;
+    const locked = !!k.client_id || k.can_edit === false;
+    // Tap another icon to change this pin's status. Customer goes through signup.
+    const statusRow = locked ? "" : `<div style="display:flex;gap:4px;margin:6px 0 2px">${DOTS.map((st) =>
+      `<button type="button" data-status="${st}" title="${LEAD_STATUS[st].label}" aria-label="${LEAD_STATUS[st].label}" style="padding:2px;border-radius:9999px;border:2px solid ${st === k.status ? "#0f172a" : "transparent"};background:none;cursor:pointer;line-height:0">${dotSvg(st, 24)}</button>`).join("")}</div>`;
     box.innerHTML =
       `<b>${title}</b><br>${s?.label || ""}${k.name && !k.address.startsWith("Pin at ") ? ` • ${esc(k.name)}` : ""}` +
+      statusRow +
       (editing
         ? `<textarea data-note rows="3" placeholder="What happened? (optional)" style="display:block;width:100%;margin:6px 0 4px;padding:6px 8px;border:1px solid #d3d9e2;border-radius:8px;font:inherit;font-size:13px;resize:vertical">${esc(note)}</textarea>
            <div style="display:flex;gap:6px"><button type="button" data-save style="flex:1;padding:5px 8px;border:0;border-radius:8px;background:#15803d;color:#fff;font-weight:600;cursor:pointer">Save note</button><button type="button" data-cancel style="padding:5px 8px;border:1px solid #d3d9e2;border-radius:8px;background:#fff;cursor:pointer">Cancel</button></div>`
@@ -181,6 +189,13 @@ function pinPopup(k: KnockPin, title: string, link: string, linkText: string, sa
       (meta ? `<div style="color:#6b7686;font-size:11px;margin-top:4px">${meta}</div>` : "") +
       `<a href="${link}" style="font-weight:600;display:inline-block;margin-top:4px">${linkText}</a>`;
     box.querySelector("[data-edit]")?.addEventListener("click", () => render(true));
+    box.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((b) => b.addEventListener("click", () => {
+      const st = b.dataset.status!;
+      if (st === k.status) return;
+      if (st === "client") { window.location.href = `/clients/new?lead=${k.id}`; return; }
+      b.style.opacity = "0.5";
+      change(k.id, st);
+    }));
     box.querySelector("[data-cancel]")?.addEventListener("click", () => render(false));
     const ta = box.querySelector<HTMLTextAreaElement>("[data-note]");
     if (ta) setTimeout(() => ta.focus(), 0);

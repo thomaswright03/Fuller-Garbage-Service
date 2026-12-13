@@ -335,6 +335,24 @@ export async function toggleService(clientId: number, date: string, kind: "out" 
 /* ---------- door knocking ---------- */
 
 /** Takes back a knock the person just logged (mis-tap). Only their own, only within 5 minutes, never a signed-up client. */
+/** Changes a placed pin's status from its map preview (not to Customer: that goes through signup). */
+export async function changeKnockStatus(id: number, status: string): Promise<{ ok?: boolean; error?: string; prev?: string }> {
+  const me = await requireKnocking();
+  if (!["not_interested", "come_back", "interested", "not_home", "no_knock"].includes(status)) return { error: "Pick a status." };
+  const sql = await db();
+  const [l] = await sql<{ status: string; knocked_by: number | null; owner_id: number | null; client_id: number | null }[]>`select status, knocked_by, owner_id, client_id from leads where id=${id}`;
+  if (!l) return { error: "That knock is gone." };
+  if (l.client_id) return { error: "This house is a customer now. Only an owner can change it." };
+  if (me.role !== "owner" && l.knocked_by !== me.id && l.owner_id !== me.id) return { error: "Only the person who knocked this door can change it." };
+  if (status === "come_back") {
+    await sql`update leads set status='come_back', follow_up_date=coalesce(follow_up_date, ${addDays(todayISO(), 3)}::date), owner_id=coalesce(owner_id, ${me.id}) where id=${id}`;
+  } else {
+    await sql`update leads set status=${status}, follow_up_date=null, owner_id=null where id=${id}`;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, prev: l.status };
+}
+
 /** Adds or changes the note on a knock from its map pin. */
 export async function saveKnockNote(id: number, notes: string): Promise<{ ok?: boolean; error?: string }> {
   const me = await requireKnocking();

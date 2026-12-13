@@ -5,8 +5,8 @@ import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import ClientFields from "@/components/ClientFields";
 import Toast from "@/components/Toast";
 import { dotSvg } from "@/lib/dotIcons";
-import { saveKnockNote, saveLead, undoKnock } from "../../actions";
-import { addDays, distKm, type LatLng } from "@/lib/util";
+import { changeKnockStatus, saveKnockNote, saveLead, undoKnock } from "../../actions";
+import { LEAD_STATUS, addDays, distKm, type LatLng } from "@/lib/util";
 
 const OPTIONS = [
   { v: "client", label: "Customer", cls: "border-sky-500 bg-sky-50 text-sky-800" },
@@ -80,6 +80,23 @@ export default function KnockForm({
     setUndoMsg(r.ok ? "Knock taken back." : r.error || "");
   }
 
+  // Status changed from a pin's preview, with a way to put it back.
+  const [changed, setChanged] = useState<{ id: number; prev: string; to: string; n: number } | null>(null);
+  const [changeErr, setChangeErr] = useState("");
+  async function changeStatus(id: number, st: string) {
+    setChangeErr("");
+    const r = await changeKnockStatus(id, st);
+    if (r.ok && r.prev) setChanged((c) => ({ id, prev: r.prev!, to: st, n: (c?.n || 0) + 1 }));
+    else setChangeErr(r.error || "Couldn't change it.");
+  }
+  async function undoChange() {
+    if (!changed) return;
+    const c = changed;
+    setChanged(null);
+    const r = await changeKnockStatus(c.id, c.prev);
+    if (!r.ok) setChangeErr(r.error || "Couldn't undo.");
+  }
+
   const [warn, setWarn] = useState("");
   function choose(p: LatLng, st: string) {
     const flagged = knocks?.find((k) => k.status === "no_knock" && distKm([k.lat, k.lng], p) < 0.02);
@@ -120,7 +137,7 @@ export default function KnockForm({
 
   return (
     <div className="space-y-4">
-    {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onChoose={choose} onSaveNote={saveKnockNote} />}
+    {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onChoose={choose} onSaveNote={saveKnockNote} onChangeStatus={changeStatus} />}
     {warn && <div className="animate-slide-down flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 text-red-800 px-4 py-3 text-sm font-medium"><span className="inline-block h-2.5 w-2.5 rounded-full bg-gray-900" />{warn}</div>}
     {mapMode && pending && !picked && <Toast key="saving" message="Saving…" tone="info" ms={0} />}
     {mapMode && !picked && state?.error && <p className="animate-fade-in text-sm text-red-700">{state.error}</p>}
@@ -130,6 +147,15 @@ export default function KnockForm({
         message={state?.ok || "Saved"}
         ms={0}
         action={<button type="button" onClick={doUndo} className="ml-1 rounded-lg px-2.5 py-1 text-sm font-semibold bg-white/10 hover:bg-white/20 transition-colors num">Undo · {undo.left}</button>}
+      />
+    )}
+    {changeErr && <p className="animate-fade-in text-sm text-red-700">{changeErr}</p>}
+    {changed && (
+      <Toast
+        key={`chg-${changed.n}`}
+        message={`Changed to ${LEAD_STATUS[changed.to]?.label || changed.to}`}
+        ms={8000}
+        action={<button type="button" onClick={undoChange} className="ml-1 rounded-lg px-2.5 py-1 text-sm font-semibold bg-white/10 hover:bg-white/20 transition-colors">Undo</button>}
       />
     )}
     {mapMode && undoMsg && !picked && <Toast key={`undone-${undoMsg}`} message={undoMsg} tone="info" />}
