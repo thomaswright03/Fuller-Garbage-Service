@@ -11,7 +11,7 @@ import { houseCounts, knockStreetNames } from "@/lib/knockStreets";
 
 export const dynamic = "force-dynamic";
 
-type Zone = { id: number; name: string; color: string; polygon: LatLng[]; pickup_day: string | null };
+type Zone = { id: number; name: string; color: string; polygon: LatLng[]; pickup_day: string | null; lines: LatLng[][] | null };
 type C = { id: number; name: string; address: string; lat: number | null; lng: number | null; cans: number; garbage_day: string | null; zone_id: number | null };
 
 /** Zones: one zone = one pickup day = one curb run + one back-up run. Capped by customers and by size. */
@@ -19,7 +19,7 @@ export default async function Zones() {
   await requireOwner();
   const sql = await db();
   const { cap, maxMiles } = await zoneRules();
-  const zones = await sql<Zone[]>`select id, name, color, polygon, pickup_day from zones order by name`;
+  const zones = await sql<Zone[]>`select id, name, color, polygon, pickup_day, lines from zones order by name`;
   const clients = await sql<C[]>`select id, name, address, lat, lng, cans, garbage_day, zone_id from clients where status <> 'cancelled' order by coalesce(start_date, created_at::date) desc, id desc`;
   const crew = await sql<{ id: number; name: string }[]>`select id, name from users where active and role = 'employee' order by name`;
   const links = await sql<{ zone_id: number; user_id: number }[]>`select zone_id, user_id from employee_zones`;
@@ -47,7 +47,7 @@ export default async function Zones() {
   const code = (name: string) => { const n = name.replace(/\s*\(demo\)\s*/i, "").replace(/^Arcadia /, ""); return n.length > 14 ? `${n.slice(0, 13)}…` : n; };
   const label = (name: string, day: string | null, n: number) => { const d = short(day); return `${code(name)} · ${name.includes(d) ? "" : `${d} `}${n}/${cap}`; };
   const counts = (await sql<{ test: number; demo: number }[]>`select count(*) filter (where notes in ('zone-test', 'demo-zoning'))::int as test, count(*) filter (where notes in ('demo-leaderboard', 'demo-seed'))::int as demo from clients`)[0];
-  const unzonedReal = clients.filter((c) => c.zone_id == null).length - (await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id is null and status <> 'cancelled' and notes in ('zone-test', 'demo-zoning')`)[0].n;
+  const unzonedReal = (await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id is null and status <> 'cancelled' and lat is not null and coalesce(notes, '') not like 'demo-%' and coalesce(notes, '') <> 'zone-test'`)[0].n;
 
   return (
     <div className="space-y-5">
@@ -60,8 +60,8 @@ export default async function Zones() {
       </div>
 
       <ZonesOverviewMap
-        zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n), title: c.z.name }))}
-        pins={needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone` }))}
+        zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n), title: c.z.name, day: c.z.pickup_day || c.days[0] || null, lines: c.z.lines }))}
+        pins={needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone`, day: c.garbage_day }))}
       />
 
       <ZoneTestPanel cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} streets={houseCounts(await knockStreetNames())} />

@@ -175,6 +175,7 @@ alter table clients add column if not exists cans_photo text;
 alter table clients add column if not exists cans_photo_at timestamptz;
 -- Owner portal (2026-12-13)
 alter table zones add column if not exists pickup_day text;
+alter table zones add column if not exists lines jsonb;
 alter table users add column if not exists equity_pct numeric;
 create table if not exists customer_holds (
   id serial primary key,

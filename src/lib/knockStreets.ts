@@ -22,14 +22,19 @@ export async function knockStreetNames(): Promise<string[]> {
 /** Street lines from OpenStreetMap for the knock streets, for highlighting on maps. */
 export async function knockStreets(): Promise<KnockStreet[]> {
   const names = await knockStreetNames();
-  const byKey = new Map(Object.entries(STREETS).map(([k, v]) => [key(k), v]));
+  const byKey = new Map<string, LatLng[][]>();
+  for (const [k, v] of Object.entries(STREETS)) byKey.set(key(k), [...(byKey.get(key(k)) || []), ...v]);
   return names.map((n) => ({ name: n, lines: byKey.get(key(n)) || [] })).filter((s) => s.lines.length);
 }
 
-/** Real houses (OpenStreetMap address points) on these streets. */
+/** Arcadia: Camelback Rd to just south of Indian School, 44th St to 64th St. Same-named streets elsewhere are left out. */
+const ARCADIA = { minLat: 33.486, maxLat: 33.512, minLng: -111.99, maxLng: -111.935 };
+const inArcadia = (lat: number, lng: number) => lat >= ARCADIA.minLat && lat <= ARCADIA.maxLat && lng >= ARCADIA.minLng && lng <= ARCADIA.maxLng;
+
+/** Real houses (OpenStreetMap address points) on these streets, in Arcadia. */
 export function housesOn(names: string[]): [string, number, number][] {
   const want = new Set(names.map(key));
-  return HOUSES.filter(([a]) => want.has(key(a.replace(/^\S+\s+/, ""))));
+  return HOUSES.filter(([a, lat, lng]) => inArcadia(lat, lng) && want.has(key(a.replace(/^\S+\s+/, ""))));
 }
 export function houseCounts(names: string[]): { name: string; houses: number }[] {
   return names.map((n) => ({ name: n, houses: housesOn([n]).length }));

@@ -6,6 +6,7 @@ import { planZones, type FixedZone, type PlanPoint, type PlanResult } from "@/li
 import { distKm, SERVICE_CENTER, type LatLng } from "@/lib/util";
 import { allHouses, housesOn, houseCounts, knockStreetNames } from "@/lib/knockStreets";
 import barriersFile from "@/data/arcadia-barriers.json";
+import streetsFile from "@/data/arcadia-streets.json";
 
 /** Test data made from this panel. 'demo-zoning' is the earlier grid test, cleared along with it. */
 const TEST_TAGS = ["zone-test", "demo-zoning"];
@@ -15,7 +16,7 @@ const COLORS = ["#2563eb", "#9333ea", "#ea580c", "#0d9488", "#db2777", "#4f46e5"
 
 export type TestParams = { cap: number; maxMiles: number; minSize: number; includeReal: boolean };
 export type Preview = {
-  zones: { name: string; day: string; color: string; polygon: LatLng[]; n: number; span: number; pins: LatLng[] }[];
+  zones: { name: string; day: string; color: string; polygon: LatLng[]; lines: LatLng[][]; n: number; span: number; pins: LatLng[]; streets: string[] }[];
   joins: { zoneName: string; n: number }[];
   needs: { reason: string; n: number }[];
   needPins: { lat: number; lng: number; reason: string }[];
@@ -77,9 +78,9 @@ async function buildPlan(p: TestParams): Promise<{ plan: PlanResult; byId: Map<n
   // Who gets planned: every test customer, plus (if ticked) real customers who have no zone yet.
   // Real customers already in a zone are never moved.
   const pts = await sql<PlanPoint[]>`
-    select id, lat, lng, garbage_day as day from clients
+    select id, lat, lng, garbage_day as day, address from clients
     where status <> 'cancelled' and lat is not null
-      and (notes = any(${TEST_TAGS}) or (${p.includeReal} and zone_id is null) or zone_id = any(${testZoneIds}))`;
+      and (notes = any(${TEST_TAGS}) or (${p.includeReal} and zone_id is null and coalesce(notes, '') not like 'demo-%') or zone_id = any(${testZoneIds}))`;
   const ids = pts.map((x) => x.id);
   const fixedRaw = await sql<{ id: number; name: string; polygon: LatLng[]; pickup_day: string | null }[]>`select id, name, polygon, pickup_day from zones where coalesce(notes, '') <> all(${TEST_TAGS})`;
   const mem = await sql<{ zone_id: number; lat: number; lng: number; garbage_day: string | null }[]>`
@@ -89,7 +90,9 @@ async function buildPlan(p: TestParams): Promise<{ plan: PlanResult; byId: Map<n
     return { id: z.id, name: z.name, polygon: z.polygon || [], day: z.pickup_day || m.find((x) => x.garbage_day)?.garbage_day || null, members: m.map((x) => [x.lat, x.lng] as LatLng) };
   });
   const barriers = (barriersFile.lines as unknown as { pts: LatLng[] }[]).map((l) => l.pts);
-  const plan = planZones(pts, fixed, { cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers });
+  const streets: Record<string, LatLng[][]> = {};
+  for (const [k, v] of Object.entries(streetsFile.streets as unknown as Record<string, LatLng[][]>)) streets[k.toLowerCase()] = [...(streets[k.toLowerCase()] || []), ...v];
+  const plan = planZones(pts, fixed, { cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers, streets });
   return { plan, byId: new Map(pts.map((x) => [x.id, x])), testZoneIds };
 }
 
@@ -102,7 +105,7 @@ export async function previewZoning(params: TestParams): Promise<Preview> {
   const reasons: Record<string, number> = {};
   for (const n of plan.needs) reasons[n.reason] = (reasons[n.reason] || 0) + 1;
   return {
-    zones: plan.zones.map((z, i) => ({ name: z.name, day: z.day, color: COLORS[i % COLORS.length], polygon: z.polygon, n: z.ids.length, span: z.span, pins: z.ids.map((id) => [byId.get(id)!.lat, byId.get(id)!.lng] as LatLng) })),
+    zones: plan.zones.map((z, i) => ({ name: z.name, day: z.day, color: COLORS[i % COLORS.length], polygon: z.polygon, lines: z.lines, streets: z.streets, n: z.ids.length, span: z.span, pins: z.ids.map((id) => [byId.get(id)!.lat, byId.get(id)!.lng] as LatLng) })),
     joins: plan.joins.map((j) => ({ zoneName: j.zoneName, n: j.ids.length })),
     needs: Object.entries(reasons).map(([reason, n]) => ({ reason, n })).sort((a, b) => b.n - a.n),
     needPins: plan.needs.map((n) => ({ lat: byId.get(n.id)!.lat, lng: byId.get(n.id)!.lng, reason: n.reason })),
@@ -119,7 +122,7 @@ export async function applyZoning(params: TestParams): Promise<{ ok?: string; er
     await tx`update clients set zone_id = null where zone_id = any(${testZoneIds})`;
     await tx`delete from zones where id = any(${testZoneIds})`;
     for (const [i, z] of plan.zones.entries()) {
-      const [row] = await tx<{ id: number }[]>`insert into zones (name, color, polygon, flat_rate, pickup_day, notes) values (${z.name}, ${COLORS[i % COLORS.length]}, ${tx.json(z.polygon)}, 0, ${z.day}, 'zone-test') returning id`;
+      const [row] = await tx<{ id: number }[]>`insert into zones (name, color, polygon, lines, flat_rate, pickup_day, notes) values (${z.name}, ${COLORS[i % COLORS.length]}, ${tx.json(z.polygon)}, ${tx.json(z.lines)}, 0, ${z.day}, 'zone-test') returning id`;
       await tx`update clients set zone_id = ${row.id} where id = any(${z.ids})`;
     }
     for (const j of plan.joins) await tx`update clients set zone_id = ${j.zoneId} where id = any(${j.ids}) and zone_id is null`;

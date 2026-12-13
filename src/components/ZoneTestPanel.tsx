@@ -2,7 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "./Icon";
-import ZonesOverviewMap from "./ZonesOverviewMap";
+import ZonesOverviewMap, { DAY_COLORS } from "./ZonesOverviewMap";
 import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, type Preview } from "@/app/zoneTest";
 
 /**
@@ -27,9 +27,9 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
   const act = (fn: () => Promise<{ ok?: string; error?: string }>, after?: () => void) =>
     start(async () => { setMsg(null); const r = await fn(); setMsg(r); if (!r.error) { after?.(); router.refresh(); } });
 
-  const mapZones = useMemo(() => (preview?.zones || []).map((z, i) => ({ id: -1 - i, name: z.name, color: z.color, polygon: z.polygon, label: `${z.name} · ${z.n}/${rules.cap}`, title: `${z.name} · ${z.day} · ${z.span} mi across` })), [preview, rules.cap]);
+  const mapZones = useMemo(() => (preview?.zones || []).map((z, i) => ({ id: -1 - i, name: z.name, color: z.color, polygon: z.polygon, label: `${z.name} · ${z.day.slice(0, 3)} ${z.n}/${rules.cap}`, title: `${z.name} · ${z.day} · ${z.span} mi end to end`, day: z.day, lines: z.lines })), [preview, rules.cap]);
   const mapPins = useMemo(() => [
-    ...(preview?.zones || []).flatMap((z) => z.pins.map(([lat, lng]) => ({ lat, lng, color: z.color, title: z.name }))),
+    ...(preview?.zones || []).flatMap((z) => z.pins.map(([lat, lng]) => ({ lat, lng, color: z.color, title: z.name, day: z.day }))),
     ...(preview?.needPins || []).map((p) => ({ lat: p.lat, lng: p.lng, color: "#dc2626", title: `Needs a zone: ${p.reason}` })),
   ], [preview]);
   const fills = (preview?.zones || []).map((z) => z.n);
@@ -83,7 +83,7 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
           <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => start(async () => { setMsg(null); setPreview(await previewZoning(rules)); })}>{pending ? "Working…" : "Run zoning"}</button>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>
-        <p className="text-xs text-[var(--muted)]">Groups each pickup day into tight clusters that follow the rules, keeps zones from crossing Camelback, Indian School, 44th, 52nd, 56th St and the canals, then evens them out. Houses inside an existing zone can only join that zone.</p>
+        <p className="text-xs text-[var(--muted)]">Builds zones street by street: each street&apos;s houses in order, cut into stretches of up to the max, then short stretches joined to nearby streets with the same pickup day. Zones never cross Camelback, Indian School, 44th, 52nd, 56th St or the canals. Houses inside an existing zone can only join that zone.</p>
       </div>
 
       {preview && (
@@ -95,11 +95,18 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
             <div className="stat-tile px-2 py-2"><div className="text-xl font-bold num">{fills.length ? `${Math.min(...fills)}–${Math.max(...fills)}` : "–"}</div><div className="text-xs text-[var(--muted)]">per zone (avg {fills.length ? (placed && fills.reduce((a, b) => a + b, 0) / fills.length).toFixed(1) : "–"})</div></div>
             <div className={`stat-tile px-2 py-2 ${waiting ? "text-red-600" : ""}`}><div className="text-xl font-bold num">{waiting}</div><div className="text-xs text-[var(--muted)]">need a zone</div></div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {preview.zones.map((z) => (
-              <span key={z.name} className="pill text-xs" style={{ background: `${z.color}1f`, color: z.color }}>{z.name} · {z.n}/{rules.cap} · {z.span} mi</span>
-            ))}
-          </div>
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3">Zone (street · house numbers)</th><th className="pr-3">Day</th><th className="pr-3">Houses</th><th className="pr-3">End to end</th><th>Streets</th></tr></thead>
+            <tbody>{preview.zones.map((z) => (
+              <tr key={z.name} className="border-t border-[var(--border)]">
+                <td className="py-1.5 pr-3 font-medium"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: DAY_COLORS[z.day] || z.color }} />{z.name}</td>
+                <td className="pr-3">{z.day.slice(0, 3)}</td>
+                <td className={`pr-3 num ${z.n >= rules.cap ? "font-semibold text-red-600" : ""}`}>{z.n}/{rules.cap}</td>
+                <td className="pr-3 num">{z.span} mi</td>
+                <td className="text-[var(--muted)]">{z.streets.join(", ")}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
           {preview.joins.length > 0 && <p className="text-sm">Joined existing zones: {preview.joins.map((j) => `${j.zoneName} +${j.n}`).join(", ")}</p>}
           {preview.needs.length > 0 && (
             <div className="text-sm"><div className="font-semibold text-red-600">Why {waiting} need a zone</div>
