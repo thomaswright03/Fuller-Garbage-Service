@@ -271,3 +271,8 @@ details.card > summary::after { content: ""; width: 8px; height: 8px; border-rig
 details.card[open] > summary::after { transform: rotate(-135deg); }
 details.card[open] > summary ~ * { animation: slide-down 220ms var(--ease-out-quick) both; }
 .login-bg { background: radial-gradient(1200px 600px at 50% -10%, var(--accent-soft), transparent 60%), var(--bg); }
+/* Chart bars on Results, Stats and Money grow in. */
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.card div[class*="rounded"][style*="width"]:not(.leaflet-container *) { transform-origin: left; animation: grow-x 650ms var(--ease-out-quick) both; }
+.card div[class*="rounded"][style*="height"]:not(.leaflet-container *) { transform-origin: bottom; animation: grow-y 650ms var(--ease-out-quick) both; }
+html[data-theme="dark"] [style*="background: rgb(17, 24, 39)"], html[data-theme="dark"] [style*="background:#111827"] { box-shadow: inset 0 0 0 1px #3a463f; }

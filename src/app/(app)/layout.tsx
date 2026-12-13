@@ -1,5 +1,6 @@
 import Nav from "@/components/Nav";
 import Sidebar from "@/components/Sidebar";
+import CountUp from "@/components/CountUp";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <main className="max-w-4xl mx-auto px-4 pt-5 md:px-8 md:pt-8 pb-28 md:pb-12">{children}</main>
       </div>
       <Nav role={me.role} />
+      <CountUp />
     </>
   );
 }
