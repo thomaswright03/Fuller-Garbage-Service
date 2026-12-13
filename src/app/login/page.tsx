@@ -15,7 +15,7 @@ export default async function LoginPage() {
       <div className="w-full max-w-[380px] page-enter">
         <div className="text-center mb-7">
           <span className="inline-grid place-items-center h-12 w-12 rounded-2xl bg-[var(--accent)] text-white shadow-[var(--shadow-md)]"><Icon name="bin" size={24} strokeWidth={2} /></span>
-          <h1 className="h1 mt-4">Fuller Garbage Service</h1>
+          <h1 className="h1 mt-4">The Garbage Service</h1>
           <p className="muted mt-1">{count === 0 ? "First time here? Set up the owner account." : "Sign in to start your shift."}</p>
         </div>
         <div className="card p-6 shadow-[var(--shadow-lg)]">

@@ -6,9 +6,9 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Fuller Garbage Service",
+  title: "The Garbage Service",
   description: "Leads, clients, routes and pay for a trash can curb service",
-  appleWebApp: { capable: true, title: "Fuller Garbage", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "The Garbage Service", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

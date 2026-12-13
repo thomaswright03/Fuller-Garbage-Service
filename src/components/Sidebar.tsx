@@ -59,7 +59,7 @@ export default function Sidebar({ role, name, avatar }: { role: string; name: st
       <Link href="/" className="flex items-center gap-2.5 px-2 h-16 shrink-0">
         <span className="grid place-items-center h-8 w-8 rounded-lg bg-[var(--accent)] text-white shadow-sm"><Icon name="bin" size={17} strokeWidth={2} /></span>
         <span className="leading-tight">
-          <span className="block text-[0.9rem] font-semibold tracking-tight">Fuller Garbage</span>
+          <span className="block text-[0.9rem] font-semibold tracking-tight">The Garbage Service</span>
           <span className="block text-[0.72rem] text-[var(--muted)]">{roleLabel[role] || role}</span>
         </span>
       </Link>
