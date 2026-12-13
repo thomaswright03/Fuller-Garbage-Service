@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Icon from "./Icon";
 import Toast from "./Toast";
 import Portal from "./Portal";
-import { markStop, saveStopPhoto, undoStop } from "@/app/actions";
-import { directionsUrl, money } from "@/lib/util";
+import { markStop, reportProblem, saveStopPhoto, undoStop } from "@/app/actions";
+import { PROBLEM_KINDS, SKIP_PHOTO_REASONS, directionsUrl, money } from "@/lib/util";
 import { shrinkImage as shrink } from "@/lib/shrinkImage";
 import type { RunData, Run } from "@/lib/crew";
 import type { Stop } from "@/lib/stops";
@@ -18,9 +18,12 @@ type ToastState = { key: number; msg: string; tone?: "success" | "info"; undo?: 
 
 const timeOf = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "");
 
-export function Chip({ icon, children, tone }: { icon?: string; children: React.ReactNode; tone?: "accent" }) {
+export function Chip({ icon, children, tone }: { icon?: string; children: React.ReactNode; tone?: "accent" | "new" }) {
+  const look = tone === "accent" ? "bg-[var(--accent-soft)] text-[var(--accent-text)] border-transparent"
+    : tone === "new" ? "bg-sky-500/10 text-sky-700 border-sky-500/30 crew-new-chip"
+    : "bg-[var(--surface-2)] text-[var(--text-2)] border-[var(--border)]";
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium border ${tone === "accent" ? "bg-[var(--accent-soft)] text-[var(--accent-text)] border-transparent" : "bg-[var(--surface-2)] text-[var(--text-2)] border-[var(--border)]"}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium border ${look}`}>
       {icon && <Icon name={icon} size={12} strokeWidth={2} />}{children}
     </span>
   );
@@ -33,6 +36,7 @@ export function StopChips({ s }: { s: Stop }) {
       {s.recycling && <Chip icon="recycle" tone="accent">Recycling</Chip>}
       <Chip>{s.cans} {s.cans === 1 ? "can" : "cans"}</Chip>
       {s.assigned_name && <Chip icon="user">Moved to {s.assigned_name.split(" ")[0]}</Chip>}
+      {s.is_new && <Chip icon="sparkle" tone="new">New customer</Chip>}
     </div>
   );
 }
@@ -43,6 +47,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
   const sp = useSearchParams();
   const [over, setOver] = useState<Record<number, Override>>({});
   const [skipFor, setSkipFor] = useState<Stop | null>(null);
+  const [problemFor, setProblemFor] = useState<Stop | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
   const [, start] = useTransition();
   const photoInput = useRef<HTMLInputElement>(null);
@@ -66,15 +71,15 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
   };
   const say = (msg: string, extra: Partial<NonNullable<ToastState>> = {}) => setToast({ key: Date.now(), msg, ...extra });
 
-  function act(s: Stop, status: "done" | "skipped", reason?: string, note?: string) {
+  function act(s: Stop, status: "done" | "skipped", reason?: string, note?: string, photo?: string | null) {
     const prev = over[s.id];
     const now = new Date().toISOString();
-    setOver((o) => ({ ...o, [s.id]: { status, skip_reason: reason ?? null, note: note ?? null, done_at: now, worker: "You", worker_id: meId, has_photo: false } }));
+    setOver((o) => ({ ...o, [s.id]: { status, skip_reason: reason ?? null, note: note ?? null, done_at: now, worker: "You", worker_id: meId, has_photo: !!photo } }));
     if (status === "done") navigator.vibrate?.(12);
     const left = todo.filter((x) => x.id !== s.id).length;
     say(status === "done" ? (left ? `Done. ${left} to go.` : "Last one done. Run complete!") : `Skipped: ${reason}`, { undo: s, tone: status === "done" ? "success" : "info" });
     start(async () => {
-      const r = await markStop(s.id, data.date, data.run, status, reason, note);
+      const r = await markStop(s.id, data.date, data.run, status, reason, note, photo ?? null);
       if (r.error) {
         setOver((o) => { const c = { ...o }; if (prev) c[s.id] = prev; else delete c[s.id]; return c; });
         say(r.error, { tone: "info" });
@@ -140,6 +145,10 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
           );
         })}
       </div>
+
+      {data.shifted && (
+        <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800"><Icon name="calendar" size={16} />Holiday week: every pickup is one day late.</div>
+      )}
 
       {/* Progress */}
       <div className="card hero-card relative overflow-hidden">
@@ -217,6 +226,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
             <button type="button" onClick={() => setSkipFor(next)} className="btn-secondary"><Icon name="skip" size={16} />Skip</button>
           </div>
           <button type="button" onClick={() => act(next, "done")} className="btn-primary w-full h-14 text-lg"><Icon name="check" size={22} strokeWidth={2.4} />Done</button>
+          <button type="button" onClick={() => setProblemFor(next)} className="mx-auto flex items-center gap-1.5 text-sm font-medium text-[var(--muted)] hover:text-[var(--text)]"><Icon name="flag" size={14} />Report a problem</button>
         </div>
       )}
 
@@ -276,6 +286,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
                 {s.status === "done" && mine(s) && (
                   <button type="button" onClick={() => pickPhoto(s)} aria-label={s.has_photo ? "Replace photo" : "Add photo"} className={`grid place-items-center h-9 w-9 rounded-lg ${s.has_photo ? "text-[var(--accent-text)]" : "text-[var(--muted)]"} hover:bg-[var(--surface-2)]`}><Icon name="camera" size={18} /></button>
                 )}
+                <button type="button" onClick={() => setProblemFor(s)} aria-label={`Report a problem at ${s.address}`} className="grid place-items-center h-9 w-9 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-2)]"><Icon name="flag" size={16} /></button>
                 {mine(s) && <button type="button" onClick={() => undo(s)} className="text-sm font-semibold text-[var(--muted)] hover:text-[var(--text)] px-2 py-1.5">Undo</button>}
               </li>
             ))}
@@ -285,7 +296,8 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
       )}
 
       {viewing && <Portal><PhotoViewer stop={viewing} onClose={() => setViewing(null)} /></Portal>}
-      {skipFor && <Portal><SkipSheet stop={skipFor} onClose={() => setSkipFor(null)} onSkip={(reason, note) => { act(skipFor, "skipped", reason, note); setSkipFor(null); }} /></Portal>}
+      {skipFor && <Portal><SkipSheet stop={skipFor} onClose={() => setSkipFor(null)} onSkip={(reason, note, photo) => { act(skipFor, "skipped", reason, note, photo); setSkipFor(null); }} /></Portal>}
+      {problemFor && <Portal><ProblemSheet stop={problemFor} date={data.date} onClose={() => setProblemFor(null)} onSent={() => { setProblemFor(null); say("Sent to the owners. Thanks.", { tone: "success" }); }} /></Portal>}
 
       {toast && (
         <Portal><Toast key={toast.key} message={toast.msg} tone={toast.tone} ms={4500}
@@ -339,30 +351,96 @@ function Tile({ n, l }: { n: number | string; l: string }) {
   );
 }
 
-function SkipSheet({ stop, onClose, onSkip }: { stop: Stop; onClose: () => void; onSkip: (reason: string, note: string) => void }) {
+function SkipSheet({ stop, onClose, onSkip }: { stop: Stop; onClose: () => void; onSkip: (reason: string, note: string, photo: string | null) => void }) {
   const [reason, setReason] = useState<string>(SKIP_REASONS[0]);
   const [note, setNote] = useState("");
-  const needNote = reason === "Other" && !note.trim();
+  const [photo, setPhoto] = useState<string | null>(null);
+  const needPhoto = SKIP_PHOTO_REASONS.includes(reason);
+  const missing = reason === "Other" && !note.trim() ? "Add a note" : needPhoto && !photo ? "Take a photo first" : null;
   return (
-    <div className="fixed inset-0 z-[2500] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Skip this stop">
+    <Sheet label="Skip this stop" onClose={onClose}>
+      <div className="text-lg font-bold">Skip this stop?</div>
+      <div className="muted">{stop.address}</div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {SKIP_REASONS.map((r) => (
+          <button key={r} type="button" onClick={() => setReason(r)} aria-pressed={reason === r}
+            className={`rounded-xl border px-3 py-3 text-sm font-semibold text-left transition-colors ${reason === r ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]" : "border-[var(--border)] hover:bg-[var(--surface-2)]"}`}>{r}</button>
+        ))}
+      </div>
+      {needPhoto && <PhotoPick className="mt-4" label="Photo of the gate or blocked spot (needed)" value={photo} onChange={setPhoto} />}
+      <label className="label mt-4" htmlFor="skip-note">Note {reason === "Other" ? "(needed)" : "(optional)"}</label>
+      <textarea id="skip-note" className="input min-h-20" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Bins were locked behind the side gate" />
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+        <button type="button" disabled={!!missing} onClick={() => onSkip(reason, note.trim(), needPhoto ? photo : null)} className="btn-primary disabled:opacity-50">{missing || "Skip stop"}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-[2500] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={label}>
       <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/45 animate-[fade-in_160ms_ease-out]" />
-      <div className="relative w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-lg)] animate-[fade-up_220ms_var(--ease-out-quick)]">
+      <div className="relative w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-lg)] animate-[fade-up_220ms_var(--ease-out-quick)]">
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[var(--border-strong)] sm:hidden" />
-        <div className="text-lg font-bold">Skip this stop?</div>
-        <div className="muted">{stop.address}</div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {SKIP_REASONS.map((r) => (
-            <button key={r} type="button" onClick={() => setReason(r)} aria-pressed={reason === r}
-              className={`rounded-xl border px-3 py-3 text-sm font-semibold text-left transition-colors ${reason === r ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]" : "border-[var(--border)] hover:bg-[var(--surface-2)]"}`}>{r}</button>
-          ))}
-        </div>
-        <label className="label mt-4" htmlFor="skip-note">Note {reason === "Other" ? "(needed)" : "(optional)"}</label>
-        <textarea id="skip-note" className="input min-h-20" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Bins were locked behind the side gate" />
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-          <button type="button" disabled={needNote} onClick={() => onSkip(reason, note.trim())} className="btn-primary disabled:opacity-50">Skip stop</button>
-        </div>
+        {children}
       </div>
     </div>
+  );
+}
+
+/** Camera button that hands back a shrunk JPEG data URL. */
+function PhotoPick({ label, value, onChange, className = "" }: { label: string; value: string | null; onChange: (v: string | null) => void; className?: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className={className}>
+      <div className="label">{label}</div>
+      <input ref={ref} type="file" accept="image/*" capture="environment" className="hidden"
+        onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; setBusy(true); try { onChange(await shrink(f)); } finally { setBusy(false); } }} />
+      {value ? (
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={value} alt="" className="h-16 w-16 rounded-lg object-cover border border-[var(--border)]" />
+          <button type="button" onClick={() => ref.current?.click()} className="btn-secondary py-2">Retake</button>
+          <button type="button" onClick={() => onChange(null)} className="text-sm text-[var(--muted)] hover:text-[var(--text)]">Remove</button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => ref.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--border-strong)] py-4 text-sm font-semibold text-[var(--text-2)] hover:bg-[var(--surface-2)]">
+          <Icon name="camera" size={18} />{busy ? "Getting photo…" : "Take a photo"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ProblemSheet({ stop, date, onClose, onSent }: { stop: Stop; date: string; onClose: () => void; onSent: () => void }) {
+  const [kind, setKind] = useState<string>(PROBLEM_KINDS[0]);
+  const [note, setNote] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const needNote = kind === "Other" && !note.trim();
+  return (
+    <Sheet label="Report a problem" onClose={onClose}>
+      <div className="text-lg font-bold">Report a problem</div>
+      <div className="muted">{stop.address}</div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {PROBLEM_KINDS.map((k) => (
+          <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
+            className={`rounded-xl border px-3 py-3 text-sm font-semibold text-left transition-colors ${kind === k ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]" : "border-[var(--border)] hover:bg-[var(--surface-2)]"}`}>{k}</button>
+        ))}
+      </div>
+      <PhotoPick className="mt-4" label="Photo (optional)" value={photo} onChange={setPhoto} />
+      <label className="label mt-4" htmlFor="problem-note">Note {kind === "Other" ? "(needed)" : "(optional)"}</label>
+      <textarea id="problem-note" className="input min-h-20" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Lid is cracked on the green can" />
+      {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+        <button type="button" disabled={needNote || pending} className="btn-primary disabled:opacity-50"
+          onClick={() => start(async () => { const r = await reportProblem(stop.id, kind, note, photo, date); if (r.error) setErr(r.error); else onSent(); })}>{pending ? "Sending…" : "Send to owners"}</button>
+      </div>
+    </Sheet>
   );
 }

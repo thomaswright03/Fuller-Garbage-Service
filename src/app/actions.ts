@@ -4,9 +4,9 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { currentUser, endSession, isCrewSide, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
+import { currentUser, endSession, isOwnerSide, portalPaths, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { geocode, reassignAllClients, zoneFor } from "@/lib/zones";
-import { MONTHLY_PRICE, TZ, addDays, todayISO } from "@/lib/util";
+import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, TZ, addDays, todayISO } from "@/lib/util";
 
 /** Most pins a door knocker can delete in one business day. Owners have no limit. */
 const PIN_DELETE_LIMIT = 15;
@@ -52,6 +52,18 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
   redirect("/");
 }
 
+/** Owner sign-in (/owner/login on the owner portal). Owners only; its own session. */
+export async function ownerLogin(_: FormState, f: FormData): Promise<FormState> {
+  const sql = await db();
+  const username = s(f, "username")?.toLowerCase(), password = s(f, "password");
+  if (!username || !password) return { error: "Enter your username and password." };
+  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username}`;
+  if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
+  if (u.role !== "owner") return { error: "This login is for owners." };
+  await startSession(u.id, "owner");
+  redirect("/owner");
+}
+
 /** Can crew sign-in (/crew/login). Its own session, separate from the door knocking one. */
 export async function crewLogin(_: FormState, f: FormData): Promise<FormState> {
   const sql = await db();
@@ -65,9 +77,9 @@ export async function crewLogin(_: FormState, f: FormData): Promise<FormState> {
 }
 
 export async function logout() {
-  const crew = await isCrewSide();
+  const { login } = await portalPaths();
   await endSession();
-  redirect(crew ? "/crew/login" : "/login");
+  redirect(login);
 }
 
 /** Saves the signed-in person's profile picture (a small JPEG made in the browser), or clears it. */
@@ -205,6 +217,10 @@ function cansPhoto(f: FormData): { ok: true; url: string | null } | { ok: false;
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url) || url.length > 700_000) return { ok: false, error: "That can photo didn't work. Take it again." };
   return { ok: true, url };
 }
+/** A photo data URL from the browser, or null if missing/invalid. */
+function photoUrl(url: string | null | undefined): string | null {
+  return url && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url) && url.length <= 700_000 ? url : null;
+}
 const CANS_PHOTO_NEEDED = "Take a picture of where the cans are kept before signing them up.";
 
 export async function saveClient(_: FormState, f: FormData): Promise<FormState> {
@@ -253,7 +269,7 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   }
   revalidatePath("/", "layout");
   if (!id && s(f, "return_to") === "/customers") redirect(`/customers?added=${clientId}`);
-  redirect(`/clients/${clientId}${lat == null ? "?nogeo=1" : ""}`);
+  redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${clientId}${lat == null ? "?nogeo=1" : ""}`);
 }
 
 export async function deleteClient(f: FormData) {
@@ -261,7 +277,7 @@ export async function deleteClient(f: FormData) {
   const sql = await db();
   await sql`delete from clients where id=${n(f, "id")}`;
   revalidatePath("/", "layout");
-  redirect("/clients");
+  redirect((await isOwnerSide()) ? "/owner/customers" : "/clients");
 }
 
 export async function recordPayment(f: FormData) {
@@ -320,7 +336,7 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
     }
   }
   revalidatePath("/", "layout");
-  redirect(`/team/${uid}?saved=1`);
+  redirect(`${(await isOwnerSide()) ? "/owner/people" : "/team"}/${uid}?saved=1`);
 }
 
 export async function setEmployeeActive(f: FormData) {
@@ -431,7 +447,7 @@ async function canWorkStop(me: { id: number; role: string }, clientId: number, d
 }
 
 /** Marks a stop done or skipped. Records who did it and when (customer notifications will hang off this later). */
-export async function markStop(clientId: number, date: string, kind: "out" | "in", status: "done" | "skipped", reason?: string | null, note?: string | null): Promise<{ ok?: boolean; error?: string; at?: string }> {
+export async function markStop(clientId: number, date: string, kind: "out" | "in", status: "done" | "skipped", reason?: string | null, note?: string | null, photo?: string | null): Promise<{ ok?: boolean; error?: string; at?: string }> {
   const me = await currentUser();
   if (!me) return { error: "You're signed out." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (kind !== "out" && kind !== "in") || (status !== "done" && status !== "skipped")) return { error: "Something went wrong." };
@@ -439,14 +455,17 @@ export async function markStop(clientId: number, date: string, kind: "out" | "in
   const why = status === "skipped" ? (SKIP_REASONS.includes(reason || "") ? reason! : "Other") : null;
   const n = (note || "").trim().slice(0, 300) || null;
   if (status === "skipped" && why === "Other" && !n) return { error: "Add a short note so the owner knows what happened." };
+  const pic = status === "skipped" ? photoUrl(photo) : null;
+  if (status === "skipped" && SKIP_PHOTO_REASONS.includes(why!) && !pic) return { error: "Take a picture of the gate or blocked spot before skipping." };
   const sql = await db();
   const [c] = await sql<{ cans: number }[]>`select cans from clients where id=${clientId}`;
   if (!c) return { error: "That customer is gone." };
   const [row] = await sql<{ created_at: Date }[]>`
-    insert into services (client_id, user_id, service_date, kind, cans, status, skip_reason, note)
-    values (${clientId}, ${me.id}, ${date}, ${kind}, ${c.cans}, ${status}, ${why}, ${n})
+    insert into services (client_id, user_id, service_date, kind, cans, status, skip_reason, note, photo)
+    values (${clientId}, ${me.id}, ${date}, ${kind}, ${c.cans}, ${status}, ${why}, ${n}, ${pic})
     on conflict (client_id, service_date, kind) do update
-      set user_id = excluded.user_id, status = excluded.status, skip_reason = excluded.skip_reason, note = excluded.note, created_at = now()
+      set user_id = excluded.user_id, status = excluded.status, skip_reason = excluded.skip_reason, note = excluded.note,
+        photo = coalesce(excluded.photo, case when excluded.status = services.status then services.photo end), created_at = now()
     returning created_at`;
   revalidatePath("/", "layout");
   return { ok: true, at: new Date(row.created_at).toISOString() };
@@ -587,4 +606,116 @@ export async function deleteTurf(id: number) {
   await sql`delete from turfs where id=${id}`;
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+// ───────────────────────── Owner portal ─────────────────────────
+
+/** Crew (or an owner) reports a problem at a stop. Lands in the owner Problems inbox. */
+export async function reportProblem(clientId: number, kind: string, note: string, photo: string | null, date: string | null): Promise<{ ok?: boolean; error?: string }> {
+  const me = await currentUser();
+  if (!me) return { error: "You're signed out." };
+  if (me.role === "knocker") return { error: "Only the can crew can report stop problems." };
+  if (!(PROBLEM_KINDS as readonly string[]).includes(kind)) return { error: "Pick what's wrong." };
+  const n = (note || "").trim().slice(0, 500) || null;
+  if (kind === "Other" && !n) return { error: "Add a short note about what's wrong." };
+  const pic = photo ? photoUrl(photo) : null;
+  if (photo && !pic) return { error: "That photo didn't work. Try again." };
+  const sql = await db();
+  const [c] = await sql`select id from clients where id = ${clientId}`;
+  if (!c) return { error: "That customer is gone." };
+  const d = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayISO();
+  await sql`insert into problem_reports (client_id, user_id, service_date, kind, note, photo) values (${clientId}, ${me.id}, ${d}, ${kind}, ${n}, ${pic})`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function resolveProblem(f: FormData) {
+  const me = await requireOwner();
+  const id = Number(f.get("id"));
+  const reopen = f.get("reopen") === "1";
+  const note = String(f.get("resolution") || "").trim().slice(0, 500) || null;
+  const sql = await db();
+  if (reopen) await sql`update problem_reports set status = 'open', resolved_by = null, resolved_at = null where id = ${id}`;
+  else await sql`update problem_reports set status = 'resolved', resolution = ${note}, resolved_by = ${me.id}, resolved_at = now() where id = ${id}`;
+  revalidatePath("/", "layout");
+}
+
+/** Vacation hold: the house drops off crew runs for these dates. */
+export async function addHold(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireOwner();
+  const clientId = Number(f.get("client_id"));
+  const from = String(f.get("start_date") || ""), to = String(f.get("end_date") || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return { error: "Pick both dates." };
+  if (to < from) return { error: "The end date is before the start date." };
+  const note = String(f.get("note") || "").trim().slice(0, 200) || null;
+  const sql = await db();
+  await sql`insert into customer_holds (client_id, start_date, end_date, note, created_by) values (${clientId}, ${from}, ${to}, ${note}, ${me.id})`;
+  revalidatePath("/", "layout");
+  return { ok: "Hold added." };
+}
+
+export async function removeHold(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from customer_holds where id = ${Number(f.get("id"))}`;
+  revalidatePath("/", "layout");
+}
+
+/** Holiday week: every pickup that week runs one day late. */
+export async function setHolidayShift(f: FormData) {
+  const me = await requireOwner();
+  const week = String(f.get("week_start") || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
+  const sql = await db();
+  if (f.get("on") === "1") await sql`insert into holiday_shifts (week_start, note, created_by) values (${week}, ${String(f.get("note") || "").slice(0, 100) || null}, ${me.id}) on conflict (week_start) do nothing`;
+  else await sql`delete from holiday_shifts where week_start = ${week}`;
+  revalidatePath("/", "layout");
+}
+
+/** Owner-set walking order for one zone. Stops not in the list fall back to the shortest path. */
+export async function saveRouteOrder(zoneId: number, clientIds: number[]): Promise<{ ok?: boolean; error?: string }> {
+  await requireOwner();
+  const sql = await db();
+  const ids = clientIds.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  await sql.begin(async (tx) => {
+    await tx`delete from route_positions where client_id in (select id from clients where zone_id = ${zoneId})`;
+    for (let i = 0; i < ids.length; i++) await tx`insert into route_positions (client_id, position) values (${ids[i]}, ${i + 1}) on conflict (client_id) do update set position = excluded.position`;
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function clearRouteOrder(zoneId: number): Promise<{ ok?: boolean }> {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from route_positions where client_id in (select id from clients where zone_id = ${zoneId})`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function saveOwnerSettings(_: FormState, f: FormData): Promise<FormState> {
+  await requireOwner();
+  const name = String(f.get("business_name") || "").trim().slice(0, 80);
+  const price = Number(f.get("monthly_price"));
+  const day = Number(f.get("payout_day"));
+  const out = String(f.get("alert_out") || ""), inn = String(f.get("alert_in") || "");
+  if (!name) return { error: "Add the business name." };
+  if (!(price > 0 && price < 1000)) return { error: "The price doesn't look right." };
+  if (!(Number.isInteger(day) && day >= 1 && day <= 28)) return { error: "Pick a payout day from 1 to 28." };
+  if (!/^\d{2}:\d{2}$/.test(out) || !/^\d{2}:\d{2}$/.test(inn)) return { error: "Pick both alert times." };
+  const sql = await db();
+  for (const [k, v] of [["business_name", name], ["monthly_price", String(price)], ["payout_day", String(day)], ["alert_out", out], ["alert_in", inn]]) {
+    await sql`insert into settings (key, value) values (${k}, ${v}) on conflict (key) do update set value = excluded.value`;
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Saved." };
+}
+
+export async function cancelClient(f: FormData) {
+  await requireOwner();
+  const id = Number(f.get("id"));
+  const sql = await db();
+  if (f.get("undo") === "1") await sql`update clients set status = 'active', ended_on = null where id = ${id}`;
+  else await sql`update clients set status = 'cancelled', ended_on = ${todayISO()} where id = ${id}`;
+  revalidatePath("/", "layout");
 }

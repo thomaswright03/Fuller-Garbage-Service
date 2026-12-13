@@ -1,0 +1,29 @@
+"use client";
+import { useActionState } from "react";
+import { saveOwnerSettings } from "@/app/actions";
+import type { OwnerSettings } from "@/lib/owner";
+
+export default function OwnerSettingsForm({ s }: { s: OwnerSettings }) {
+  const [state, action, pending] = useActionState(saveOwnerSettings, undefined);
+  return (
+    <form action={action} className="card space-y-4">
+      <div><label className="label" htmlFor="bn">Business name</label><input id="bn" name="business_name" className="input" defaultValue={s.business_name} maxLength={80} required /></div>
+      <div className="grid grid-cols-2 gap-3">
+        <div><label className="label" htmlFor="mp">Price per customer ($/month)</label><input id="mp" name="monthly_price" inputMode="decimal" className="input" defaultValue={s.monthly_price} required /></div>
+        <div><label className="label" htmlFor="pd">Knocker payout day</label><input id="pd" name="payout_day" type="number" min={1} max={28} className="input" defaultValue={s.payout_day} required /></div>
+      </div>
+      <div>
+        <div className="label">Missed-stop alerts</div>
+        <p className="text-xs text-[var(--muted)] mb-2">If a run still has stops left after this time, the dashboard shows an alert.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="text-xs text-[var(--muted)]" htmlFor="ao">Curb run done by</label><input id="ao" name="alert_out" type="time" className="input" defaultValue={s.alert_out} required /></div>
+          <div><label className="text-xs text-[var(--muted)]" htmlFor="ai">Back-up run done by</label><input id="ai" name="alert_in" type="time" className="input" defaultValue={s.alert_in} required /></div>
+        </div>
+      </div>
+      <p className="text-xs text-[var(--muted)]">A new price applies to revenue numbers and new signups. Existing customers keep the price on their page.</p>
+      {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state?.ok && <p className="text-sm text-[var(--accent-text)]">{state.ok}</p>}
+      <button disabled={pending} className="btn-primary w-full">{pending ? "Saving…" : "Save settings"}</button>
+    </form>
+  );
+}

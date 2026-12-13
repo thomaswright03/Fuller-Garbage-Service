@@ -19,7 +19,7 @@ export default function Splash() {
 
   // Replay once when someone signs in (leaves /login for the app).
   useEffect(() => {
-    if ((prev.current === "/login" || prev.current === "/crew/login") && path !== prev.current) { setRun((r) => r + 1); setPhase("run"); }
+    if (["/login", "/crew/login", "/owner/login"].includes(prev.current) && path !== prev.current) { setRun((r) => r + 1); setPhase("run"); }
     prev.current = path;
   }, [path]);
 

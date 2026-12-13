@@ -70,6 +70,11 @@ export const WEEKS_PER_MONTH = 52 / 12;
 /** Every customer pays the same price: $25 a month. */
 export const MONTHLY_PRICE = 25;
 
+/** What the crew can report at a stop (owner Problems inbox). */
+export const PROBLEM_KINDS = ["Damaged can", "Overflowing", "Cans already out", "HOA warning", "Other"] as const;
+/** Skips that need a proof picture. */
+export const SKIP_PHOTO_REASONS = ["Gate locked", "No access"];
+
 export type LatLng = [number, number];
 
 export function pointInPolygon(pt: LatLng, poly: LatLng[]): boolean {

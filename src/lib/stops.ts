@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import type { User } from "./auth";
-import { addDays, weekdayOf } from "./util";
+import { addDays, startOfWeek, weekdayOf } from "./util";
 
 export type Stop = {
   id: number;
@@ -32,7 +32,21 @@ export type Stop = {
   assigned_name: string | null;
   /** Cache-busting version of the cans photo (served at /crew/photo/:id), or null when there's none. */
   photo_v: number | null;
+  /** Owner-set walking order for the stop's zone (lower first), or null. */
+  route_pos: number | null;
+  /** Customer started in the last 7 days. */
+  is_new: boolean;
 };
+
+/**
+ * The weekday whose customers are picked up on this date. In a holiday-shift week (owner switch:
+ * "pickup is a day late"), every pickup moves one day later, so today serves yesterday's customers.
+ */
+export async function scheduledDay(pickupDate: string): Promise<{ day: string; shifted: boolean }> {
+  const sql = await db();
+  const [h] = await sql`select 1 from holiday_shifts where week_start = ${startOfWeek(pickupDate)}`;
+  return h ? { day: weekdayOf(addDays(pickupDate, -1)), shifted: true } : { day: weekdayOf(pickupDate), shifted: false };
+}
 
 /** forUserId: an owner looking at one crew member's run. */
 export type StopOpts = { forUserId?: number | null };
@@ -45,7 +59,8 @@ export type StopOpts = { forUserId?: number | null };
  */
 export async function stopsFor(date: string, kind: "out" | "in", user: User, zoneId?: number | null, opts: StopOpts = {}): Promise<Stop[]> {
   const sql = await db();
-  const pickupDay = kind === "out" ? weekdayOf(addDays(date, 1)) : weekdayOf(date);
+  const pickupDate = kind === "out" ? addDays(date, 1) : date;
+  const { day: pickupDay } = await scheduledDay(pickupDate);
   const who = user.role === "owner" ? opts.forUserId ?? null : user.id;
   const rows = await sql<Stop[]>`
     select c.id, c.name, c.address, c.lat, c.lng, c.cans, c.access_notes, c.phone, c.zone_id,
@@ -56,16 +71,20 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
       coalesce(s.status, 'todo') as status, s.skip_reason, s.note, (s.photo is not null) as has_photo,
       s.created_at as done_at, u.name as worker, s.user_id as worker_id,
       a.user_id as assigned_to, au.name as assigned_name,
-      case when c.cans_photo is not null then coalesce(extract(epoch from c.cans_photo_at)::bigint, 1) end as photo_v
+      case when c.cans_photo is not null then coalesce(extract(epoch from c.cans_photo_at)::bigint, 1) end as photo_v,
+      rp.position as route_pos,
+      (coalesce(c.start_date, (c.created_at at time zone 'UTC')::date) > ${pickupDate}::date - 7) as is_new
     from clients c
     left join zones z on z.id = c.zone_id
     left join services s on s.client_id = c.id and s.service_date = ${date} and s.kind = ${kind}
     left join users u on u.id = s.user_id
     left join stop_assignments a on a.client_id = c.id and a.service_date = ${date} and a.kind = ${kind}
     left join users au on au.id = a.user_id
+    left join route_positions rp on rp.client_id = c.id
     where c.status = 'active'
       and (c.garbage_day = ${pickupDay} or c.recycling_day = ${pickupDay})
-      and (c.start_date is null or c.start_date <= ${kind === "out" ? addDays(date, 1) : date})
+      and (c.start_date is null or c.start_date <= ${pickupDate})
+      and not exists (select 1 from customer_holds h where h.client_id = c.id and ${pickupDate}::date between h.start_date and h.end_date)
       and (${zoneId ?? null}::int is null or c.zone_id = ${zoneId ?? null}::int)
       and (${who}::int is null
         or a.user_id = ${who}::int

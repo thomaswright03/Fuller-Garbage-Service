@@ -27,13 +27,36 @@ export type User = {
   payout_handle: string | null;
 };
 
-/** Door knocking side (/login) and can crew side (/crew/login) keep separate sign-ins. */
+/**
+ * Three portals, three sign-ins: door knocking (/login), can crew (/crew/login) and owners (/owner/login,
+ * served as its own site: the owner. subdomain, or a dev server started with PORTAL=owner).
+ */
 const MAIN_COOKIE = "crm_session";
 const CREW_COOKIE = "crew_session";
+const OWNER_COOKIE = "owner_session";
 
-/** True on /crew pages (the proxy tags those requests), including server actions posted from them. */
+export type Side = "main" | "crew" | "owner";
+
+/** Which portal this request belongs to (the proxy tags it), including server actions posted from it. */
+export async function portalSide(): Promise<Side> {
+  const h = (await headers()).get("x-crm-side");
+  return h === "crew" || h === "owner" ? h : "main";
+}
+
+/** True on /crew pages of the crew portal. */
 export async function isCrewSide(): Promise<boolean> {
-  return (await headers()).get("x-crm-side") === "crew";
+  return (await portalSide()) === "crew";
+}
+
+/** True anywhere on the owner portal. */
+export async function isOwnerSide(): Promise<boolean> {
+  return (await portalSide()) === "owner";
+}
+
+/** Where this portal's sign-in page and home are. */
+export async function portalPaths(): Promise<{ login: string; home: string }> {
+  const s = await portalSide();
+  return s === "owner" ? { login: "/owner/login", home: "/owner" } : s === "crew" ? { login: "/crew/login", home: "/crew" } : { login: "/login", home: "/" };
 }
 
 function secret() {
@@ -42,13 +65,13 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export async function startSession(userId: number, side: "main" | "crew" = "main") {
+export async function startSession(userId: number, side: Side = "main") {
   const token = await new SignJWT({ uid: userId })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("60d")
     .sign(secret());
-  (await cookies()).set(side === "crew" ? CREW_COOKIE : MAIN_COOKIE, token, {
+  (await cookies()).set(side === "crew" ? CREW_COOKIE : side === "owner" ? OWNER_COOKIE : MAIN_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -60,7 +83,8 @@ export async function startSession(userId: number, side: "main" | "crew" = "main
 /** Signs out of the side this request is on. An owner who reached the crew side through the main sign-in is signed out of both. */
 export async function endSession() {
   const jar = await cookies();
-  if (await isCrewSide()) {
+  if (await isOwnerSide()) jar.delete(OWNER_COOKIE);
+  else if (await isCrewSide()) {
     const viaMain = !(await userFrom(CREW_COOKIE)) && (await userFrom(MAIN_COOKIE))?.role === "owner";
     jar.delete(CREW_COOKIE);
     if (viaMain) jar.delete(MAIN_COOKIE);
@@ -86,6 +110,10 @@ async function userFrom(cookie: string): Promise<User | null> {
  * signed in on the main side. Main side: the main sign-in only.
  */
 export async function currentUser(): Promise<User | null> {
+  if (await isOwnerSide()) {
+    const o = await userFrom(OWNER_COOKIE);
+    return o?.role === "owner" ? o : null;
+  }
   if (await isCrewSide()) {
     const c = await userFrom(CREW_COOKIE);
     if (c && (c.role === "employee" || c.role === "owner")) return c;
@@ -97,13 +125,13 @@ export async function currentUser(): Promise<User | null> {
 
 export async function requireUser() {
   const u = await currentUser();
-  if (!u) redirect((await isCrewSide()) ? "/crew/login" : "/login");
+  if (!u) redirect((await portalPaths()).login);
   return u;
 }
 
 export async function requireOwner() {
   const u = await requireUser();
-  if (u.role !== "owner") redirect((await isCrewSide()) ? "/crew" : "/");
+  if (u.role !== "owner") redirect((await portalPaths()).home);
   return u;
 }
 

@@ -173,6 +173,41 @@ alter table services add column if not exists note text;
 alter table services add column if not exists photo text;
 alter table clients add column if not exists cans_photo text;
 alter table clients add column if not exists cans_photo_at timestamptz;
+-- Owner portal (2026-12-13)
+alter table users add column if not exists equity_pct numeric;
+create table if not exists customer_holds (
+  id serial primary key,
+  client_id int not null references clients(id) on delete cascade,
+  start_date date not null,
+  end_date date not null,
+  note text,
+  created_by int references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists holiday_shifts (
+  week_start date primary key,
+  note text,
+  created_by int references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists route_positions (
+  client_id int primary key references clients(id) on delete cascade,
+  position int not null
+);
+create table if not exists problem_reports (
+  id serial primary key,
+  client_id int references clients(id) on delete cascade,
+  user_id int references users(id) on delete set null,
+  service_date date,
+  kind text not null,
+  note text,
+  photo text,
+  status text not null default 'open',
+  resolution text,
+  resolved_by int references users(id) on delete set null,
+  resolved_at timestamptz,
+  created_at timestamptz not null default now()
+);
 create table if not exists stop_assignments (
   client_id int not null references clients(id) on delete cascade,
   service_date date not null,

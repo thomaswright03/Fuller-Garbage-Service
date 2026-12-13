@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/app/actions";
 import Icon from "./Icon";
+import { OWNER_PORTAL } from "@/lib/ownerNav";
 import Avatar from "./Avatar";
 import BrandLogo from "./BrandLogo";
 
@@ -22,7 +23,9 @@ function profile(role: string): Item {
   ] };
 }
 
-function groupsFor(role: string, payType: string): Group[] {
+
+function groupsFor(role: string, payType: string, portal: string): Group[] {
+  if (portal === "owner") return OWNER_PORTAL;
   if (role === "owner") {
     return [
       { items: [{ href: "/", label: "Today", icon: "home" }, { href: "/map", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/clients", label: "Clients", icon: "users" }] },
@@ -59,19 +62,19 @@ function groupsFor(role: string, payType: string): Group[] {
 }
 
 /** Left sidebar (computer screens). On a phone the bottom bar is used instead. */
-export default function Sidebar({ role, name, avatar, payType = "none" }: { role: string; name: string; avatar: string | null; payType?: string }) {
+export default function Sidebar({ role, name, avatar, payType = "none", portal = "main" }: { role: string; name: string; avatar: string | null; payType?: string; portal?: string }) {
   const path = usePathname();
-  const groups = groupsFor(role, payType);
+  const groups = groupsFor(role, payType, portal);
   const all = groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
   // The most specific link wins, so /clients/new doesn't also light up Clients.
   const current = all.filter((i) => i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
   return (
     <aside className="sidebar hidden md:flex fixed inset-y-0 left-0 w-60 z-[1000] flex-col border-r px-3 pb-3 overflow-y-auto">
-      <Link href={role === "employee" ? "/crew" : "/"} className="flex items-center gap-2.5 px-2 h-16 shrink-0">
+      <Link href={portal === "owner" ? "/owner" : role === "employee" ? "/crew" : "/"} className="flex items-center gap-2.5 px-2 h-16 shrink-0">
         <BrandLogo size={34} className="drop-shadow-sm" />
         <span className="leading-tight">
           <span className="block text-[0.9rem] font-semibold tracking-tight">The Garbage Service</span>
-          <span className="block text-[0.72rem] text-[var(--muted)]">{roleLabel[role] || role}</span>
+          <span className="block text-[0.72rem] text-[var(--muted)]">{portal === "owner" ? "Owner portal" : roleLabel[role] || role}</span>
         </span>
       </Link>
       <nav className="flex-1 mt-1 space-y-5">
@@ -109,7 +112,7 @@ export default function Sidebar({ role, name, avatar, payType = "none" }: { role
         <Avatar name={name} src={avatar} className="h-8 w-8 bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{name}</span>
-          <span className="block text-[0.72rem] text-[var(--muted)]">{roleLabel[role] || role}</span>
+          <span className="block text-[0.72rem] text-[var(--muted)]">{portal === "owner" ? "Owner portal" : roleLabel[role] || role}</span>
         </span>
         <form action={logout}>
           <button className="grid place-items-center h-8 w-8 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] transition-colors" title="Log out" aria-label="Log out"><Icon name="logout" size={16} /></button>

@@ -10,6 +10,13 @@ const OWNER = [
   { href: "/map", label: "Map", icon: "map" },
   { href: "/more", label: "More", icon: "more" },
 ];
+const OWNER_PORTAL = [
+  { href: "/owner", label: "Dashboard", icon: "home" },
+  { href: "/owner/customers", label: "Customers", icon: "customers" },
+  { href: "/owner/crew", label: "Crew", icon: "truck" },
+  { href: "/owner/people", label: "People", icon: "users" },
+  { href: "/owner/more", label: "More", icon: "more" },
+];
 function employee(payType: string) {
   return [
     { href: "/crew", label: "Today", icon: "truck" },
@@ -26,9 +33,9 @@ const KNOCKER = [
   { href: "/profile", label: "Profile", icon: "user" },
 ];
 
-export default function Nav({ role, payType = "none" }: { role: string; payType?: string }) {
+export default function Nav({ role, payType = "none", portal = "main" }: { role: string; payType?: string; portal?: string }) {
   const path = usePathname();
-  const items = role === "owner" ? OWNER : role === "knocker" ? KNOCKER : employee(payType);
+  const items = portal === "owner" ? OWNER_PORTAL : role === "owner" ? OWNER : role === "knocker" ? KNOCKER : employee(payType);
   // The most specific link wins, so /crew/map doesn't also light up Today.
   const current = items.filter((i) => (i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/"))).sort((a, b) => b.href.length - a.href.length)[0]?.href;
   return (

@@ -2,12 +2,13 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import Avatar from "@/components/Avatar";
 import { notFound, redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { isOwnerSide, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PAYMENT_METHODS, isoDate, money, prettyDate, todayISO } from "@/lib/util";
 import ClientForm from "@/components/ClientForm";
 import CansPhotoCard from "@/components/CansPhotoCard";
-import { deleteClient, deletePayment, recordPayment, setSignedBy } from "../../../actions";
+import HoldsCard from "@/components/HoldsCard";
+import { cancelClient, deleteClient, deletePayment, recordPayment, resolveProblem, setSignedBy } from "../../../actions";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string }> }) {
   const me = await requireUser();
@@ -21,6 +22,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const payments = owner ? await sql`select * from payments where client_id=${c.id} order by paid_on desc, id desc limit 50` : [];
   const services = await sql`select s.*, u.name as who from services s left join users u on u.id=s.user_id where client_id=${c.id} order by service_date desc, kind limit 12`;
   const people = owner ? await sql<{ id: number; name: string }[]>`select id, name from users where active or id = ${c.signed_by ?? 0} order by name` : [];
+  const portal = await isOwnerSide();
+  const holds = owner ? await sql<{ id: number; start_date: string; end_date: string; note: string | null }[]>`select id, to_char(start_date,'YYYY-MM-DD') as start_date, to_char(end_date,'YYYY-MM-DD') as end_date, note from customer_holds where client_id=${c.id} order by start_date desc limit 10` : [];
+  const problems = owner ? await sql<{ id: number; kind: string; note: string | null; status: string; created_at: Date; who: string | null }[]>`select p.id, p.kind, p.note, p.status, p.created_at, u.name as who from problem_reports p left join users u on u.id=p.user_id where p.client_id=${c.id} order by p.created_at desc limit 10` : [];
   const paidTotal = payments.reduce((a, p) => a + Number(p.amount), 0);
   const today = todayISO();
   const facts: { icon: Parameters<typeof Icon>[0]["name"]; label: string; value: React.ReactNode }[] = [
@@ -38,7 +42,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto w-full">
-      <Link href={owner ? "/clients" : "/customers"} className="back-link"><Icon name="arrowLeft" size={15} />{owner ? "Clients" : "Customers"}</Link>
+      <Link href={portal ? "/owner/customers" : owner ? "/clients" : "/customers"} className="back-link"><Icon name="arrowLeft" size={15} />{owner && !portal ? "Clients" : "Customers"}</Link>
       {welcome && <div className="animate-slide-down rounded-xl border border-green-200 bg-green-50 text-green-800 px-4 py-3 text-sm font-medium">New customer signed up. <Link href="/knock" className="underline underline-offset-2">Back to knocking</Link></div>}
       {nogeo && <div className="rounded-xl bg-amber-100 text-amber-900 p-3 text-sm">Saved, but I couldn&apos;t find that address on the map. Edit the address (add city and state) or tap the pin button while standing there.</div>}
       <div className="card p-0 overflow-hidden">
@@ -78,6 +82,23 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       </div>
 
       <CansPhotoCard clientId={c.id} photo={c.cans_photo ?? null} canEdit={owner} />
+
+      {owner && c.status !== "cancelled" && <HoldsCard clientId={c.id} holds={holds} today={today} />}
+
+      {owner && problems.length > 0 && (
+        <div className="card space-y-2">
+          <h2 className="h2 flex items-center gap-2"><Icon name="flag" size={18} className="text-[var(--muted)]" />Problems reported</h2>
+          <ul className="divide-y divide-[var(--border)]">
+            {problems.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 py-2 text-sm">
+                <span className={`h-2 w-2 rounded-full ${p.status === "open" ? "bg-amber-500" : "bg-[var(--border-strong)]"}`} />
+                <span className="flex-1 min-w-0"><span className="font-medium">{p.kind}</span>{p.note && <span className="text-[var(--muted)]"> · {p.note}</span>}<span className="block text-xs text-[var(--muted)]">{prettyDate(p.created_at)}{p.who ? ` · ${p.who}` : ""} · {p.status}</span></span>
+                {p.status === "open" && <form action={resolveProblem}><input type="hidden" name="id" value={p.id} /><button className="text-sm font-semibold text-[var(--accent-text)]">Resolve</button></form>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {owner && (
         <form action={setSignedBy} className="card flex items-end gap-2">
@@ -146,7 +167,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <summary className="h2 cursor-pointer">Edit client</summary>
           <div className="mt-4">
             <ClientForm today={today} client={{ ...c, cans_photo: undefined, has_cans_photo: !!c.cans_photo, start_date: isoDate(c.start_date), monthly_price: Number(c.monthly_price) } as never} />
-            <form action={deleteClient} className="mt-4">
+            <form action={cancelClient} className="mt-4">
+              <input type="hidden" name="id" value={c.id} />
+              {c.status === "cancelled" && <input type="hidden" name="undo" value="1" />}
+              <button className="btn-secondary w-full">{c.status === "cancelled" ? "Reactivate customer" : "Cancel service (keeps their history)"}</button>
+            </form>
+            <form action={deleteClient} className="mt-2">
               <input type="hidden" name="id" value={c.id} />
               <button className="btn-danger w-full">Delete client forever</button>
             </form>

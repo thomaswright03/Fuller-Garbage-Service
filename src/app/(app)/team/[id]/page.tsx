@@ -1,9 +1,10 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { notFound } from "next/navigation";
-import { requireOwner } from "@/lib/auth";
+import { isOwnerSide, requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { payroll } from "@/lib/pay";
+import { royaltiesFor, statsPeriods } from "@/lib/knocking";
 import { money, prettyDate, startOfMonth, startOfWeek, todayISO } from "@/lib/util";
 import EmployeeForm from "@/components/EmployeeForm";
 import { addPayout, setEmployeeActive } from "../../../actions";
@@ -24,12 +25,26 @@ export default async function EmployeePage({ params, searchParams }: { params: P
   const [all] = await payroll("2000-01-01", today, u.id);
   const payouts = await sql`select * from payouts where user_id=${u.id} order by paid_on desc limit 20`;
   const owed = (all?.earned || 0) - (all?.paidOut || 0);
+  const knocks = u.role !== "employee" ? await statsPeriods(u.id) : null;
+  const roy = u.role !== "employee" && Number(u.royalty_monthly) > 0 ? await royaltiesFor(u.id, Number(u.royalty_monthly)) : null;
 
   return (
     <div className="space-y-4">
-      <Link href="/team" className="back-link"><Icon name="arrowLeft" size={15} />Team</Link>
+      <Link href={(await isOwnerSide()) ? "/owner/people" : "/team"} className="back-link"><Icon name="arrowLeft" size={15} />{(await isOwnerSide()) ? "People" : "Team"}</Link>
       <h1 className="h1">{u.name}</h1>
       {saved && <div className="animate-slide-down rounded-xl border border-green-200 bg-green-50 text-green-800 px-4 py-3 text-sm font-medium">Saved</div>}
+
+      {knocks && knocks.all.doors > 0 && (
+        <div className="card">
+          <h2 className="h2">Door knocking</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-center">
+            {([["Today", knocks.day], ["This week", knocks.week], ["This month", knocks.month], ["All time", knocks.all]] as const).map(([l, k]) => (
+              <div key={l} className="stat-tile p-3"><div className="text-xs text-[var(--muted)]">{l}</div><div className="text-xl font-bold num">{k.signups}</div><div className="text-xs text-[var(--muted)]">signed · {k.doors} doors</div></div>
+            ))}
+          </div>
+          {roy && <p className="muted mt-3 text-center">{roy.active} active customers signed · earns {money(roy.monthly)}/mo in royalties · {money(roy.owed)} owed now</p>}
+        </div>
+      )}
 
       {u.pay_type !== "none" && (
         <div className="card">

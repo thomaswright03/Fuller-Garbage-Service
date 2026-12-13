@@ -1,0 +1,35 @@
+"use client";
+import { useEffect, useRef } from "react";
+import type * as L from "leaflet";
+import { LEAD_STATUS } from "@/lib/util";
+
+type Pin = { id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string };
+type Turf = { id: number; name: string; color: string; polygon: [number, number][] };
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** Every knocked door on one map, colored by result, with turf outlines. */
+export default function PinsMap({ pins, turfs }: { pins: Pin[]; turfs: Turf[] }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let map: L.Map | null = null;
+    let gone = false;
+    (async () => {
+      const Lm = (await import("leaflet")).default;
+      if (gone || !el.current) return;
+      map = Lm.map(el.current, { zoomControl: false, preferCanvas: true }).setView([33.35, -111.79], 12);
+      Lm.control.zoom({ position: "bottomright" }).addTo(map);
+      Lm.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+      turfs.forEach((t) => t.polygon?.length > 2 && Lm.polygon(t.polygon, { color: t.color, weight: 2, fillOpacity: 0.06 }).bindTooltip(esc(t.name)).addTo(map!));
+      const pts: [number, number][] = [];
+      pins.forEach((p) => {
+        pts.push([p.lat, p.lng]);
+        Lm.circleMarker([p.lat, p.lng], { radius: 6, color: "#fff", weight: 1.5, fillColor: LEAD_STATUS[p.status]?.color || "#6b7280", fillOpacity: 0.95 })
+          .bindPopup(`<div style="min-width:180px"><b>${esc(p.address)}</b><br/><span style="color:${LEAD_STATUS[p.status]?.color}">${esc(LEAD_STATUS[p.status]?.label || p.status)}</span><br/><small>${esc(p.who || "Unknown")} · ${esc(p.at)}</small></div>`)
+          .addTo(map!);
+      });
+      if (pts.length) map.fitBounds(Lm.latLngBounds(pts).pad(0.1), { maxZoom: 17 });
+    })();
+    return () => { gone = true; map?.remove(); };
+  }, [pins, turfs]);
+  return <div ref={el} className="h-[62dvh] min-h-80 w-full rounded-2xl border border-[var(--border)] overflow-hidden z-0" />;
+}

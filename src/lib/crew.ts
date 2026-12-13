@@ -3,6 +3,13 @@ import type { User } from "./auth";
 import { stopsFor, type Stop } from "./stops";
 import { payroll } from "./pay";
 import { addDays, hourNow, orderStops, todayISO, weekdayOf } from "./util";
+import { scheduledDay } from "./stops";
+
+/** Owner-set walking order first (per zone, set on Route order), then the shortest path for the rest. */
+function routeOrder(stops: Stop[]): Stop[] {
+  const set = stops.filter((s) => s.route_pos != null).sort((a, b) => a.zone_id === b.zone_id ? a.route_pos! - b.route_pos! : (a.zone_id ?? 0) - (b.zone_id ?? 0));
+  return [...set, ...orderStops(stops.filter((s) => s.route_pos == null))];
+}
 
 export type Run = "out" | "in";
 
@@ -12,6 +19,8 @@ export type RunData = {
   stops: Stop[];
   counts: Record<Run, { total: number; handled: number }>;
   pickupDay: string;
+  /** Holiday week: pickups run a day late. */
+  shifted: boolean;
   earnedToday: number | null;
 };
 
@@ -39,9 +48,10 @@ export async function runData(me: User, wanted: string | undefined, forUserId: n
   return {
     date,
     run,
-    stops: orderStops(picked),
+    stops: routeOrder(picked),
     counts: { out: count(out), in: count(back) },
-    pickupDay: run === "out" ? weekdayOf(addDays(date, 1)) : weekdayOf(date),
+    pickupDay: weekdayOf(run === "out" ? addDays(date, 1) : date),
+    shifted: (await scheduledDay(run === "out" ? addDays(date, 1) : date)).shifted,
     earnedToday: pay ? pay.earned : null,
   };
 }
