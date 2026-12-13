@@ -26,16 +26,20 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
       <p className="muted text-center mt-3">{money(r.earned)} earned all time • {money(r.paid)} paid out</p>
     </div>
   );
+  const cancelled = r.clients.filter((c) => c.status === "cancelled").length;
   const customersCard = (
     <details className="card" open={r.clients.length <= 5}>
-      <summary className="cursor-pointer"><h2 className="h2">Customers {self ? "I" : "they"} signed ({r.clients.length})</h2></summary>
+      <summary className="cursor-pointer"><h2 className="h2">Customers {self ? "I" : "they"} signed <span className="muted font-normal">({r.active} active{cancelled ? ` · ${cancelled} canceled` : ""})</span></h2></summary>
       {r.clients.length === 0 && <p className="muted mt-1">None yet.</p>}
       <ul className="divide-y mt-1">
         {r.clients.map((c) => (
           <li key={c.id} className="flex justify-between py-2 gap-2">
             <div className="min-w-0">
-              <div className="font-medium truncate">{c.name}</div>
-              <div className="muted truncate">{c.address} • since {prettyDate(c.start_date)}{c.status === "cancelled" ? ` • cancelled ${prettyDate(c.ended_on)}` : c.status === "paused" ? " • paused" : ""}</div>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`font-medium truncate ${c.status === "cancelled" ? "line-through text-[var(--muted)]" : ""}`}>{c.name}</span>
+                {c.status === "cancelled" && <span className="pill shrink-0 bg-red-100 text-red-800 text-[11px] py-0.5">Customer canceled</span>}
+              </div>
+              <div className={`muted truncate ${c.status === "cancelled" ? "line-through" : ""}`}>{c.address} • since {prettyDate(c.start_date)}{c.status === "cancelled" && c.ended_on ? ` • ended ${prettyDate(c.ended_on)}` : c.status === "paused" ? " • paused" : ""}</div>
             </div>
             <div className="text-right shrink-0">
               <div className="font-semibold">{money(c.earned)}</div>
