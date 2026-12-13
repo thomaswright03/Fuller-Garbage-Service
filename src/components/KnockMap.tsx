@@ -107,7 +107,7 @@ export default function KnockMap({
 
   return (
     <div className="space-y-2">
-      <div ref={el} className="h-[calc(100dvh-12.5rem)] md:h-[calc(100dvh-9.75rem)] min-h-[320px] w-full rounded-2xl overflow-hidden border border-gray-300 z-0" />
+      <div ref={el} className="h-[calc(100dvh-12rem)] md:h-[calc(100dvh-9.5rem)] min-h-[320px] w-full rounded-2xl overflow-hidden border border-gray-300 z-0" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
         {DOTS.map((k) => (
           <span key={k} className="flex items-center gap-1"><span dangerouslySetInnerHTML={{ __html: dotSvg(k, 16) }} />{LEAD_STATUS[k].label}</span>

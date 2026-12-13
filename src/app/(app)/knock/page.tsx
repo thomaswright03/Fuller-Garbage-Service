@@ -16,17 +16,12 @@ export default async function KnockPage() {
     ? await sql`select id, name, color, polygon from turfs`
     : await sql`select t.id, t.name, t.color, t.polygon from turfs t join knocker_turfs k on k.turf_id = t.id where k.user_id = ${me.id}`;
   const [{ n: doorsToday }] = await sql<{ n: number }[]>`select count(*)::int as n from leads where knocked_by = ${me.id} and (created_at at time zone ${TZ})::date = ${today}`;
-  const goal = me.knock_goal || 30;
-  const pct = Math.min(100, Math.round((doorsToday / goal) * 100));
   const [lastPrice] = await sql<{ monthly_price: number }[]>`select monthly_price from clients order by id desc limit 1`;
   return (
     <div className="knock-full space-y-2">
-      <Link href="/stats" className="card block py-2">
-        <div className="flex justify-between text-sm font-medium">
-          <span>Today&apos;s goal: {doorsToday} / {goal} doors</span>
-          <span className={pct >= 100 ? "text-green-700" : "text-gray-500"}>{pct >= 100 ? "Goal hit! 🎉" : `${goal - doorsToday} to go`}</span>
-        </div>
-        <div className="h-2 rounded-full bg-gray-200 mt-1.5 overflow-hidden"><div className="h-full bg-green-600 rounded-full" style={{ width: `${pct}%` }} /></div>
+      <Link href="/stats" className="card flex items-center justify-between py-2 text-sm font-medium">
+        <span>🚪 Doors knocked today</span>
+        <span className="text-lg font-bold text-green-700">{doorsToday}</span>
       </Link>
       {zones.length === 0 && me.role === "knocker" && <p className="muted">You don&apos;t have turf yet. Ask an owner to give you a neighborhood.</p>}
       <KnockForm today={today} knocks={knocks as never} zones={zones as never} defaultPrice={lastPrice?.monthly_price} />
