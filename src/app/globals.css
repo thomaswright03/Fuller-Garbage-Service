@@ -324,3 +324,46 @@ html[data-theme="dark"] .podium-avatar.bronze { color: #fdba74; }
 .hero-card { background: linear-gradient(135deg, #15803d 0%, #166534 60%, #14532d 100%); color: #fff; border: 0; }
 html[data-theme="dark"] .hero-card { background: linear-gradient(135deg, #166534 0%, #14532d 60%, #052e16 100%); }
 .stat-tile { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; }
+
+/* ---------- Official logo: Wheels Up ----------
+   Static pose by default; .play runs the roll-in once (tile pops, road scrolls, bin rolls in
+   on a spinning wheel, speed lines draw, it brakes with dust, lid flips, sparkle, light sweep). */
+.wu { --wu-out: cubic-bezier(.16,1,.3,1); --wu-spring: cubic-bezier(.34,1.56,.64,1); display: block; flex: none; }
+.wu * { transform-box: fill-box; }
+.wu .glow { opacity: .07; }
+.wu .tilt { transform-box: view-box; transform-origin: 44px 80px; transform: rotate(-12deg); }
+.wu .road, .wu .blur, .wu .dust circle, .wu .spark, .wu .shine { opacity: 0; }
+.wu .shadow { opacity: .25; }
+.wu .sp { stroke-dasharray: 24; }
+.wu.play .tile { transform-origin: center; animation: wu-tile .55s var(--wu-spring) both; }
+.wu.play .glow { animation: wu-glow .8s .2s ease-out both; }
+.wu.play .road { stroke-dasharray: 7 7; animation: wu-road 1.1s .15s linear both, wu-roadfade 1.55s .15s ease-out both; }
+.wu.play .mover { transform-box: view-box; animation: wu-roll 1.05s .15s var(--wu-out) both; }
+.wu.play .bob { transform-box: view-box; animation: wu-bob .26s .15s ease-in-out 4 both; }
+.wu.play .tilt { animation: wu-brake .75s 1.05s var(--wu-spring) both; }
+.wu.play .lid { transform-origin: 0% 100%; animation: wu-lid .7s 1.08s var(--wu-spring) both; }
+.wu.play .wheel { transform-origin: center; animation: wu-spin 1.1s .15s var(--wu-out) both; }
+.wu.play .blur { animation: wu-blur 1.05s .15s ease-out both; }
+.wu.play .shadow { transform-box: view-box; transform-origin: 52px 89px; animation: wu-shadow 1.05s .15s var(--wu-out) both; }
+.wu.play .sp { animation: wu-draw .7s var(--wu-out) both; }
+.wu.play .sp1 { animation-delay: .55s; } .wu.play .sp2 { animation-delay: .65s; } .wu.play .sp3 { animation-delay: .75s; }
+.wu.play .dust circle { transform-origin: center; animation: wu-puff .6s 1.08s ease-out both; }
+.wu.play .dust circle:nth-child(2) { animation-delay: 1.12s; } .wu.play .dust circle:nth-child(3) { animation-delay: 1.16s; }
+.wu.play .spark { transform-origin: center; animation: wu-spark 1.3s 1.45s var(--wu-spring) both; }
+.wu.play .shine { transform-box: view-box; animation: wu-shine .9s 1.6s ease-in-out both; }
+@keyframes wu-tile { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes wu-glow { from { opacity: 0; } to { opacity: .07; } }
+@keyframes wu-road { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 42; } }
+@keyframes wu-roadfade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wu-roll { 0% { transform: translateX(-118px); } 88% { transform: translateX(2.5px); } 100% { transform: none; } }
+@keyframes wu-bob { 0%, 100% { transform: none; } 50% { transform: translateY(-1.6px); } }
+@keyframes wu-brake { 0% { transform: rotate(-12deg); } 30% { transform: rotate(-24deg) scale(1.04,.95); } 60% { transform: rotate(-9deg) scale(.98,1.02); } 100% { transform: rotate(-12deg); } }
+@keyframes wu-lid { 0% { transform: none; } 35% { transform: rotate(-42deg) translateY(-2px); } 100% { transform: none; } }
+@keyframes wu-spin { from { transform: rotate(-1080deg); } to { transform: none; } }
+@keyframes wu-blur { 0% { opacity: .9; } 70% { opacity: .6; } 100% { opacity: 0; } }
+@keyframes wu-shadow { 0% { transform: translateX(-118px) scaleX(.6); opacity: 0; } 30% { opacity: .35; } 100% { transform: none; opacity: .25; } }
+@keyframes wu-draw { 0% { stroke-dashoffset: 24; opacity: 0; } 20% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes wu-puff { 0% { transform: translate(0,0) scale(.3); opacity: .9; } 100% { transform: translate(var(--dx),-6px) scale(1.6); opacity: 0; } }
+@keyframes wu-spark { 0% { transform: scale(0) rotate(-90deg); opacity: 0; } 30% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wu-shine { from { transform: translateX(-140px) skewX(-20deg); opacity: 1; } to { transform: translateX(160px) skewX(-20deg); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wu.play * { animation: none !important; } }

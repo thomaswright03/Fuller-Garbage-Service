@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { logout } from "@/app/actions";
 import Icon from "./Icon";
 import Avatar from "./Avatar";
+import BrandLogo from "./BrandLogo";
 
 const roleLabel: Record<string, string> = { owner: "Owner", knocker: "Door knocker", employee: "Can crew" };
 
@@ -57,7 +58,7 @@ export default function Sidebar({ role, name, avatar }: { role: string; name: st
   return (
     <aside className="sidebar hidden md:flex fixed inset-y-0 left-0 w-60 z-[1000] flex-col border-r px-3 pb-3 overflow-y-auto">
       <Link href="/" className="flex items-center gap-2.5 px-2 h-16 shrink-0">
-        <span className="grid place-items-center h-8 w-8 rounded-lg bg-[var(--accent)] text-white shadow-sm"><Icon name="bin" size={17} strokeWidth={2} /></span>
+        <BrandLogo size={34} animate className="drop-shadow-sm" />
         <span className="leading-tight">
           <span className="block text-[0.9rem] font-semibold tracking-tight">The Garbage Service</span>
           <span className="block text-[0.72rem] text-[var(--muted)]">{roleLabel[role] || role}</span>
