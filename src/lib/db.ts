@@ -171,6 +171,8 @@ alter table services add column if not exists status text not null default 'done
 alter table services add column if not exists skip_reason text;
 alter table services add column if not exists note text;
 alter table services add column if not exists photo text;
+alter table clients add column if not exists cans_photo text;
+alter table clients add column if not exists cans_photo_at timestamptz;
 create table if not exists stop_assignments (
   client_id int not null references clients(id) on delete cascade,
   service_date date not null,

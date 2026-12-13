@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PAYMENT_METHODS, isoDate, money, prettyDate, todayISO } from "@/lib/util";
 import ClientForm from "@/components/ClientForm";
+import CansPhotoCard from "@/components/CansPhotoCard";
 import { deleteClient, deletePayment, recordPayment, setSignedBy } from "../../../actions";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string }> }) {
@@ -76,6 +77,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         )}
       </div>
 
+      <CansPhotoCard clientId={c.id} photo={c.cans_photo ?? null} canEdit={owner} />
+
       {owner && (
         <form action={setSignedBy} className="card flex items-end gap-2">
           <input type="hidden" name="id" value={c.id} />
@@ -142,7 +145,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <details className="card">
           <summary className="h2 cursor-pointer">Edit client</summary>
           <div className="mt-4">
-            <ClientForm today={today} client={{ ...c, start_date: isoDate(c.start_date), monthly_price: Number(c.monthly_price) } as never} />
+            <ClientForm today={today} client={{ ...c, cans_photo: undefined, has_cans_photo: !!c.cans_photo, start_date: isoDate(c.start_date), monthly_price: Number(c.monthly_price) } as never} />
             <form action={deleteClient} className="mt-4">
               <input type="hidden" name="id" value={c.id} />
               <button className="btn-danger w-full">Delete client forever</button>

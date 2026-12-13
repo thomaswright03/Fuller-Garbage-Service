@@ -7,6 +7,7 @@ import Toast from "./Toast";
 import Portal from "./Portal";
 import { markStop, saveStopPhoto, undoStop } from "@/app/actions";
 import { directionsUrl, money } from "@/lib/util";
+import { shrinkImage as shrink } from "@/lib/shrinkImage";
 import type { RunData, Run } from "@/lib/crew";
 import type { Stop } from "@/lib/stops";
 
@@ -36,17 +37,6 @@ export function StopChips({ s }: { s: Stop }) {
   );
 }
 
-/** Shrinks a phone photo to a small JPEG before it's saved. */
-async function shrink(file: File): Promise<string> {
-  const img = await createImageBitmap(file);
-  const scale = Math.min(1, 900 / Math.max(img.width, img.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.72);
-}
-
 /** Today's run for the can crew: progress, the next stop up big, the rest in driving order, and what's finished. */
 export default function CrewRun({ data, meId, owner, payType }: { data: RunData; meId: number; owner: boolean; payType: string }) {
   const router = useRouter();
@@ -57,6 +47,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
   const [, start] = useTransition();
   const photoInput = useRef<HTMLInputElement>(null);
   const [photoFor, setPhotoFor] = useState<Stop | null>(null);
+  const [viewing, setViewing] = useState<Stop | null>(null);
 
   const stops = useMemo(() => data.stops.map((s, i) => ({ ...s, ...(over[s.id] || {}), n: i + 1 })), [data.stops, over]);
   const todo = stops.filter((s) => s.status === "todo");
@@ -212,6 +203,15 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
           {next.access_notes && (
             <div className="flex gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800"><Icon name="lock" size={16} className="shrink-0 mt-0.5" /><span>{next.access_notes}</span></div>
           )}
+          {next.photo_v ? (
+            <button type="button" onClick={() => setViewing(next)} className="group relative block w-full overflow-hidden rounded-xl border border-[var(--border)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={canPhoto(next)} alt={`Where the cans are at ${next.address}`} className="w-full aspect-[16/7] object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+              <span className="absolute left-2 bottom-2 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-xs font-semibold text-white"><Icon name="camera" size={13} />Where the cans are · tap to enlarge</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 rounded-xl border border-dashed border-[var(--border-strong)] px-3 py-2 text-sm text-[var(--muted)]"><Icon name="camera" size={15} />No can photo yet</div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <a href={directionsUrl(next)} target="_blank" rel="noreferrer" className="btn-secondary"><Icon name="navigate" size={16} />Directions</a>
             <button type="button" onClick={() => setSkipFor(next)} className="btn-secondary"><Icon name="skip" size={16} />Skip</button>
@@ -236,6 +236,12 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
                   <StopChips s={s} />
                   {s.access_notes && <div className="text-xs rounded-lg bg-amber-50 text-amber-800 px-2 py-1">{s.access_notes}</div>}
                 </div>
+                {s.photo_v && (
+                  <button type="button" onClick={() => setViewing(s)} aria-label="See where the cans are" className="shrink-0 h-14 w-14 overflow-hidden rounded-lg border border-[var(--border)]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={canPhoto(s)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                  </button>
+                )}
                 <div className="flex flex-col gap-1.5 shrink-0">
                   <button type="button" onClick={() => act(s, "done")} aria-label={`Mark ${s.address} done`} className="grid place-items-center h-11 w-11 rounded-xl border-2 border-[var(--border-strong)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors"><Icon name="check" size={20} strokeWidth={2.2} /></button>
                   <div className="flex gap-1">
@@ -278,12 +284,35 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
         </section>
       )}
 
+      {viewing && <Portal><PhotoViewer stop={viewing} onClose={() => setViewing(null)} /></Portal>}
       {skipFor && <Portal><SkipSheet stop={skipFor} onClose={() => setSkipFor(null)} onSkip={(reason, note) => { act(skipFor, "skipped", reason, note); setSkipFor(null); }} /></Portal>}
 
       {toast && (
         <Portal><Toast key={toast.key} message={toast.msg} tone={toast.tone} ms={4500}
           action={toast.undo ? <button type="button" onClick={() => { undo(toast.undo!); }} className="ml-1 rounded-lg px-2 py-1 font-semibold text-[var(--accent-text)] hover:bg-white/10"><span className="inline-flex items-center gap-1"><Icon name="undo" size={14} />Undo</span></button> : undefined} /></Portal>
       )}
+    </div>
+  );
+}
+
+/** Where to load a customer's cans photo from (only the crew side serves it). */
+export const canPhoto = (s: Pick<Stop, "id" | "photo_v">) => `/crew/photo/${s.id}?v=${s.photo_v}`;
+
+function PhotoViewer({ stop, onClose }: { stop: Stop; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-[2600] flex flex-col bg-black/90 animate-[fade-in_160ms_ease-out]" role="dialog" aria-modal="true" aria-label="Where the cans are" onClick={onClose}>
+      <div className="flex items-center justify-between gap-3 p-4 pt-[calc(1rem+env(safe-area-inset-top))] text-white">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-wider text-white/60">Where the cans are</div>
+          <div className="font-semibold truncate">{stop.address}</div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="grid place-items-center h-10 w-10 rounded-full bg-white/10 hover:bg-white/20"><Icon name="x" size={20} /></button>
+      </div>
+      <div className="flex-1 min-h-0 flex items-center justify-center p-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={canPhoto(stop)} alt={`Where the cans are at ${stop.address}`} className="max-h-full max-w-full rounded-xl object-contain" />
+      </div>
+      {stop.access_notes && <div className="mx-4 mb-[calc(1rem+env(safe-area-inset-bottom))] rounded-xl bg-white/10 px-3 py-2 text-sm text-white">{stop.access_notes}</div>}
     </div>
   );
 }

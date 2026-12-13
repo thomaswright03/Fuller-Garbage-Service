@@ -250,7 +250,7 @@ export default function KnockForm({
         )}
       </div>
 
-      {signup && <ClientFields client={{}} today={today} defaultPrice={defaultPrice} />}
+      {signup && <ClientFields client={{}} today={today} defaultPrice={defaultPrice} photoRequired />}
 
       {state?.error && <p className="text-red-700">{state.error}</p>}
       <button className="btn-primary w-full text-lg py-4" disabled={pending || !status}>

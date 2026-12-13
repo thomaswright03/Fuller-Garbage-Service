@@ -131,6 +131,9 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   if (status === "client" && f.has("garbage_day")) {
     if (!s(f, "name")) return { error: "Add their name to sign them up." };
     if (!s(f, "garbage_day")) return { error: "Pick their garbage day." };
+    const p = cansPhoto(f);
+    if (!p.ok) return { error: p.error };
+    if (!p.url) return { error: CANS_PHOTO_NEEDED };
   }
   let lat = n(f, "lat"), lng = n(f, "lng");
   if (lat == null || lng == null) {
@@ -167,6 +170,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
         access_notes: s(f, "access_notes"), notes: s(f, "notes"),
         start_date: s(f, "start_date") ?? todayISO(), status: "active",
         zone_id: await zoneFor(lat, lng), lead_id: leadId, signed_by: me.id,
+        ...(() => { const p = cansPhoto(f); return p.ok && p.url ? { cans_photo: p.url, cans_photo_at: new Date() } : {}; })(),
       };
       const [c] = await sql<{ id: number }[]>`insert into clients ${sql(row)} returning id`;
       await sql`update leads set client_id=${c.id} where id=${leadId}`;
@@ -194,6 +198,15 @@ function prices() {
   return { monthly_price: MONTHLY_PRICE, weekly_price: Math.round((MONTHLY_PRICE * 12 / 52) * 100) / 100 };
 }
 
+/** Photo of where the cans are kept: a small JPEG made in the browser. Returns null when none was sent. */
+function cansPhoto(f: FormData): { ok: true; url: string | null } | { ok: false; error: string } {
+  const url = s(f, "cans_photo");
+  if (!url) return { ok: true, url: null };
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url) || url.length > 700_000) return { ok: false, error: "That can photo didn't work. Take it again." };
+  return { ok: true, url };
+}
+const CANS_PHOTO_NEEDED = "Take a picture of where the cans are kept before signing them up.";
+
 export async function saveClient(_: FormState, f: FormData): Promise<FormState> {
   const me = await requireUser();
   const sql = await db();
@@ -201,6 +214,9 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   if (id && me.role !== "owner") return { error: "Only the owner can edit clients." };
   const name = s(f, "name"), address = s(f, "address");
   if (!name || !address) return { error: "Name and address are required." };
+  const photo = cansPhoto(f);
+  if (!photo.ok) return { error: photo.error };
+  if (!id && !photo.url) return { error: CANS_PHOTO_NEEDED };
   let lat = n(f, "lat"), lng = n(f, "lng");
   if (lat == null || lng == null) {
     const g = await geocode(address);
@@ -215,6 +231,7 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
     access_notes: s(f, "access_notes"), notes: s(f, "notes"),
     start_date: s(f, "start_date") ?? todayISO(), status: s(f, "status") ?? "active",
     zone_id: zone,
+    ...(photo.url ? { cans_photo: photo.url, cans_photo_at: new Date() } : {}),
   };
   let clientId = id;
   if (id) {
@@ -378,6 +395,19 @@ export async function toggleService(clientId: number, date: string, kind: "out" 
   } else {
     await sql`delete from services where client_id=${clientId} and service_date=${date} and kind=${kind}`;
   }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Owner: add or replace the photo of where a customer's cans are kept. */
+export async function saveCansPhoto(clientId: number, dataUrl: string): Promise<{ ok?: boolean; error?: string }> {
+  await requireOwner();
+  const f = new FormData();
+  f.set("cans_photo", dataUrl);
+  const p = cansPhoto(f);
+  if (!p.ok || !p.url) return { error: p.ok ? "Pick a photo." : p.error };
+  const sql = await db();
+  await sql`update clients set cans_photo=${p.url}, cans_photo_at=now() where id=${clientId}`;
   revalidatePath("/", "layout");
   return { ok: true };
 }

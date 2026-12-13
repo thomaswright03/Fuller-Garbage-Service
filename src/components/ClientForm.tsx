@@ -23,9 +23,10 @@ export type ClientInit = {
   notes?: string | null;
   start_date?: string | null;
   status?: string | null;
+  has_cans_photo?: boolean;
 };
 
-export default function ClientForm({ client, today, defaultPrice, returnTo }: { client: ClientInit; today: string; defaultPrice?: number; returnTo?: string }) {
+export default function ClientForm({ client, today, defaultPrice, returnTo, photoRequired = true }: { client: ClientInit; today: string; defaultPrice?: number; returnTo?: string; photoRequired?: boolean }) {
   const [state, action, pending] = useActionState(saveClient, undefined);
   return (
     <form action={action} className="space-y-4">
@@ -50,7 +51,7 @@ export default function ClientForm({ client, today, defaultPrice, returnTo }: { 
         </div>
       </div>
 
-      <ClientFields client={client} today={today} defaultPrice={defaultPrice} />
+      <ClientFields client={client} today={today} defaultPrice={defaultPrice} photoRequired={photoRequired} />
 
       <div className="card space-y-3">
         {client.id && (

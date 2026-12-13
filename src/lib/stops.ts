@@ -30,6 +30,8 @@ export type Stop = {
   /** Set when an owner moved this stop to a specific person for the day. */
   assigned_to: number | null;
   assigned_name: string | null;
+  /** Cache-busting version of the cans photo (served at /crew/photo/:id), or null when there's none. */
+  photo_v: number | null;
 };
 
 /** forUserId: an owner looking at one crew member's run. */
@@ -53,7 +55,8 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
       case when s.status = 'done' then u.name end as done_by,
       coalesce(s.status, 'todo') as status, s.skip_reason, s.note, (s.photo is not null) as has_photo,
       s.created_at as done_at, u.name as worker, s.user_id as worker_id,
-      a.user_id as assigned_to, au.name as assigned_name
+      a.user_id as assigned_to, au.name as assigned_name,
+      case when c.cans_photo is not null then coalesce(extract(epoch from c.cans_photo_at)::bigint, 1) end as photo_v
     from clients c
     left join zones z on z.id = c.zone_id
     left join services s on s.client_id = c.id and s.service_date = ${date} and s.kind = ${kind}
@@ -68,5 +71,5 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
         or a.user_id = ${who}::int
         or (a.user_id is null and c.zone_id in (select zone_id from employee_zones where user_id = ${who}::int)))
     order by c.name`;
-  return rows.map((r) => ({ ...r, done_at: r.done_at ? new Date(r.done_at).toISOString() : null }));
+  return rows.map((r) => ({ ...r, photo_v: r.photo_v == null ? null : Number(r.photo_v), done_at: r.done_at ? new Date(r.done_at).toISOString() : null }));
 }

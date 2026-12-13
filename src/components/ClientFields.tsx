@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { DAYS, MONTHLY_PRICE, PAYMENT_METHODS, money } from "@/lib/util";
 import type { ClientInit } from "./ClientForm";
+import CansPhotoField from "./CansPhotoField";
 
 /** Service + payment fields shared by the client form and the knock form. */
 /** What to ask for once a payment app is picked. Cash and Check need nothing. */
@@ -14,7 +15,7 @@ const HANDLE: Record<string, { label: string; placeholder: string; type: string 
   Other: { label: "How they pay", placeholder: "Details", type: "text" },
 };
 
-export default function ClientFields({ client, today }: { client: ClientInit; today: string; defaultPrice?: number }) {
+export default function ClientFields({ client, today, photoRequired = true }: { client: ClientInit; today: string; defaultPrice?: number; photoRequired?: boolean }) {
   const [method, setMethod] = useState(client.payment_method || "");
   const handle = HANDLE[method];
   return (
@@ -51,6 +52,7 @@ export default function ClientFields({ client, today }: { client: ClientInit; to
           <label className="label">Where are the cans? Gate code, dogs, etc.</label>
           <textarea name="access_notes" className="input" rows={2} defaultValue={client.access_notes || ""} placeholder="Side yard, gate code 1234, friendly dog" />
         </div>
+        <CansPhotoField required={photoRequired && !client.id} existing={!!client.has_cans_photo} />
       </div>
 
 

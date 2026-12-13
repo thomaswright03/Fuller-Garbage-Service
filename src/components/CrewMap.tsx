@@ -81,6 +81,7 @@ export default function CrewMap({ data }: { data: RunData }) {
         <div class="crew-pop-a">${esc(s.address)}</div>
         <div class="crew-pop-n">${esc(s.name)} · ${bins} · ${s.cans} ${s.cans === 1 ? "can" : "cans"}</div>
         ${s.access_notes ? `<div class="crew-pop-note">${esc(s.access_notes)}</div>` : ""}
+        ${s.photo_v ? `<a href="/crew/photo/${s.id}?v=${s.photo_v}" target="_blank" rel="noreferrer" class="crew-pop-photo"><img src="/crew/photo/${s.id}?v=${s.photo_v}" alt="Where the cans are" loading="lazy"/><span>Where the cans are</span></a>` : ""}
         <div class="crew-pop-row">
           <a class="crew-pop-btn" href="${esc(directionsUrl(s))}" target="_blank" rel="noreferrer">Directions</a>
           ${s.status === "todo" ? `<button type="button" class="crew-pop-btn crew-pop-done">Done</button>` : ""}
