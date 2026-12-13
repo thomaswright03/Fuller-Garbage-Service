@@ -45,19 +45,25 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
           </div>
         ) : (
           <>
-            <div className="card podium-stage px-3 sm:px-6 pt-8 pb-0 overflow-hidden">
-              <div className="flex items-end justify-center gap-1.5 sm:gap-3">
+            <div className="card podium-stage relative px-3 sm:px-6 pt-8 pb-0 overflow-hidden">
+              <div className="podium-glow" style={{ animationDelay: `${120 + (podium.length - 1) * 400}ms` }} aria-hidden />
+              <div className="relative flex items-end justify-center gap-1.5 sm:gap-3">
                 {podium.map((p) => {
                   const m = MEDAL[p.place];
                   const mine = p.id === me.id;
+                  // Bars are already there; names land on them lowest place first, gold last.
+                  const order = podium.length - [...podium].sort((a, b) => b.place - a.place).findIndex((x) => x.id === p.id);
+                  const delay = { animationDelay: `${120 + (podium.length - order) * 400}ms` };
                   return (
                     <div key={p.id} className="flex flex-col items-center flex-1 max-w-[11rem] min-w-0">
-                      <div className={`podium-avatar ${m.tone} relative z-10 -mb-7 grid place-items-center h-14 w-14 rounded-full text-base font-semibold`}>{initials(p.name)}</div>
-                      <div className={`podium-block ${m.tone} ${m.height} w-full rounded-t-2xl flex flex-col items-center pt-9 px-2 text-center min-w-0 overflow-hidden ${mine ? "is-me" : ""}`} style={{ animationDelay: `${(3 - p.place) * 110}ms` }}>
-                        <div className="w-full truncate text-sm font-semibold leading-tight">{p.name}</div>
-                        {mine && <div className="text-[11px] font-medium opacity-70">You</div>}
-                        <div className="mt-1.5 text-3xl font-bold num leading-none">{p.signups}</div>
-                        <div className="text-xs opacity-70 mt-0.5">{p.signups === 1 ? "signup" : "signups"}</div>
+                      <div className={`podium-avatar podium-reveal ${m.tone} relative z-10 -mb-7 grid place-items-center h-14 w-14 rounded-full text-base font-semibold`} style={delay}>{initials(p.name)}</div>
+                      <div className={`podium-block ${m.tone} ${m.height} w-full rounded-t-2xl flex flex-col items-center pt-9 px-2 text-center min-w-0 overflow-hidden ${mine ? "is-me" : ""}`}>
+                        <div className="podium-reveal w-full min-w-0" style={delay}>
+                          <div className="w-full truncate text-sm font-semibold leading-tight">{p.name}</div>
+                          {mine && <div className="text-[11px] font-medium opacity-70">You</div>}
+                          <div className="mt-1.5 text-3xl font-bold num leading-none">{p.signups}</div>
+                          <div className="text-xs opacity-70 mt-0.5">{p.signups === 1 ? "signup" : "signups"}</div>
+                        </div>
                       </div>
                     </div>
                   );
