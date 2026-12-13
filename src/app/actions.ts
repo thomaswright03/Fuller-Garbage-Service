@@ -71,9 +71,12 @@ export async function changePassword(_: FormState, f: FormData): Promise<FormSta
 export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   const me = await requireUser();
   const sql = await db();
-  const address = s(f, "address");
   const status = s(f, "status");
-  if (!address) return { error: "Add the address (tap \"Use my location\" or type it)." };
+  let address = s(f, "address");
+  // Map pins are saved by coordinates only; just a new client needs a real address.
+  const pinLat = n(f, "lat"), pinLng = n(f, "lng");
+  if (!address && status !== "client" && pinLat != null && pinLng != null) address = `Pin at ${pinLat.toFixed(5)}, ${pinLng.toFixed(5)}`;
+  if (!address) return { error: status === "client" ? "Type their address to sign them up." : "Tap the house on the map first." };
   if (!status) return { error: "Pick what happened at the door." };
   if (status === "client" && f.has("garbage_day")) {
     if (!s(f, "name")) return { error: "Add their name to sign them up." };

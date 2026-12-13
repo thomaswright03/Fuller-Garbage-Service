@@ -1,6 +1,6 @@
 "use client";
-import { useActionState, useEffect, useRef, useState } from "react";
-import AddressField, { type Pin } from "@/components/AddressField";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import AddressField from "@/components/AddressField";
 import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import ClientFields from "@/components/ClientFields";
 import { saveLead, undoKnock } from "../../actions";
@@ -44,11 +44,11 @@ export default function KnockForm({
   const [status, setStatus] = useState(lead?.status || "");
   const [formKey, setFormKey] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const [pin, setPin] = useState<Pin | null>(null);
   // Full client signup right here, unless this lead was already turned into a client.
   const signup = status === "client" && !(lead?.id && lead?.status === "client");
   const [picked, setPicked] = useState<LatLng | null>(null);
-  const pickSeq = useRef(0);
+  // Map mode: tap the map, pick a dot. Only Come back and New client open the form.
+  const mapMode = !!knocks && !lead?.id;
   const [undo, setUndo] = useState<{ id: number; left: number } | null>(null);
   const [undoMsg, setUndoMsg] = useState("");
 
@@ -66,39 +66,55 @@ export default function KnockForm({
   }
 
   const [warn, setWarn] = useState("");
-  async function pick(p: LatLng) {
-    const key = ++pickSeq.current;
+  function choose(p: LatLng, st: string) {
     const flagged = knocks?.find((k) => k.status === "no_knock" && distKm([k.lat, k.lng], p) < 0.02);
-    setWarn(flagged ? `🚫 Do not knock: ${flagged.address}${flagged.notes ? ` (${flagged.notes})` : ""}` : "");
-    setPicked(p);
-    setPin({ lat: p[0], lng: p[1], key });
-    try {
-      const r = await fetch(`/api/geocode?lat=${p[0]}&lng=${p[1]}`);
-      const j = await r.json();
-      if (key === pickSeq.current) setPin({ lat: p[0], lng: p[1], address: j.address || "", key: key + 0.5 });
-    } catch {
-      if (key === pickSeq.current) setPin({ lat: p[0], lng: p[1], address: "", key: key + 0.5 });
+    setWarn(flagged && st !== "no_knock" ? `🚫 Careful: there's a Do not knock dot right here${flagged.notes ? ` (${flagged.notes})` : ""}` : "");
+    setUndo(null);
+    setUndoMsg("");
+    if (st === "come_back" || st === "client") {
+      setPicked(p);
+      setStatus(st);
+      setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+      return;
     }
+    // Red, gray and black dots save right away, by coordinates only.
+    setPicked(null);
+    setStatus("");
+    const fd = new FormData();
+    fd.set("status", st);
+    fd.set("lat", String(p[0]));
+    fd.set("lng", String(p[1]));
+    startTransition(() => action(fd));
   }
 
   useEffect(() => {
     if (state?.ok && !lead?.id) {
       setStatus("");
-      setPin(null);
       setPicked(null);
       setFormKey((k) => k + 1);
       setUndoMsg("");
       if (state.leadId) setUndo({ id: state.leadId, left: 10 });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (!mapMode) window.scrollTo({ top: 0, behavior: "smooth" });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, lead?.id]);
 
   return (
     <div className="space-y-4">
-    {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onPick={pick} />}
+    {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onChoose={choose} />}
     {warn && <div className="rounded-xl bg-gray-900 text-white p-3 font-semibold">{warn}</div>}
+    {mapMode && pending && !picked && <div className="rounded-xl bg-gray-100 text-gray-800 p-3 font-medium">Saving…</div>}
+    {mapMode && !picked && state?.error && <p className="text-red-700">{state.error}</p>}
+    {mapMode && undo && !picked && (
+      <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium flex items-center justify-between gap-2">
+        <span>✅ {state?.ok}</span>
+        <button type="button" onClick={doUndo} className="btn-secondary py-1.5 px-3 text-sm">Undo ({undo.left})</button>
+      </div>
+    )}
+    {mapMode && undoMsg && !picked && <div className="rounded-xl bg-gray-100 text-gray-800 p-3 font-medium">↩️ {undoMsg}</div>}
+    {(!mapMode || picked) && (
     <form key={formKey} ref={formRef} action={action} className="space-y-4">
-      {undo ? (
+      {mapMode ? null : undo ? (
         <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium flex items-center justify-between gap-2">
           <span>✅ {state?.ok}</span>
           <button type="button" onClick={doUndo} className="btn-secondary py-1.5 px-3 text-sm">Undo ({undo.left})</button>
@@ -108,8 +124,25 @@ export default function KnockForm({
       ) : state?.ok && <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium">✅ {state.ok}</div>}
       {lead?.id && <input type="hidden" name="id" value={lead.id} />}
       <div className="card space-y-4">
-        <AddressField defaultAddress={lead?.address} defaultLat={lead?.lat} defaultLng={lead?.lng} autoLocate={!lead?.id && !knocks} pin={pin} />
-        <div>
+        {mapMode && picked ? (
+          <>
+            <div className="flex items-center justify-between">
+              <h2 className="h2">{status === "client" ? "🟢 New client" : "🟠 Come back"}</h2>
+              <button type="button" className="muted underline" onClick={() => { setPicked(null); setStatus(""); }}>Cancel</button>
+            </div>
+            {status === "client" ? (
+              <AddressField key={picked.join(",")} defaultLat={picked[0]} defaultLng={picked[1]} />
+            ) : (
+              <>
+                <input type="hidden" name="lat" value={picked[0]} />
+                <input type="hidden" name="lng" value={picked[1]} />
+              </>
+            )}
+          </>
+        ) : (
+          <AddressField defaultAddress={lead?.address} defaultLat={lead?.lat} defaultLng={lead?.lng} autoLocate={!lead?.id && !knocks} />
+        )}
+        <div className={mapMode ? "hidden" : ""}>
           <span className="label">What happened?</span>
           <div className="grid grid-cols-2 gap-2">
             {OPTIONS.map((o) => (
@@ -162,6 +195,7 @@ export default function KnockForm({
         {pending ? "Saving…" : signup ? "Sign them up ✅" : "Save knock"}
       </button>
     </form>
+    )}
     </div>
   );
 }
