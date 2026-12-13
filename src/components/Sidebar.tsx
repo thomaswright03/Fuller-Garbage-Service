@@ -58,7 +58,7 @@ export default function Sidebar({ role, name, avatar }: { role: string; name: st
   return (
     <aside className="sidebar hidden md:flex fixed inset-y-0 left-0 w-60 z-[1000] flex-col border-r px-3 pb-3 overflow-y-auto">
       <Link href="/" className="flex items-center gap-2.5 px-2 h-16 shrink-0">
-        <BrandLogo size={34} animate className="drop-shadow-sm" />
+        <BrandLogo size={34} className="drop-shadow-sm" />
         <span className="leading-tight">
           <span className="block text-[0.9rem] font-semibold tracking-tight">The Garbage Service</span>
           <span className="block text-[0.72rem] text-[var(--muted)]">{roleLabel[role] || role}</span>
