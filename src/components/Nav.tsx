@@ -16,9 +16,17 @@ const EMPLOYEE = [
   { href: "/me", label: "Me", icon: "💵" },
 ];
 
-export default function Nav({ owner }: { owner: boolean }) {
+const KNOCKER = [
+  { href: "/knock", label: "Knock", icon: "🚪" },
+  { href: "/comebacks", label: "Come-backs", icon: "🔁" },
+  { href: "/stats", label: "Stats", icon: "📈" },
+  { href: "/money", label: "Money", icon: "💵" },
+  { href: "/pitch", label: "Pitch", icon: "🗣️" },
+];
+
+export default function Nav({ role }: { role: string }) {
   const path = usePathname();
-  const items = owner ? OWNER : EMPLOYEE;
+  const items = role === "owner" ? OWNER : role === "knocker" ? KNOCKER : EMPLOYEE;
   return (
     <nav className="fixed bottom-0 inset-x-0 z-[1000] bg-white border-t border-gray-200 pb-[env(safe-area-inset-bottom)]">
       <ul className="flex max-w-3xl mx-auto">

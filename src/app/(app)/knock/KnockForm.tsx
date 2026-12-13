@@ -3,14 +3,15 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import AddressField, { type Pin } from "@/components/AddressField";
 import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import ClientFields from "@/components/ClientFields";
-import { saveLead } from "../../actions";
-import { addDays, type LatLng } from "@/lib/util";
+import { saveLead, undoKnock } from "../../actions";
+import { addDays, distKm, type LatLng } from "@/lib/util";
 
 const OPTIONS = [
   { v: "client", label: "New client! 🎉", cls: "border-green-600 bg-green-50 text-green-800" },
   { v: "come_back", label: "Come back", cls: "border-amber-500 bg-amber-50 text-amber-800" },
   { v: "not_interested", label: "Not interested", cls: "border-red-500 bg-red-50 text-red-800" },
   { v: "not_home", label: "Nobody home", cls: "border-gray-400 bg-gray-50 text-gray-700" },
+  { v: "no_knock", label: "🚫 Do not knock", cls: "border-gray-900 bg-gray-900 text-white", wide: true },
 ];
 
 export type LeadInit = {
@@ -48,9 +49,27 @@ export default function KnockForm({
   const signup = status === "client" && !(lead?.id && lead?.status === "client");
   const [picked, setPicked] = useState<LatLng | null>(null);
   const pickSeq = useRef(0);
+  const [undo, setUndo] = useState<{ id: number; left: number } | null>(null);
+  const [undoMsg, setUndoMsg] = useState("");
 
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo((u) => (u && u.left > 1 ? { ...u, left: u.left - 1 } : null)), 1000);
+    return () => clearTimeout(t);
+  }, [undo]);
+
+  async function doUndo() {
+    if (!undo) return;
+    const r = await undoKnock(undo.id);
+    setUndo(null);
+    setUndoMsg(r.ok ? "Knock taken back." : r.error || "");
+  }
+
+  const [warn, setWarn] = useState("");
   async function pick(p: LatLng) {
     const key = ++pickSeq.current;
+    const flagged = knocks?.find((k) => k.status === "no_knock" && distKm([k.lat, k.lng], p) < 0.02);
+    setWarn(flagged ? `🚫 Do not knock: ${flagged.address}${flagged.notes ? ` (${flagged.notes})` : ""}` : "");
     setPicked(p);
     setPin({ lat: p[0], lng: p[1], key });
     try {
@@ -68,6 +87,8 @@ export default function KnockForm({
       setPin(null);
       setPicked(null);
       setFormKey((k) => k + 1);
+      setUndoMsg("");
+      if (state.leadId) setUndo({ id: state.leadId, left: 10 });
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, [state, lead?.id]);
@@ -75,8 +96,16 @@ export default function KnockForm({
   return (
     <div className="space-y-4">
     {knocks && <KnockMap knocks={knocks} zones={zones || []} picked={picked} onPick={pick} />}
+    {warn && <div className="rounded-xl bg-gray-900 text-white p-3 font-semibold">{warn}</div>}
     <form key={formKey} ref={formRef} action={action} className="space-y-4">
-      {state?.ok && <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium">✅ {state.ok}</div>}
+      {undo ? (
+        <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium flex items-center justify-between gap-2">
+          <span>✅ {state?.ok}</span>
+          <button type="button" onClick={doUndo} className="btn-secondary py-1.5 px-3 text-sm">Undo ({undo.left})</button>
+        </div>
+      ) : undoMsg ? (
+        <div className="rounded-xl bg-gray-100 text-gray-800 p-3 font-medium">↩️ {undoMsg}</div>
+      ) : state?.ok && <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium">✅ {state.ok}</div>}
       {lead?.id && <input type="hidden" name="id" value={lead.id} />}
       <div className="card space-y-4">
         <AddressField defaultAddress={lead?.address} defaultLat={lead?.lat} defaultLng={lead?.lng} autoLocate={!lead?.id && !knocks} pin={pin} />
@@ -88,7 +117,7 @@ export default function KnockForm({
                 key={o.v}
                 type="button"
                 onClick={() => setStatus(o.v)}
-                className={`rounded-xl border-2 py-4 px-2 font-semibold ${status === o.v ? o.cls + " ring-2 ring-offset-1 ring-current" : "border-gray-200 bg-white text-gray-700"}`}
+                className={`rounded-xl border-2 py-4 px-2 font-semibold ${o.wide ? "col-span-2 py-3" : ""} ${status === o.v ? o.cls + " ring-2 ring-offset-1 ring-current" : "border-gray-200 bg-white text-gray-700"}`}
               >
                 {o.label}
               </button>
@@ -122,7 +151,7 @@ export default function KnockForm({
         </div>
         <div>
           <label className="label">Notes</label>
-          <textarea name="notes" className="input" rows={2} defaultValue={lead?.notes || ""} placeholder="e.g. talk to the wife, home after 5" />
+          <textarea name="notes" className="input" rows={2} defaultValue={lead?.notes || ""} placeholder={status === "no_knock" ? "Why? e.g. No soliciting sign, asked us never to come back" : "e.g. talk to the wife, home after 5"} />
         </div>
       </div>
 

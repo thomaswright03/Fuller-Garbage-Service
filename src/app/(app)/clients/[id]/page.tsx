@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PAYMENT_METHODS, isoDate, money, prettyDate, todayISO } from "@/lib/util";
 import ClientForm from "@/components/ClientForm";
-import { deleteClient, deletePayment, recordPayment } from "../../../actions";
+import { deleteClient, deletePayment, recordPayment, setSignedBy } from "../../../actions";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string }> }) {
   const me = await requireUser();
@@ -16,6 +16,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   if (!c) notFound();
   const payments = owner ? await sql`select * from payments where client_id=${c.id} order by paid_on desc, id desc limit 50` : [];
   const services = await sql`select s.*, u.name as who from services s left join users u on u.id=s.user_id where client_id=${c.id} order by service_date desc, kind limit 12`;
+  const people = owner ? await sql<{ id: number; name: string }[]>`select id, name from users where active or id = ${c.signed_by ?? 0} order by name` : [];
   const paidTotal = payments.reduce((a, p) => a + Number(p.amount), 0);
   const today = todayISO();
 
@@ -50,6 +51,20 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <a className="btn-secondary py-2" target="_blank" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.lat != null ? `${c.lat},${c.lng}` : c.address)}`}>🧭 Directions</a>
         </div>
       </div>
+
+      {owner && (
+        <form action={setSignedBy} className="card flex items-end gap-2">
+          <input type="hidden" name="id" value={c.id} />
+          <div className="flex-1">
+            <label className="label">Signed up by (gets the royalty)</label>
+            <select name="signed_by" defaultValue={c.signed_by ?? ""} className="input py-2">
+              <option value="">Nobody</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          <button className="btn-secondary py-2">Save</button>
+        </form>
+      )}
 
       {owner && (
         <div className="card space-y-3">

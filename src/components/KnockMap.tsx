@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
 import { LEAD_STATUS, type LatLng } from "@/lib/util";
 
-export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null };
+export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null };
 type Zone = { id: number; name: string; color: string; polygon: LatLng[] };
 
 /**

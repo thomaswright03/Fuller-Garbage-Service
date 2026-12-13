@@ -12,7 +12,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
   const { id } = await params;
   const { saved } = await searchParams;
   const sql = await db();
-  const [u] = await sql`select id, name, username, phone, role, pay_type, hourly_rate, per_can_rate, active from users where id=${Number(id)}`;
+  const [u] = await sql`select id, name, username, phone, role, pay_type, hourly_rate, per_can_rate, active, royalty_monthly, knock_goal from users where id=${Number(id)}`;
   if (!u) notFound();
   const zones = await sql<{ id: number; name: string; color: string; flat_rate: number; assigned: boolean; override: number | null }[]>`
     select z.id, z.name, z.color, z.flat_rate, ez.user_id is not null as assigned, ez.flat_rate as override

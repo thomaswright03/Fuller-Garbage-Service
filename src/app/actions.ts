@@ -4,9 +4,10 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { currentUser, endSession, requireOwner, requireUser, startSession } from "@/lib/auth";
+import { currentUser, endSession, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
+import { RELEASE_DAYS } from "@/lib/knocking";
 import { geocode, reassignAllClients, zoneFor } from "@/lib/zones";
-import { todayISO } from "@/lib/util";
+import { addDays, todayISO } from "@/lib/util";
 
 const s = (f: FormData, k: string) => {
   const v = f.get(k);
@@ -19,7 +20,7 @@ const n = (f: FormData, k: string) => {
   return Number.isFinite(x) ? x : null;
 };
 
-export type FormState = { error?: string; ok?: string } | undefined;
+export type FormState = { error?: string; ok?: string; leadId?: number } | undefined;
 
 /* ---------- auth ---------- */
 
@@ -88,12 +89,13 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   let leadId: number;
   if (id) {
     await sql`update leads set address=${address}, lat=${lat}, lng=${lng}, name=${s(f, "name")}, phone=${s(f, "phone")}, email=${s(f, "email")},
-      status=${status}, follow_up_date=${status === "come_back" ? s(f, "follow_up_date") : null}, notes=${s(f, "notes")} where id=${id}`;
+      status=${status}, follow_up_date=${status === "come_back" ? s(f, "follow_up_date") : null}, notes=${s(f, "notes")},
+      owner_id=${status === "come_back" ? (me.role === "owner" ? sql`coalesce(owner_id, ${me.id})` : me.id) : null} where id=${id}`;
     leadId = id;
   } else {
-    const [l] = await sql<{ id: number }[]>`insert into leads (address, lat, lng, name, phone, email, status, follow_up_date, notes, knocked_by)
+    const [l] = await sql<{ id: number }[]>`insert into leads (address, lat, lng, name, phone, email, status, follow_up_date, notes, knocked_by, owner_id)
       values (${address}, ${lat}, ${lng}, ${s(f, "name")}, ${s(f, "phone")}, ${s(f, "email")}, ${status},
-      ${status === "come_back" ? s(f, "follow_up_date") : null}, ${s(f, "notes")}, ${me.id}) returning id`;
+      ${status === "come_back" ? s(f, "follow_up_date") : null}, ${s(f, "notes")}, ${me.id}, ${status === "come_back" ? me.id : null}) returning id`;
     leadId = l.id;
   }
   revalidatePath("/", "layout");
@@ -108,7 +110,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
         weekly_price: n(f, "weekly_price") ?? 0, cans: n(f, "cans") ?? 1,
         access_notes: s(f, "access_notes"), notes: s(f, "notes"),
         start_date: s(f, "start_date") ?? todayISO(), status: "active",
-        zone_id: await zoneFor(lat, lng), lead_id: leadId,
+        zone_id: await zoneFor(lat, lng), lead_id: leadId, signed_by: me.id,
       };
       const [c] = await sql<{ id: number }[]>`insert into clients ${sql(row)} returning id`;
       await sql`update leads set client_id=${c.id} where id=${leadId}`;
@@ -117,8 +119,8 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
     }
     if (!l.client_id) redirect(`/clients/new?lead=${leadId}`);
   }
-  if (id) redirect("/leads");
-  return { ok: "Saved! On to the next door." };
+  if (id) redirect(me.role === "knocker" ? "/comebacks" : "/leads");
+  return { ok: "Saved! On to the next door.", leadId };
 }
 
 export async function deleteLead(f: FormData) {
@@ -155,10 +157,16 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   };
   let clientId = id;
   if (id) {
+    const [old] = await sql<{ status: string; ended_on: string | null }[]>`select status, ended_on::text from clients where id=${id}`;
+    const endedOn = row.status === "cancelled" ? (old?.status === "cancelled" && old.ended_on ? old.ended_on : todayISO()) : null;
+    Object.assign(row, { ended_on: endedOn });
+  }
+  if (id) {
     await sql`update clients set ${sql(row)} where id=${id}`;
   } else {
     const leadId = n(f, "lead_id");
-    const [c] = await sql<{ id: number }[]>`insert into clients ${sql({ ...row, lead_id: leadId })} returning id`;
+    const [lk] = leadId ? await sql<{ knocked_by: number | null }[]>`select knocked_by from leads where id=${leadId}` : [];
+    const [c] = await sql<{ id: number }[]>`insert into clients ${sql({ ...row, lead_id: leadId, signed_by: lk?.knocked_by ?? me.id })} returning id`;
     clientId = c.id;
     if (leadId) await sql`update leads set client_id=${c.id}, status='client' where id=${leadId}`;
     else
@@ -206,8 +214,10 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
   if (dupe) return { error: "That username is taken." };
   const row = {
     name, username, phone: s(f, "phone"),
-    role: s(f, "role") === "owner" ? "owner" : "employee",
-    pay_type: s(f, "pay_type") ?? "per_can",
+    role: ["owner", "knocker"].includes(s(f, "role") ?? "") ? s(f, "role")! : "employee",
+    pay_type: s(f, "role") === "knocker" ? "none" : s(f, "pay_type") ?? "per_can",
+    royalty_monthly: n(f, "royalty_monthly") ?? 0,
+    knock_goal: n(f, "knock_goal") ?? 30,
     hourly_rate: n(f, "hourly_rate") ?? 0,
     per_can_rate: n(f, "per_can_rate") ?? 0,
   };
@@ -248,7 +258,8 @@ export async function addPayout(f: FormData) {
   const sql = await db();
   const amount = n(f, "amount");
   if (!amount) return;
-  await sql`insert into payouts (user_id, amount, paid_on, note) values (${n(f, "user_id")}, ${amount}, ${s(f, "paid_on") ?? todayISO()}, ${s(f, "note")})`;
+  const kind = s(f, "kind") === "royalty" ? "royalty" : "pay";
+  await sql`insert into payouts (user_id, amount, paid_on, note, kind) values (${n(f, "user_id")}, ${amount}, ${s(f, "paid_on") ?? todayISO()}, ${s(f, "note")}, ${kind})`;
   revalidatePath("/", "layout");
 }
 
@@ -305,6 +316,92 @@ export async function toggleService(clientId: number, date: string, kind: "out" 
   } else {
     await sql`delete from services where client_id=${clientId} and service_date=${date} and kind=${kind}`;
   }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/* ---------- door knocking ---------- */
+
+/** Takes back a knock the person just logged (mis-tap). Only their own, only within 5 minutes, never a signed-up client. */
+export async function undoKnock(id: number) {
+  const me = await requireUser();
+  const sql = await db();
+  const r = await sql`delete from leads where id=${id} and knocked_by=${me.id} and client_id is null and created_at > now() - interval '5 minutes' returning id`;
+  revalidatePath("/", "layout");
+  return r.length ? { ok: true } : { error: "Too late to undo. Open the knock to change it." };
+}
+
+/** Takes a come-back house from the shared pool. */
+export async function claimLead(f: FormData) {
+  const me = await requireKnocking();
+  const sql = await db();
+  const id = n(f, "id");
+  await sql`update leads set owner_id=${me.id}, follow_up_date=${todayISO()}
+    where id=${id} and status='come_back'
+      and (owner_id is null or follow_up_date is null or follow_up_date < ${addDays(todayISO(), -RELEASE_DAYS)}::date or ${me.role === "owner"})`;
+  revalidatePath("/", "layout");
+}
+
+/** Owner hands a come-back house to someone (or back to the pool). */
+export async function reassignLead(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  const to = n(f, "owner_id");
+  await sql`update leads set owner_id=${to}, follow_up_date=greatest(coalesce(follow_up_date, ${todayISO()}::date), ${todayISO()}::date) where id=${n(f, "id")}`;
+  revalidatePath("/", "layout");
+}
+
+export async function setKnockGoal(f: FormData) {
+  const me = await requireKnocking();
+  const sql = await db();
+  const goal = Math.max(1, Math.min(500, Math.round(n(f, "goal") ?? 30)));
+  await sql`update users set knock_goal=${goal} where id=${me.id}`;
+  revalidatePath("/", "layout");
+}
+
+export async function savePayoutHandle(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const sql = await db();
+  await sql`update users set payout_method=${s(f, "payout_method")}, payout_handle=${s(f, "payout_handle")} where id=${me.id}`;
+  revalidatePath("/", "layout");
+  return { ok: "Saved." };
+}
+
+export async function setSignedBy(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  await sql`update clients set signed_by=${n(f, "signed_by")} where id=${n(f, "id")}`;
+  revalidatePath("/", "layout");
+}
+
+export async function savePitch(_: FormState, f: FormData): Promise<FormState> {
+  await requireOwner();
+  const sql = await db();
+  const text = s(f, "pitch") ?? "";
+  await sql`insert into settings (key, value) values ('pitch', ${text}) on conflict (key) do update set value = excluded.value`;
+  revalidatePath("/pitch");
+  return { ok: "Pitch sheet saved." };
+}
+
+export async function saveTurf(payload: { id?: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[] }) {
+  await requireOwner();
+  const sql = await db();
+  if (!payload.name?.trim()) return { error: "Give the turf a name." };
+  if (!Array.isArray(payload.polygon) || payload.polygon.length < 3) return { error: "A turf needs at least 3 corners." };
+  const row = { name: payload.name.trim(), color: payload.color || "#2563eb", polygon: sql.json(payload.polygon) };
+  let id = payload.id;
+  if (id) await sql`update turfs set ${sql(row)} where id=${id}`;
+  else [{ id }] = await sql<{ id: number }[]>`insert into turfs ${sql(row)} returning id`;
+  await sql`delete from knocker_turfs where turf_id=${id!}`;
+  for (const uid of payload.employees || []) await sql`insert into knocker_turfs (user_id, turf_id) values (${uid}, ${id!})`;
+  revalidatePath("/", "layout");
+  return { ok: true, id };
+}
+
+export async function deleteTurf(id: number) {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from turfs where id=${id}`;
   revalidatePath("/", "layout");
   return { ok: true };
 }

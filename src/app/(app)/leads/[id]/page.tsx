@@ -11,10 +11,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const sql = await db();
   const [lead] = await sql`select l.*, u.name as knocker from leads l left join users u on u.id=l.knocked_by where l.id=${Number(id)}`;
-  if (!lead || (me.role !== "owner" && lead.knocked_by !== me.id)) notFound();
+  if (!lead || (me.role !== "owner" && lead.knocked_by !== me.id && lead.owner_id !== me.id)) notFound();
   return (
     <div className="space-y-4">
-      <Link href="/leads" className="text-green-700 font-semibold">← Leads</Link>
+      <Link href={me.role === "owner" ? "/leads" : "/comebacks"} className="text-green-700 font-semibold">← {me.role === "owner" ? "Leads" : "Come-backs"}</Link>
       <h1 className="h1">Edit lead</h1>
       <p className="muted">Knocked {prettyDate(lead.created_at)}{lead.knocker ? ` by ${lead.knocker}` : ""}</p>
       {lead.status === "client" && !lead.client_id && (

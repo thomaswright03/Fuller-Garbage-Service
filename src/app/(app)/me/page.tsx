@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireCrew } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PAY_TYPE_LABEL, payroll } from "@/lib/pay";
 import { TZ, money, prettyDate, startOfMonth, startOfWeek, todayISO } from "@/lib/util";
@@ -6,7 +6,7 @@ import { clock, logout } from "../../actions";
 import PasswordForm from "./PasswordForm";
 
 export default async function Me() {
-  const me = await requireUser();
+  const me = await requireCrew();
   const sql = await db();
   const today = todayISO();
   const [week] = await payroll(startOfWeek(today), today, me.id);

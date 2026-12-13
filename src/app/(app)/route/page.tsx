@@ -1,11 +1,11 @@
-import { requireUser } from "@/lib/auth";
+import { requireCrew } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stopsFor } from "@/lib/stops";
 import { addDays, prettyDate, todayISO, weekdayOf } from "@/lib/util";
 import RouteView from "@/components/RouteView";
 
 export default async function RoutePage({ searchParams }: { searchParams: Promise<{ date?: string; kind?: string; zone?: string }> }) {
-  const me = await requireUser();
+  const me = await requireCrew();
   const sp = await searchParams;
   const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : todayISO();
   const kind = sp.kind === "in" ? "in" : "out";

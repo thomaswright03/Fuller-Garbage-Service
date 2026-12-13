@@ -27,7 +27,7 @@ export default async function TeamPage() {
             <li key={u.id}>
               <Link href={`/team/${u.id}`} className={`card flex justify-between gap-2 ${u.active ? "" : "opacity-50"}`}>
                 <div className="min-w-0">
-                  <div className="font-semibold">{u.name} {u.role === "owner" && <span className="pill bg-gray-900 text-white ml-1">owner</span>}{!u.active && <span className="pill bg-gray-200 ml-1">inactive</span>}</div>
+                  <div className="font-semibold">{u.name} {u.role === "owner" && <span className="pill bg-gray-900 text-white ml-1">owner</span>}{u.role === "knocker" && <span className="pill bg-amber-100 text-amber-800 ml-1">knocker</span>}{!u.active && <span className="pill bg-gray-200 ml-1">inactive</span>}</div>
                   <div className="muted">@{u.username} • {PAY_TYPE_LABEL[u.pay_type]} {rate}</div>
                   <div className="muted truncate">Zones: {u.zones || "none"}</div>
                 </div>

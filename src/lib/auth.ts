@@ -8,12 +8,17 @@ export type User = {
   id: number;
   name: string;
   username: string;
-  role: "owner" | "employee";
+  /** owner: has equity, sees everything. knocker: door knocking section only. employee: can crew. */
+  role: "owner" | "knocker" | "employee";
   pay_type: string;
   hourly_rate: number;
   per_can_rate: number;
   active: boolean;
   phone: string | null;
+  knock_goal: number;
+  royalty_monthly: number;
+  payout_method: string | null;
+  payout_handle: string | null;
 };
 
 const COOKIE = "crm_session";
@@ -49,7 +54,7 @@ export async function currentUser(): Promise<User | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
     const sql = await db();
-    const [u] = await sql<User[]>`select id, name, username, role, pay_type, hourly_rate, per_can_rate, active, phone from users where id = ${Number(payload.uid)}`;
+    const [u] = await sql<User[]>`select id, name, username, role, pay_type, hourly_rate, per_can_rate, active, phone, knock_goal, royalty_monthly, payout_method, payout_handle from users where id = ${Number(payload.uid)}`;
     if (!u || !u.active) return null;
     return u;
   } catch {
@@ -68,3 +73,19 @@ export async function requireOwner() {
   if (u.role !== "owner") redirect("/");
   return u;
 }
+
+/** Owners and door knockers. */
+export async function requireKnocking() {
+  const u = await requireUser();
+  if (u.role !== "owner" && u.role !== "knocker") redirect("/");
+  return u;
+}
+
+/** Owners and can crew (everyone but door knockers). */
+export async function requireCrew() {
+  const u = await requireUser();
+  if (u.role === "knocker") redirect("/knock");
+  return u;
+}
+
+export const ROLE_LABEL: Record<string, string> = { owner: "Owner", knocker: "Door knocker", employee: "Can crew" };

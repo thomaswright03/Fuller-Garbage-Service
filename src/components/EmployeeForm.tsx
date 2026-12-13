@@ -2,13 +2,14 @@
 import { useActionState, useState } from "react";
 import { saveEmployee } from "@/app/actions";
 
-type Emp = { id?: number; name?: string; username?: string; phone?: string | null; role?: string; pay_type?: string; hourly_rate?: number; per_can_rate?: number };
+type Emp = { id?: number; name?: string; username?: string; phone?: string | null; role?: string; pay_type?: string; hourly_rate?: number; per_can_rate?: number; royalty_monthly?: number; knock_goal?: number };
 type Zone = { id: number; name: string; color: string; flat_rate: number; assigned: boolean; override: number | null };
 
 export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: Zone[]; isSelf?: boolean }) {
   const [state, action, pending] = useActionState(saveEmployee, undefined);
   const [tab, setTab] = useState<"profile" | "commission">(emp.id ? "commission" : "profile");
   const [payType, setPayType] = useState(emp.pay_type || "per_can");
+  const [role, setRole] = useState(emp.role || "employee");
   const [assigned, setAssigned] = useState<Record<number, boolean>>(Object.fromEntries(zones.map((z) => [z.id, z.assigned])));
 
   return (
@@ -41,8 +42,9 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
         </div>
         <div>
           <label className="label">Access</label>
-          <select name="role" className="input" defaultValue={emp.role || "employee"} disabled={isSelf}>
-            <option value="employee">Employee: sees their route, knocks and pay</option>
+          <select name="role" className="input" value={role} onChange={(e) => setRole(e.target.value)} disabled={isSelf}>
+            <option value="knocker">Door knocker: only the door knocking section</option>
+            <option value="employee">Can crew: their route and pay</option>
             <option value="owner">Owner: sees everything, including money</option>
           </select>
           {isSelf && <input type="hidden" name="role" value="owner" />}
@@ -51,6 +53,20 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
 
       <div className={`space-y-3 ${tab === "commission" ? "" : "hidden"}`}>
         <div className="card space-y-3">
+          <h2 className="h2">🚪 Door knocking</h2>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Royalty ($ per customer per month)</label>
+              <input name="royalty_monthly" inputMode="decimal" className="input" defaultValue={emp.royalty_monthly ?? (emp.id ? 0 : 10)} />
+            </div>
+            <div>
+              <label className="label">Daily door goal</label>
+              <input name="knock_goal" inputMode="numeric" className="input" defaultValue={emp.knock_goal ?? 30} />
+            </div>
+          </div>
+          <p className="muted">They earn the royalty every month for each customer they signed, while that customer is active. Put 0 for no royalty.</p>
+        </div>
+        <div className={`card space-y-3 ${role === "knocker" ? "hidden" : ""}`}>
           <span className="label">How do they get paid?</span>
           {[
             { v: "hourly", t: "Hourly", d: "They clock in and out on their phone." },
@@ -73,7 +89,7 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
           </div>
         </div>
 
-        <div className="card space-y-2">
+        <div className={`card space-y-2 ${role === "knocker" ? "hidden" : ""}`}>
           <h2 className="h2">Zones they work</h2>
           {zones.length === 0 && <p className="muted">No zones yet. Draw them on the Map page.</p>}
           {zones.map((z) => (

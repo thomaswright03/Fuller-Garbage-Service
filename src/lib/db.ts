@@ -133,6 +133,33 @@ create table if not exists payouts (
   note text,
   created_at timestamptz not null default now()
 );
+-- Door knocking section (2026-12-13)
+alter table users add column if not exists knock_goal int not null default 30;
+alter table users add column if not exists royalty_monthly numeric not null default 0;
+alter table users add column if not exists payout_method text;
+alter table users add column if not exists payout_handle text;
+alter table clients add column if not exists signed_by int references users(id) on delete set null;
+alter table clients add column if not exists ended_on date;
+alter table leads add column if not exists owner_id int references users(id) on delete set null;
+alter table payouts add column if not exists kind text not null default 'pay';
+create table if not exists turfs (
+  id serial primary key,
+  name text not null,
+  color text not null default '#2563eb',
+  polygon jsonb not null default '[]',
+  created_at timestamptz not null default now()
+);
+create table if not exists knocker_turfs (
+  user_id int not null references users(id) on delete cascade,
+  turf_id int not null references turfs(id) on delete cascade,
+  primary key (user_id, turf_id)
+);
+create table if not exists settings (
+  key text primary key,
+  value text not null
+);
+update clients c set signed_by = l.knocked_by from leads l where c.signed_by is null and l.client_id = c.id and l.knocked_by is not null;
+update leads set owner_id = knocked_by where owner_id is null and status = 'come_back' and knocked_by is not null;
 `;
 
 export async function db() {

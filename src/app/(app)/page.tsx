@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stopsFor } from "@/lib/stops";
@@ -7,6 +8,7 @@ import { clock } from "../actions";
 
 export default async function Today() {
   const me = await requireUser();
+  if (me.role === "knocker") redirect("/knock");
   const sql = await db();
   const today = todayISO();
   const [outStops, inStops] = await Promise.all([stopsFor(today, "out", me), stopsFor(today, "in", me)]);

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
-import { deleteZone, saveZone } from "@/app/actions";
+import { deleteTurf, deleteZone, saveTurf, saveZone } from "@/app/actions";
 import { LEAD_STATUS } from "@/lib/util";
 
 type Zone = { id: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[]; clients: number };
@@ -10,7 +10,10 @@ type Emp = { id: number; name: string };
 
 const COLORS = ["#16a34a", "#2563eb", "#dc2626", "#9333ea", "#ea580c", "#0891b2", "#db2777", "#65a30d", "#ca8a04", "#475569"];
 
-export default function ZoneMap({ zones, clients, leads, employees }: { zones: Zone[]; clients: Pin[]; leads: Pin[]; employees: Emp[] }) {
+/** Service zones (mode "zone") or door knocking turf (mode "turf": no pay rate, assigned to knockers, knocks shown). */
+export default function ZoneMap({ zones, clients, leads, employees, mode = "zone" }: { zones: Zone[]; clients: Pin[]; leads: Pin[]; employees: Emp[]; mode?: "zone" | "turf" }) {
+  const turf = mode === "turf";
+  const word = turf ? "turf" : "zone";
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const LRef = useRef<typeof L | null>(null);
@@ -19,7 +22,7 @@ export default function ZoneMap({ zones, clients, leads, employees }: { zones: Z
   const [drawing, setDrawing] = useState(false);
   const [points, setPoints] = useState<[number, number][]>([]);
   const [editing, setEditing] = useState<Partial<Zone> | null>(null);
-  const [showLeads, setShowLeads] = useState(false);
+  const [showLeads, setShowLeads] = useState(mode === "turf");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const drawingRef = useRef(false);
@@ -141,7 +144,7 @@ export default function ZoneMap({ zones, clients, leads, employees }: { zones: Z
   async function save() {
     if (!editing) return;
     setBusy(true);
-    const r = await saveZone({
+    const r = await (turf ? saveTurf : saveZone)({
       id: editing.id,
       name: editing.name || "",
       color: editing.color || "#16a34a",
@@ -155,9 +158,9 @@ export default function ZoneMap({ zones, clients, leads, employees }: { zones: Z
   }
   async function remove() {
     if (!editing?.id) return;
-    if (!window.confirm(`Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
+    if (!window.confirm(turf ? `Delete turf "${editing.name}"?` : `Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
     setBusy(true);
-    await deleteZone(editing.id);
+    await (turf ? deleteTurf : deleteZone)(editing.id);
     setBusy(false);
     cancel();
   }
@@ -176,7 +179,7 @@ export default function ZoneMap({ zones, clients, leads, employees }: { zones: Z
 
       {drawing && (
           <div className="card space-y-2 border-green-600">
-            <p className="text-sm font-medium">Tap the map to drop each corner of the zone ({points.length} so far).</p>
+            <p className="text-sm font-medium">Tap the map to drop each corner of the {word} ({points.length} so far).</p>
             <div className="flex gap-2">
               <button className="btn-secondary flex-1 py-2" onClick={() => setPoints((p) => p.slice(0, -1))} disabled={!points.length}>Undo</button>
               <button className="btn-secondary flex-1 py-2" onClick={cancel}>Cancel</button>
@@ -188,16 +191,16 @@ export default function ZoneMap({ zones, clients, leads, employees }: { zones: Z
 
       {!drawing && !editing && (
         <div className="flex gap-2">
-          <button onClick={startNew} className="btn-primary flex-1">+ Draw a zone</button>
+          <button onClick={startNew} className="btn-primary flex-1">+ Draw a {word}</button>
           <button onClick={() => setShowLeads((s) => !s)} className="btn-secondary flex-1">{showLeads ? "Hide" : "Show"} door knocks</button>
         </div>
       )}
 
       {!drawing && editing && (
         <div className="card space-y-3">
-          <h2 className="h2">{editing.id ? "Edit zone" : "New zone"}</h2>
+          <h2 className="h2">{editing.id ? `Edit ${word}` : `New ${word}`}</h2>
           <div>
-            <label className="label">Zone name</label>
+            <label className="label">{turf ? "Turf name" : "Zone name"}</label>
             <input className="input" value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Maple Ridge" />
           </div>
           <div>
@@ -208,13 +211,13 @@ export default function ZoneMap({ zones, clients, leads, employees }: { zones: Z
               ))}
             </div>
           </div>
-          <div>
+          <div className={turf ? "hidden" : ""}>
             <label className="label">Flat zone rate ($ per week to the worker)</label>
             <input className="input" inputMode="decimal" value={editing.flat_rate ?? ""} onChange={(e) => setEditing({ ...editing, flat_rate: e.target.value as unknown as number })} />
             <p className="muted mt-1">Used for workers on the flat zone rate. You can change it per person on their commission tab.</p>
           </div>
           <div>
-            <span className="label">Who works this zone?</span>
+            <span className="label">{turf ? "Who knocks here?" : "Who works this zone?"}</span>
             {employees.length === 0 && <p className="muted">Add employees on the Team page first.</p>}
             <div className="flex flex-wrap gap-2">
               {employees.map((emp) => {
@@ -232,27 +235,27 @@ export default function ZoneMap({ zones, clients, leads, employees }: { zones: Z
               })}
             </div>
           </div>
-          {editing.id && <p className="muted">{editing.clients} clients in this zone.</p>}
+          {editing.id && !turf && <p className="muted">{editing.clients} clients in this zone.</p>}
           {err && <p className="text-red-700 text-sm">{err}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-secondary" onClick={redraw}>Redraw shape</button>
             <button className="btn-secondary" onClick={cancel}>Cancel</button>
             {editing.id && <button className="btn-danger" onClick={remove} disabled={busy}>Delete</button>}
-            <button className={`btn-primary ${editing.id ? "" : "col-span-2"}`} onClick={save} disabled={busy}>{busy ? "Saving…" : "Save zone"}</button>
+            <button className={`btn-primary ${editing.id ? "" : "col-span-2"}`} onClick={save} disabled={busy}>{busy ? "Saving…" : `Save ${word}`}</button>
           </div>
         </div>
       )}
 
       {!drawing && !editing && (
         <div className="card">
-          <h2 className="h2">Zones</h2>
-          {zones.length === 0 && <p className="muted mt-1">No zones yet. Tap &quot;Draw a zone&quot;, then tap the corners of a neighborhood.</p>}
+          <h2 className="h2">{turf ? "Turf" : "Zones"}</h2>
+          {zones.length === 0 && <p className="muted mt-1">No {word}s yet. Tap &quot;Draw a {word}&quot;, then tap the corners of a neighborhood.</p>}
           <ul className="divide-y mt-1">
             {zones.map((z) => (
               <li key={z.id}>
                 <button className="w-full flex justify-between items-center py-3 text-left" onClick={() => { setEditing({ ...z }); mapRef.current?.fitBounds(LRef.current!.latLngBounds(z.polygon), { padding: [30, 30] }); }}>
                   <span className="flex items-center gap-2"><span className="h-4 w-4 rounded-full" style={{ background: z.color }} />{z.name}</span>
-                  <span className="muted">{z.clients} clients • {employees.filter((e) => z.employees.includes(e.id)).map((e) => e.name.split(" ")[0]).join(", ") || "nobody assigned"}</span>
+                  <span className="muted">{turf ? "" : `${z.clients} clients • `}{employees.filter((e) => z.employees.includes(e.id)).map((e) => e.name.split(" ")[0]).join(", ") || "nobody assigned"}</span>
                 </button>
               </li>
             ))}
