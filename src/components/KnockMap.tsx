@@ -4,7 +4,7 @@ import type * as L from "leaflet";
 import { LEAD_STATUS, type LatLng } from "@/lib/util";
 import { dotSvg } from "@/lib/dotIcons";
 
-export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null };
+export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null; knocker?: string | null; knocked_on?: string | null };
 type Zone = { id: number; name: string; color: string; polygon: LatLng[] };
 
 /** The 5 dots you can drop on a house, in the order they show when you tap the map. */
@@ -84,7 +84,13 @@ export default function KnockMap({
       const linkText = k.status === "client" && !k.client_id ? "Finish signup →" : k.client_id ? "Open customer →" : "Change this knock →";
       const title = k.address.startsWith("Pin at ") ? (k.name ? esc(k.name) : s?.label || "Knock") : esc(k.address);
       Lm.marker([k.lat, k.lng], { icon: Lm.divIcon({ className: "", html: dotSvg(k.status, 22), iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -10] }) })
-        .bindPopup(`<b>${title}</b><br>${s?.label || ""}${k.name && !k.address.startsWith("Pin at ") ? ` • ${esc(k.name)}` : ""}<br><a href="${link}" style="font-weight:600">${linkText}</a>`)
+        .bindPopup(
+          `<b>${title}</b><br>${s?.label || ""}${k.name && !k.address.startsWith("Pin at ") ? ` • ${esc(k.name)}` : ""}` +
+          (k.notes ? `<div style="margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#f3f5f8;color:#1f2937;white-space:pre-wrap;overflow-wrap:anywhere;max-height:8.5em;overflow-y:auto;line-height:1.4">${esc(k.notes)}</div>` : "") +
+          (k.knocker || k.knocked_on ? `<div style="color:#6b7686;font-size:11px;margin-top:2px">${[k.knocker ? esc(k.knocker) : "", k.knocked_on ? esc(k.knocked_on) : ""].filter(Boolean).join(" · ")}</div>` : "") +
+          `<a href="${link}" style="font-weight:600;display:inline-block;margin-top:4px">${linkText}</a>`,
+          { maxWidth: 260 },
+        )
         .addTo(layer);
     });
   }, [ready, knocks]);

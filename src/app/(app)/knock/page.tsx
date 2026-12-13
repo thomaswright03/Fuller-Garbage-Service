@@ -10,8 +10,10 @@ export default async function KnockPage() {
   const sql = await db();
   const today = todayISO();
   const knocks = await sql`
-    select id, lat, lng, address, status, client_id, name, case when status = 'no_knock' then notes end as notes from leads
-    where lat is not null order by created_at desc limit 3000`;
+    select l.id, l.lat, l.lng, l.address, l.status, l.client_id, l.name, l.notes,
+      u.name as knocker, to_char((l.created_at at time zone ${TZ})::date, 'Mon FMDD') as knocked_on
+    from leads l left join users u on u.id = l.knocked_by
+    where l.lat is not null order by l.created_at desc limit 3000`;
   // Knockers see their own turf outlined; owners see every turf.
   const zones = me.role === "owner"
     ? await sql`select id, name, color, polygon from turfs`
