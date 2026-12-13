@@ -4,8 +4,9 @@ import { PAY_TYPE_LABEL, payroll } from "@/lib/pay";
 import { TZ, money, prettyDate, startOfMonth, startOfWeek, todayISO } from "@/lib/util";
 import { clock, logout } from "../../actions";
 import PasswordForm from "./PasswordForm";
+import KnockStatsSection from "@/components/KnockStatsSection";
 
-export default async function Me() {
+export default async function Me({ searchParams }: { searchParams: Promise<{ u?: string }> }) {
   const me = await requireCrew();
   const sql = await db();
   const today = todayISO();
@@ -22,6 +23,7 @@ export default async function Me() {
   return (
     <div className="space-y-4">
       <h1 className="h1">{me.name}</h1>
+      {me.role === "owner" && <KnockStatsSection me={me} u={(await searchParams).u} basePath="/me" />}
       {me.pay_type !== "none" && (
         <div className="card">
           <h2 className="h2">My pay</h2>

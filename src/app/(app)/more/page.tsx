@@ -4,7 +4,7 @@ import { requireOwner } from "@/lib/auth";
 import { logout } from "../../actions";
 
 const KNOCKING = [
-  { href: "/stats", icon: "chart", t: "Knocking stats", d: "Goals, stats for anyone, and the leaderboard" },
+  { href: "/leaderboard", icon: "trophy", t: "Leaderboard", d: "Who's knocking the most doors and signing the most" },
   { href: "/money", icon: "dollar", t: "Royalties", d: "What each knocker has earned, and record payouts" },
   { href: "/turf", icon: "map", t: "Turf", d: "Draw neighborhoods and give them to knockers" },
 ];

@@ -23,7 +23,7 @@ export default async function KnockPage() {
   const [lastPrice] = await sql<{ monthly_price: number }[]>`select monthly_price from clients order by id desc limit 1`;
   return (
     <div className="knock-full space-y-2">
-      <Link href="/stats" className="card flex items-center justify-between py-2 text-sm font-medium">
+      <Link href={me.role === "owner" ? "/me" : "/money"} className="card flex items-center justify-between py-2 text-sm font-medium">
         <span className="flex items-center gap-2 text-[var(--text-2)]"><Icon name="door" size={17} className="text-[var(--muted)]" />Doors knocked today</span>
         <span className="text-lg font-semibold num text-[var(--accent-text)]">{doorsToday}</span>
       </Link>

@@ -6,6 +6,7 @@ import { royaltiesFor } from "@/lib/knocking";
 import { money, prettyDate, todayISO } from "@/lib/util";
 import PayoutHandleForm from "@/components/PayoutHandleForm";
 import PasswordForm from "../me/PasswordForm";
+import KnockStatsSection from "@/components/KnockStatsSection";
 import { addPayout, logout } from "../../actions";
 
 type Person = { id: number; name: string; royalty_monthly: number; payout_method: string | null; payout_handle: string | null };
@@ -66,7 +67,9 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="space-y-4">
       {owner && <Link href="/money" className="back-link"><Icon name="arrowLeft" size={15} />Royalties</Link>}
-      <h1 className="h1">{self ? "My money" : who.name}</h1>
+      <h1 className="h1">{self ? (owner ? "My money" : me.name) : who.name}</h1>
+      {self && !owner && <KnockStatsSection me={me} basePath="/money" />}
+      {self && !owner && <h2 className="h2 pt-2">My money</h2>}
       <div className="card">
         <p className="muted">{money(who.royalty_monthly)} a month for every active customer {self ? "you" : "they"} signed.</p>
         <div className="grid grid-cols-3 text-center mt-3">
