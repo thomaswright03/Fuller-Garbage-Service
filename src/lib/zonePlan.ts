@@ -13,12 +13,19 @@ import { distKm, pointInPolygon, type LatLng } from "./util";
 
 export type PlanPoint = { id: number; lat: number; lng: number; day: string | null; address: string };
 export type FixedZone = { id: number; name: string; polygon: LatLng[]; day: string | null; members: LatLng[] };
-export type PlanOpts = { cap: number; maxMiles: number; minSize: number; barriers: LatLng[][]; streets: Record<string, LatLng[][]> };
+export type PlanOpts = {
+  cap: number; maxMiles: number; minSize: number; barriers: LatLng[][]; streets: Record<string, LatLng[][]>;
+  /** Stop after step 1 and return the houses still free to zone (used to hand them to OR-Tools). */
+  freeOnly?: boolean;
+  /** Zones worked out elsewhere (OR-Tools): house ids per zone, plus houses it left out. Skips steps 2-4. */
+  preset?: { runs: number[][]; unplaced: { id: number; reason: string }[] };
+};
 export type PlannedZone = { key: string; name: string; day: string; ids: number[]; polygon: LatLng[]; lines: LatLng[][]; span: number; streets: string[] };
 export type PlanResult = {
   zones: PlannedZone[];
   joins: { zoneId: number; zoneName: string; ids: number[] }[];
   needs: { id: number; reason: string }[];
+  free?: number[];
 };
 
 const mi = (a: LatLng, b: LatLng) => distKm(a, b) * 0.621371;
@@ -140,9 +147,15 @@ export function planZones(points: PlanPoint[], fixed: FixedZone[], opts: PlanOpt
     else { z.members.push(ll(p)); joins.set(z.id, [...(joins.get(z.id) || []), p.id]); }
   }
 
-  // 2. Runs: one street, one day, houses in number order, cut at gaps, major roads, the cap and the distance limit.
+  if (opts.freeOnly) return { zones: [], joins: [], needs, free: free.map((p) => p.id) };
   type Run = { day: string; members: P[] };
   let runs: Run[] = [];
+  if (opts.preset) {
+    const byId = new Map(free.map((p) => [p.id, p]));
+    runs = opts.preset.runs.map((ids) => ids.map((id) => byId.get(id)).filter((p): p is P => !!p)).filter((m) => m.length).map((m) => ({ day: m[0].day!, members: m }));
+    needs.push(...opts.preset.unplaced.filter((u) => byId.has(u.id)));
+  } else {
+  // 2. Runs: one street, one day, houses in number order, cut at gaps, major roads, the cap and the distance limit.
   const byStreet = new Map<string, P[]>();
   for (const p of free) {
     const k = `${p.day}|${skey(p.street)}`;
@@ -209,6 +222,7 @@ export function planZones(points: PlanPoint[], fixed: FixedZone[], opts: PlanOpt
     }
   }
   runs = keep;
+  }
 
   // 5. Name by main street and house numbers, e.g. "Exeter Blvd 4802–5130 +1".
   runs.sort((a, b) => DAY_ORDER.indexOf(a.day) - DAY_ORDER.indexOf(b.day) || centroid(a.members.map(ll))[1] - centroid(b.members.map(ll))[1]);

@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { execFile } from "node:child_process";
+import path from "node:path";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { planZones, type FixedZone, type PlanPoint, type PlanResult } from "@/lib/zonePlan";
@@ -23,7 +25,12 @@ export type Preview = {
   needPins: { lat: number; lng: number; reason: string }[];
   considered: number;
   error?: string;
+  method: Method;
+  runs: number[][];
+  unplaced: { id: number; reason: string }[];
+  seconds: number;
 };
+export type Method = "street" | "ortools";
 
 const clamp = (n: number, lo: number, hi: number, d: number) => (Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d);
 const miles = (a: LatLng, b: LatLng) => distKm(a, b) * 0.621371;
@@ -72,7 +79,19 @@ export async function addTestCustomers(count: number, radiusMiles: number, onKno
   return { ok: `Added ${rows.length} test customers at real houses${onKnockStreets ? " on the knock streets" : ""}${rows.length < n ? ` (only ${rows.length} houses were left)` : ""}.` };
 }
 
-async function buildPlan(p: TestParams): Promise<{ plan: PlanResult; byId: Map<number, PlanPoint>; testZoneIds: number[] }> {
+/** Google OR-Tools (tools/zoning/zone.py, run with its own Python venv). Returns house ids per zone and who it left out. */
+function runOrTools(input: unknown): Promise<{ zones: { day: string; ids: number[] }[]; unplaced: { id: number; reason: string }[] }> {
+  const dir = path.join(process.cwd(), "tools", "zoning");
+  return new Promise((resolve, reject) => {
+    const child = execFile(path.join(dir, ".venv", "bin", "python"), ["-I", path.join(dir, "zone.py")], { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }, (err, out, errOut) => {
+      if (err) return reject(new Error(`OR-Tools didn't finish: ${errOut?.toString().slice(-300) || err.message}`));
+      try { resolve(JSON.parse(out.toString())); } catch { reject(new Error("OR-Tools sent back something unreadable.")); }
+    });
+    child.stdin?.end(JSON.stringify(input));
+  });
+}
+
+async function buildPlan(p: TestParams, method: Method = "street", preset?: Preview["runs"] | null, presetUnplaced?: Preview["unplaced"]): Promise<{ plan: PlanResult; byId: Map<number, PlanPoint>; testZoneIds: number[] }> {
   const sql = await db();
   const testZones = await sql<{ id: number }[]>`select id from zones where notes = any(${TEST_TAGS})`;
   const testZoneIds = testZones.map((z) => z.id);
@@ -93,16 +112,27 @@ async function buildPlan(p: TestParams): Promise<{ plan: PlanResult; byId: Map<n
   const barriers = (barriersFile.lines as unknown as { pts: LatLng[] }[]).map((l) => l.pts);
   const streets: Record<string, LatLng[][]> = {};
   for (const [k, v] of Object.entries(streetsFile.streets as unknown as Record<string, LatLng[][]>)) streets[k.toLowerCase()] = [...(streets[k.toLowerCase()] || []), ...v];
-  const plan = planZones(pts, fixed, { cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers, streets });
+  const base = { cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers, streets };
+  let plan: PlanResult;
+  if (preset) {
+    plan = planZones(pts, fixed, { ...base, preset: { runs: preset, unplaced: presetUnplaced || [] } });
+  } else if (method === "ortools") {
+    const free = new Set(planZones(pts, fixed, { ...base, freeOnly: true }).free);
+    const r = await runOrTools({ houses: pts.filter((x) => free.has(x.id)).map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, day: x.day })), cap: p.cap, maxMiles: p.maxMiles, minSize: p.minSize, barriers, timeLimit: 6 });
+    plan = planZones(pts, fixed, { ...base, preset: { runs: r.zones.map((z) => z.ids), unplaced: r.unplaced } });
+  } else plan = planZones(pts, fixed, base);
   return { plan, byId: new Map(pts.map((x) => [x.id, x])), testZoneIds };
 }
 
 const norm = (p: TestParams): TestParams => ({ cap: clamp(Math.round(p.cap), 1, 500, 20), maxMiles: clamp(p.maxMiles, 0.05, 5, 0.5), minSize: clamp(Math.round(p.minSize), 1, 50, 3), includeReal: !!p.includeReal });
 
-export async function previewZoning(params: TestParams): Promise<Preview> {
+export async function previewZoning(params: TestParams, method: Method = "street"): Promise<Preview> {
   await requireOwner();
   const p = norm(params);
-  const { plan, byId } = await buildPlan(p);
+  const t0 = Date.now();
+  let built;
+  try { built = await buildPlan(p, method); } catch (e) { return { zones: [], joins: [], needs: [], needPins: [], considered: 0, method, runs: [], unplaced: [], seconds: 0, error: (e as Error).message }; }
+  const { plan, byId } = built;
   const reasons: Record<string, number> = {};
   for (const n of plan.needs) reasons[n.reason] = (reasons[n.reason] || 0) + 1;
   return {
@@ -111,13 +141,20 @@ export async function previewZoning(params: TestParams): Promise<Preview> {
     needs: Object.entries(reasons).map(([reason, n]) => ({ reason, n })).sort((a, b) => b.n - a.n),
     needPins: plan.needs.map((n) => ({ lat: byId.get(n.id)!.lat, lng: byId.get(n.id)!.lng, reason: n.reason })),
     considered: byId.size,
+    method,
+    runs: plan.zones.map((z) => z.ids),
+    unplaced: plan.needs,
+    seconds: +((Date.now() - t0) / 1000).toFixed(1),
   };
 }
 
-export async function applyZoning(params: TestParams): Promise<{ ok?: string; error?: string }> {
+export async function applyZoning(params: TestParams, preview?: { runs: number[][]; unplaced: { id: number; reason: string }[] } | null): Promise<{ ok?: string; error?: string }> {
   await requireOwner();
   const p = norm(params);
-  const { plan, testZoneIds } = await buildPlan(p);
+  const { plan, testZoneIds } = await buildPlan(p, "street", preview?.runs, preview?.unplaced);
+  // A previewed plan (OR-Tools) is checked against the rules again before it's saved.
+  const bad = plan.zones.find((z) => z.ids.length > p.cap || z.span > p.maxMiles + 0.005);
+  if (bad) return { error: `${bad.name} breaks the rules (${bad.ids.length} houses, ${bad.span} mi). Run zoning again.` };
   const sql = await db();
   await sql.begin(async (tx) => {
     await tx`update clients set zone_id = null where zone_id = any(${testZoneIds})`;

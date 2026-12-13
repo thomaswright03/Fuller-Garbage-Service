@@ -3,7 +3,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "./Icon";
 import ZonesOverviewMap from "./ZonesOverviewMap";
-import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, type Preview } from "@/app/zoneTest";
+import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, type Method, type Preview } from "@/app/zoneTest";
 
 /**
  * Test zoning: drop random customers on real Arcadia houses, let "Suggest zones" group them with the
@@ -17,7 +17,18 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
   const [count, setCount] = useState(100);
   const [radius, setRadius] = useState(1);
   const [rules, setRules] = useState({ cap, maxMiles, minSize: 3, includeReal: false });
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [previews, setPreviews] = useState<Partial<Record<Method, Preview>>>({});
+  const [method, setMethod] = useState<Method>("street");
+  const preview = previews[method] || null;
+  const setPreview = (p: null) => { void p; setPreviews({}); };
+  const [running, setRunning] = useState<Method | null>(null);
+  const run = (m: Method) => start(async () => { setMsg(null); setRunning(m); const r = await previewZoning(rules, m); setRunning(null); if (r.error) setMsg({ error: r.error }); setPreviews((x) => ({ ...x, [m]: r })); setMethod(m); });
+  const stats = (p?: Preview) => {
+    if (!p) return null;
+    const f = p.zones.map((z) => z.n), placedN = f.reduce((a, b) => a + b, 0) + p.joins.reduce((a, j) => a + j.n, 0);
+    return { zones: p.zones.length, placed: `${placedN} / ${p.considered}`, sizes: f.length ? `${Math.min(...f)} / ${(f.reduce((a, b) => a + b, 0) / f.length).toFixed(1)} / ${Math.max(...f)}` : "–", span: f.length ? `${(p.zones.reduce((a, z) => a + z.span, 0) / f.length).toFixed(2)} mi` : "–", need: p.needs.reduce((a, n) => a + n.n, 0), full: p.zones.filter((z) => z.n >= rules.cap).length, secs: `${p.seconds}s` };
+  };
+  const cmp = { street: stats(previews.street), ortools: stats(previews.ortools) };
   const [alsoDemo, setAlsoDemo] = useState(false);
   const [onStreets, setOnStreets] = useState(true);
   const [editStreets, setEditStreets] = useState(false);
@@ -80,11 +91,32 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
           <label className="text-xs text-[var(--muted)]">Max customers<input type="number" min={1} max={500} className="input w-20 py-1.5" value={rules.cap} onChange={(e) => setRules({ ...rules, cap: num(e.target.value, cap) })} /></label>
           <label className="text-xs text-[var(--muted)]">Max miles across<input type="number" min={0.05} max={5} step={0.05} className="input w-20 py-1.5" value={rules.maxMiles} onChange={(e) => setRules({ ...rules, maxMiles: num(e.target.value, maxMiles) })} /></label>
           <label className="text-xs text-[var(--muted)]">Smallest zone<input type="number" min={1} max={50} className="input w-20 py-1.5" value={rules.minSize} onChange={(e) => setRules({ ...rules, minSize: num(e.target.value, 3) })} /></label>
-          <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => start(async () => { setMsg(null); setPreview(await previewZoning(rules)); })}>{pending ? "Working…" : "Run zoning"}</button>
+          <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => run("street")}>{running === "street" ? "Working…" : "Run zoning (street)"}</button>
+          <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => run("ortools")}>{running === "ortools" ? "OR-Tools thinking (~10s)…" : "Run zoning (OR-Tools)"}</button>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>
         <p className="text-xs text-[var(--muted)]">Builds zones street by street: each street&apos;s houses in order, cut into stretches of up to the max, then short stretches joined to nearby streets with the same pickup day. Zones never cross Camelback, Indian School, 44th, 52nd, 56th St or the canals. Houses inside an existing zone can only join that zone.</p>
       </div>
+
+      {(cmp.street || cmp.ortools) && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Which result to show">
+            {(["street", "ortools"] as Method[]).filter((m) => previews[m]).map((m) => (
+              <button key={m} type="button" role="tab" aria-selected={method === m} onClick={() => setMethod(m)} className={`pill text-xs font-semibold ${method === m ? "bg-[var(--accent)] text-white" : "bg-[var(--surface-2,rgba(0,0,0,.05))]"}`}>Show {m === "street" ? "street method" : "OR-Tools"}</button>
+            ))}
+          </div>
+          {cmp.street && cmp.ortools && (
+            <div className="overflow-x-auto"><table className="w-full text-sm">
+              <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3">Same 100 houses, same rules</th><th className="pr-3">Street method</th><th>OR-Tools</th></tr></thead>
+              <tbody>
+                {([["Zones made", "zones"], ["Placed", "placed"], ["Smallest / average / biggest", "sizes"], ["Full zones (at the max)", "full"], ["Average end to end", "span"], ["Need a zone", "need"], ["Time to run", "secs"]] as const).map(([label, k]) => (
+                  <tr key={k} className="border-t border-[var(--border)]"><td className="py-1.5 pr-3 text-[var(--muted)]">{label}</td><td className="pr-3 num font-medium">{cmp.street![k]}</td><td className="num font-medium">{cmp.ortools![k]}</td></tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+        </div>
+      )}
 
       {preview && (
         <div className="space-y-3">
@@ -113,7 +145,7 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
               <ul className="list-disc pl-5">{preview.needs.map((n) => <li key={n.reason}>{n.n} · {n.reason}</li>)}</ul></div>
           )}
           <div className="flex gap-2">
-            <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => act(() => applyZoning(rules), () => setPreview(null))}>Apply</button>
+            <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => act(() => applyZoning(rules, method === "ortools" ? { runs: preview.runs, unplaced: preview.unplaced } : null), () => setPreview(null))}>Apply {method === "ortools" ? "OR-Tools" : "street"} zones</button>
             <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => setPreview(null)}>Discard</button>
           </div>
           <p className="text-xs text-[var(--muted)]">Apply replaces the earlier test zones with these.{rules.includeReal ? " Real customers without a zone get placed too." : " Only test customers are placed."}</p>
