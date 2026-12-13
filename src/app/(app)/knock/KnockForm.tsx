@@ -15,6 +15,16 @@ const OPTIONS = [
   { v: "no_knock", label: "🚫 Do not knock", cls: "border-gray-900 bg-gray-900 text-white", wide: true },
 ];
 
+/** These knocks need a note about what happened at the door. */
+export const NOTE_REQUIRED = ["not_interested", "come_back", "interested", "client", "no_knock"];
+const HEADER: Record<string, string> = {
+  not_interested: "❌ Not interested",
+  come_back: "🟠 Come back",
+  interested: "✅ Interested",
+  client: "🔵 New customer",
+  no_knock: "⛔ Do not knock",
+};
+
 export type LeadInit = {
   id?: number;
   address?: string;
@@ -43,6 +53,8 @@ export default function KnockForm({
 }) {
   const [state, action, pending] = useActionState(saveLead, undefined);
   const [status, setStatus] = useState(lead?.status || "");
+  const [note, setNote] = useState(lead?.notes || "");
+  const needNote = NOTE_REQUIRED.includes(status);
   const [formKey, setFormKey] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   // Full client signup right here, unless this lead was already turned into a client.
@@ -72,13 +84,14 @@ export default function KnockForm({
     setWarn(flagged && st !== "no_knock" ? `🚫 Careful: there's a Do not knock dot right here${flagged.notes ? ` (${flagged.notes})` : ""}` : "");
     setUndo(null);
     setUndoMsg("");
-    if (st === "come_back" || st === "client") {
+    if (NOTE_REQUIRED.includes(st)) {
       setPicked(p);
       setStatus(st);
+      setNote("");
       setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
       return;
     }
-    // Red, green, gray and black dots save right away, by coordinates only.
+    // Not home saves right away, by coordinates only.
     setPicked(null);
     setStatus("");
     const fd = new FormData();
@@ -91,6 +104,7 @@ export default function KnockForm({
   useEffect(() => {
     if (state?.ok && !lead?.id) {
       setStatus("");
+      setNote("");
       setPicked(null);
       setFormKey((k) => k + 1);
       setUndoMsg("");
@@ -128,7 +142,7 @@ export default function KnockForm({
         {mapMode && picked ? (
           <>
             <div className="flex items-center justify-between">
-              <h2 className="h2">{status === "client" ? "🔵 New customer" : "🟠 Come back"}</h2>
+              <h2 className="h2">{HEADER[status] || "Knock"}</h2>
               <button type="button" className="muted underline" onClick={() => { setPicked(null); setStatus(""); }}>Cancel</button>
             </div>
             {status === "client" ? (
@@ -168,6 +182,20 @@ export default function KnockForm({
       </div>
 
       <div className="card space-y-3">
+        {needNote && (
+          <div>
+            <label className="label">What happened? (required)</label>
+            <textarea
+              name="notes"
+              className="input"
+              rows={3}
+              required
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={status === "no_knock" ? "Why? e.g. No soliciting sign, asked us never to come back" : status === "not_interested" ? "e.g. Already has a service, says they do it themselves" : status === "client" ? "e.g. Signed up on the spot, wants cans on the side yard" : "e.g. Talked to the husband, wife decides, home after 5"}
+            />
+          </div>
+        )}
         {status === "client" ? <h2 className="h2">Their info</h2> : <div className="muted">Optional</div>}
         <div>
           <label className="label">Name</label>
@@ -183,16 +211,18 @@ export default function KnockForm({
             <input name="email" type="email" className="input" defaultValue={lead?.email || ""} autoComplete="off" />
           </div>
         </div>
-        <div>
-          <label className="label">Notes</label>
-          <textarea name="notes" className="input" rows={2} defaultValue={lead?.notes || ""} placeholder={status === "no_knock" ? "Why? e.g. No soliciting sign, asked us never to come back" : "e.g. talk to the wife, home after 5"} />
-        </div>
+        {!needNote && (
+          <div>
+            <label className="label">Notes</label>
+            <textarea name="notes" className="input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={status === "no_knock" ? "Why? e.g. No soliciting sign, asked us never to come back" : "e.g. talk to the wife, home after 5"} />
+          </div>
+        )}
       </div>
 
       {signup && <ClientFields client={{}} today={today} defaultPrice={defaultPrice} />}
 
       {state?.error && <p className="text-red-700">{state.error}</p>}
-      <button className="btn-primary w-full text-lg py-4" disabled={pending || !status}>
+      <button className="btn-primary w-full text-lg py-4" disabled={pending || !status || (needNote && !note.trim())}>
         {pending ? "Saving…" : signup ? "Sign them up ✅" : "Save knock"}
       </button>
     </form>

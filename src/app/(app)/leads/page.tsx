@@ -7,8 +7,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const me = await requireUser();
   const { status } = await searchParams;
   const sql = await db();
-  const leads = await sql<{ id: number; address: string; name: string | null; status: string; follow_up_date: string | null; created_at: Date; knocker: string | null; client_id: number | null }[]>`
-    select l.id, l.address, l.name, l.status, l.follow_up_date::text, l.created_at, u.name as knocker, l.client_id
+  const leads = await sql<{ id: number; address: string; name: string | null; notes: string | null; status: string; follow_up_date: string | null; created_at: Date; knocker: string | null; client_id: number | null }[]>`
+    select l.id, l.address, l.name, l.notes, l.status, l.follow_up_date::text, l.created_at, u.name as knocker, l.client_id
     from leads l left join users u on u.id = l.knocked_by
     where (${status ?? null}::text is null or l.status = ${status ?? null}::text)
       and (${me.role === "owner"} or l.knocked_by = ${me.id})
@@ -39,6 +39,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                     {l.name || "No name"} • {prettyDate(l.created_at)}{me.role === "owner" && l.knocker ? ` • ${l.knocker}` : ""}
                     {l.status === "come_back" && l.follow_up_date ? ` • back ${prettyDate(l.follow_up_date)}` : ""}
                   </div>
+                  {l.notes && <div className="text-sm text-gray-700 truncate">📝 {l.notes}</div>}
                 </div>
                 <span className={`pill h-fit shrink-0 ${LEAD_STATUS[l.status]?.badge}`}>{LEAD_STATUS[l.status]?.label}</span>
               </Link>

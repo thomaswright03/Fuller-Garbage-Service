@@ -77,6 +77,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   const pinLat = n(f, "lat"), pinLng = n(f, "lng");
   if (!address && status !== "client" && pinLat != null && pinLng != null) address = `Pin at ${pinLat.toFixed(5)}, ${pinLng.toFixed(5)}`;
   if (!address) return { error: status === "client" ? "Type their address to sign them up." : "Tap the house on the map first." };
+  if (["not_interested", "come_back", "interested", "client", "no_knock"].includes(status ?? "") && !s(f, "notes")) return { error: "Write what happened at the door." };
   if (!status) return { error: "Pick what happened at the door." };
   if (status === "client" && f.has("garbage_day")) {
     if (!s(f, "name")) return { error: "Add their name to sign them up." };
