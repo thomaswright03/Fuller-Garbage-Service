@@ -23,9 +23,9 @@ export default async function KnockPage() {
   const [lastPrice] = await sql<{ monthly_price: number }[]>`select monthly_price from clients order by id desc limit 1`;
   return (
     <div className="knock-full space-y-2">
-      <Link href="/profile/stats" className="card flex items-center justify-between py-2 text-sm font-medium">
-        <span className="flex items-center gap-2 text-[var(--text-2)]"><Icon name="door" size={17} className="text-[var(--muted)]" />Doors knocked today</span>
-        <span className="text-lg font-semibold num text-[var(--accent-text)]">{doorsToday}</span>
+      <Link href="/profile/stats" className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] pl-2.5 pr-3 py-1 text-[13px] font-medium text-[var(--text-2)] shadow-sm hover:bg-[var(--surface-2)]">
+        <Icon name="door" size={15} className="text-[var(--muted)]" />Doors knocked today
+        <span className="rounded-full bg-[var(--accent-soft)] px-2 py-px text-[13px] font-semibold num text-[var(--accent-text)]">{doorsToday}</span>
       </Link>
       {zones.length === 0 && me.role === "knocker" && <p className="muted">You don&apos;t have turf yet. Ask an owner to give you a neighborhood.</p>}
       <KnockForm today={today} knocks={knocks as never} zones={zones as never} defaultPrice={lastPrice?.monthly_price} />
