@@ -8,7 +8,7 @@ export type KnockPin = { id: number; lat: number; lng: number; address: string; 
 type Zone = { id: number; name: string; color: string; polygon: LatLng[] };
 
 /** The 5 dots you can drop on a house, in the order they show when you tap the map. */
-export const DOTS = ["not_interested", "come_back", "client", "not_home", "no_knock"] as const;
+export const DOTS = ["not_interested", "come_back", "interested", "client", "not_home", "no_knock"] as const;
 
 /**
  * Map for door knocking: every past knock as a colored dot and turf outlines.
@@ -49,7 +49,7 @@ export default function KnockMap({
       pickLayer.current = Lm.layerGroup().addTo(map);
       map.on("click", (e: L.LeafletMouseEvent) => {
         const p: LatLng = [e.latlng.lat, e.latlng.lng];
-        Lm.popup({ closeButton: true, autoPan: true, className: "dot-picker" }).setLatLng(e.latlng).setContent(dotPicker(p, map, (q, st) => onChooseRef.current(q, st))).openOn(map);
+        Lm.popup({ closeButton: true, autoPan: true, className: "dot-picker", maxWidth: 380 }).setLatLng(e.latlng).setContent(dotPicker(p, map, (q, st) => onChooseRef.current(q, st))).openOn(map);
       });
       mapRef.current = map;
       if (knocks.length) map.fitBounds(Lm.latLngBounds(knocks.map((k) => [k.lat, k.lng] as LatLng)), { padding: [30, 30], maxZoom: 17 });
@@ -81,7 +81,7 @@ export default function KnockMap({
     knocks.forEach((k) => {
       const s = LEAD_STATUS[k.status];
       const link = k.status === "client" && !k.client_id ? `/clients/new?lead=${k.id}` : k.client_id ? `/clients/${k.client_id}` : `/leads/${k.id}`;
-      const linkText = k.status === "client" && !k.client_id ? "Finish signup →" : k.client_id ? "Open client →" : "Change this knock →";
+      const linkText = k.status === "client" && !k.client_id ? "Finish signup →" : k.client_id ? "Open customer →" : "Change this knock →";
       const title = k.address.startsWith("Pin at ") ? (k.name ? esc(k.name) : s?.label || "Knock") : esc(k.address);
       Lm.marker([k.lat, k.lng], { icon: Lm.divIcon({ className: "", html: dotSvg(k.status, 22), iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -10] }) })
         .bindPopup(`<b>${title}</b><br>${s?.label || ""}${k.name && !k.address.startsWith("Pin at ") ? ` • ${esc(k.name)}` : ""}<br><a href="${link}" style="font-weight:600">${linkText}</a>`)
@@ -123,7 +123,7 @@ function dotPicker(p: LatLng, map: L.Map, choose: (p: LatLng, status: string) =>
   const box = document.createElement("div");
   box.innerHTML = `<div style="font-weight:600;margin-bottom:6px">What happened here?</div>`;
   const row = document.createElement("div");
-  row.style.cssText = "display:flex;gap:8px";
+  row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;max-width:340px";
   DOTS.forEach((st) => {
     const s = LEAD_STATUS[st];
     const b = document.createElement("button");

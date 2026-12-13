@@ -6,8 +6,10 @@ const SYMBOL: Record<string, string> = {
   not_interested: `<path d="M8 8 L16 16 M16 8 L8 16" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/>`,
   // orange: U-turn arrow (flip 180)
   come_back: `<path d="M9 17 V11 a3 3 0 0 1 6 0 V15" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M12.3 13 L15 15.8 L17.7 13" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+  // light blue: head and shoulders
+  client: `<circle cx="12" cy="9.3" r="2.9" stroke="#fff" stroke-width="1.9" fill="none"/><path d="M6.8 17.6 a5.2 4.6 0 0 1 10.4 0" stroke="#fff" stroke-width="1.9" stroke-linecap="round" fill="none"/>`,
   // green: check mark
-  client: `<path d="M7 12.5 L10.5 16 L17 8.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+  interested: `<path d="M7 12.5 L10.5 16 L17 8.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
   // gray: house with a line through it
   not_home: `<path d="M7.5 12 L12 8 L16.5 12 V16.5 H7.5 Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" fill="none"/><path d="M6.5 17.5 L17.5 6.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`,
   // black: Do Not Enter bar

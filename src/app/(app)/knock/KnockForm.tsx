@@ -7,7 +7,8 @@ import { saveLead, undoKnock } from "../../actions";
 import { addDays, distKm, type LatLng } from "@/lib/util";
 
 const OPTIONS = [
-  { v: "client", label: "New client! 🎉", cls: "border-green-600 bg-green-50 text-green-800" },
+  { v: "client", label: "Customer! 🎉", cls: "border-sky-500 bg-sky-50 text-sky-800" },
+  { v: "interested", label: "Interested", cls: "border-green-600 bg-green-50 text-green-800" },
   { v: "come_back", label: "Come back", cls: "border-amber-500 bg-amber-50 text-amber-800" },
   { v: "not_interested", label: "Not interested", cls: "border-red-500 bg-red-50 text-red-800" },
   { v: "not_home", label: "Nobody home", cls: "border-gray-400 bg-gray-50 text-gray-700" },
@@ -47,7 +48,7 @@ export default function KnockForm({
   // Full client signup right here, unless this lead was already turned into a client.
   const signup = status === "client" && !(lead?.id && lead?.status === "client");
   const [picked, setPicked] = useState<LatLng | null>(null);
-  // Map mode: tap the map, pick a dot. Only Come back and New client open the form.
+  // Map mode: tap the map, pick a dot. Only Come back and Customer open the form.
   const mapMode = !!knocks && !lead?.id;
   const [undo, setUndo] = useState<{ id: number; left: number } | null>(null);
   const [undoMsg, setUndoMsg] = useState("");
@@ -77,7 +78,7 @@ export default function KnockForm({
       setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
       return;
     }
-    // Red, gray and black dots save right away, by coordinates only.
+    // Red, green, gray and black dots save right away, by coordinates only.
     setPicked(null);
     setStatus("");
     const fd = new FormData();
@@ -127,7 +128,7 @@ export default function KnockForm({
         {mapMode && picked ? (
           <>
             <div className="flex items-center justify-between">
-              <h2 className="h2">{status === "client" ? "🟢 New client" : "🟠 Come back"}</h2>
+              <h2 className="h2">{status === "client" ? "🔵 New customer" : "🟠 Come back"}</h2>
               <button type="button" className="muted underline" onClick={() => { setPicked(null); setStatus(""); }}>Cancel</button>
             </div>
             {status === "client" ? (

@@ -5,7 +5,8 @@ export const TZ = process.env.APP_TIMEZONE || "America/Phoenix";
 export const LEAD_STATUS: Record<string, { label: string; color: string; badge: string }> = {
   not_interested: { label: "Not interested", color: "#dc2626", badge: "bg-red-100 text-red-800" },
   come_back: { label: "Come back", color: "#d97706", badge: "bg-amber-100 text-amber-800" },
-  client: { label: "New client", color: "#16a34a", badge: "bg-green-100 text-green-800" },
+  interested: { label: "Interested", color: "#16a34a", badge: "bg-green-100 text-green-800" },
+  client: { label: "Customer", color: "#38bdf8", badge: "bg-sky-100 text-sky-800" },
   not_home: { label: "Not home", color: "#6b7280", badge: "bg-gray-100 text-gray-700" },
   no_knock: { label: "Do not knock", color: "#111827", badge: "bg-gray-900 text-white" },
 };
