@@ -38,7 +38,7 @@ export default function ThemePicker() {
           <div className="h-16 rounded-lg border border-gray-300 flex items-end p-2" style={{ background: o.bg }}>
             <div className="h-2 w-10 rounded-full" style={{ background: o.v === "auto" ? "#16a34a" : o.fg, opacity: 0.7 }} />
           </div>
-          <div className="font-semibold mt-2">{choice === o.v ? "✓ " : ""}{o.label}</div>
+          <div className="font-semibold mt-2">{o.label}</div>
           <div className="muted">{o.note}</div>
         </button>
       ))}

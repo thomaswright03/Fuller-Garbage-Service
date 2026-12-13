@@ -83,7 +83,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
 
       <div className="card">
         <div className="flex justify-between items-baseline">
-          <h2 className="h2">🏆 Leaderboard</h2>
+          <h2 className="h2">Leaderboard</h2>
           <div className="flex gap-1 text-sm">
             {[["week", "Week"], ["month", "Month"], ["all", "All"]].map(([v, l]) => (
               <Link key={v} href={`/stats?${new URLSearchParams({ ...(sp.u ? { u: sp.u } : {}), board: v })}`} className={`pill px-2 py-1 ${(sp.board || "week") === v ? "bg-green-700 text-white" : "bg-white border"}`}>{l}</Link>
@@ -93,7 +93,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
         <ol className="mt-2 divide-y">
           {board.map((b, i) => (
             <li key={b.id} className={`flex justify-between py-2 ${b.id === me.id ? "font-semibold" : ""}`}>
-              <span>{["🥇", "🥈", "🥉"][i] || `${i + 1}.`} {b.name}{b.id === me.id ? " (you)" : ""}</span>
+              <span><span className={`inline-grid place-items-center h-6 w-6 mr-2 rounded-full text-xs font-semibold num ${i === 0 ? "bg-amber-100 text-amber-800" : i === 1 ? "bg-gray-200 text-gray-700" : i === 2 ? "bg-orange-100 text-orange-800" : "text-gray-500"}`}>{i + 1}</span>{b.name}{b.id === me.id ? " (you)" : ""}</span>
               <span><span className="text-green-700">{b.signups} signups</span> <span className="muted">• {b.doors} doors</span></span>
             </li>
           ))}

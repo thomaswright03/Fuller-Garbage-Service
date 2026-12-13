@@ -39,7 +39,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                     {l.name || "No name"} • {prettyDate(l.created_at)}{me.role === "owner" && l.knocker ? ` • ${l.knocker}` : ""}
                     {l.status === "come_back" && l.follow_up_date ? ` • back ${prettyDate(l.follow_up_date)}` : ""}
                   </div>
-                  {l.notes && <div className="text-sm text-gray-700 truncate">📝 {l.notes}</div>}
+                  {l.notes && <div className="text-sm text-gray-700 truncate">{l.notes}</div>}
                 </div>
                 <span className={`pill h-fit shrink-0 ${LEAD_STATUS[l.status]?.badge}`}>{LEAD_STATUS[l.status]?.label}</span>
               </Link>

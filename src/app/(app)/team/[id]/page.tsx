@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -26,9 +27,9 @@ export default async function EmployeePage({ params, searchParams }: { params: P
 
   return (
     <div className="space-y-4">
-      <Link href="/team" className="text-green-700 font-semibold">← Team</Link>
+      <Link href="/team" className="back-link"><Icon name="arrowLeft" size={15} />Team</Link>
       <h1 className="h1">{u.name}</h1>
-      {saved && <div className="rounded-xl bg-green-100 text-green-900 p-3">✅ Saved</div>}
+      {saved && <div className="animate-slide-down rounded-xl border border-green-200 bg-green-50 text-green-800 px-4 py-3 text-sm font-medium">Saved</div>}
 
       {u.pay_type !== "none" && (
         <div className="card">
@@ -46,7 +47,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             <input name="amount" inputMode="decimal" className="input" placeholder="Amount paid $" defaultValue={owed > 0 ? owed.toFixed(2) : ""} required />
             <input name="paid_on" type="date" className="input" defaultValue={today} />
             <input name="note" className="input col-span-2" placeholder="Note (e.g. Venmo)" />
-            <button className="btn-secondary col-span-2 py-2">💸 Record that I paid them</button>
+            <button className="btn-secondary col-span-2 py-2">Record that I paid them</button>
           </form>
           {payouts.length > 0 && (
             <ul className="divide-y mt-3">

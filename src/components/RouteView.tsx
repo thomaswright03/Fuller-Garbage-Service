@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Icon from "./Icon";
 import { useRouter } from "next/navigation";
 import type * as L from "leaflet";
 import { toggleService } from "@/app/actions";
@@ -88,15 +89,15 @@ export default function RouteView({ stops, date, kind, owner, workers, meId }: {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
-        <button onClick={() => go({ kind: "out" })} className={kind === "out" ? "btn-primary" : "btn-secondary"}>⬇️ To curb</button>
-        <button onClick={() => go({ kind: "in" })} className={kind === "in" ? "btn-primary" : "btn-secondary"}>⬆️ Back up</button>
+        <button onClick={() => go({ kind: "out" })} className={kind === "out" ? "btn-primary" : "btn-secondary"}><Icon name="arrowDown" size={16} />To curb</button>
+        <button onClick={() => go({ kind: "in" })} className={kind === "in" ? "btn-primary" : "btn-secondary"}><Icon name="arrowUp" size={16} />Back up</button>
       </div>
       <input type="date" className="input" value={date} onChange={(e) => e.target.value && go({ date: e.target.value })} />
       <div ref={el} className="h-[40dvh] w-full rounded-2xl overflow-hidden border border-gray-300 z-0" />
       <div className="flex flex-wrap gap-2">
-        <button onClick={useMyLocation} className="btn-secondary py-2 flex-1">📍 Start from me</button>
+        <button onClick={useMyLocation} className="btn-secondary py-2 flex-1"><Icon name="pin" size={16} />Start from me</button>
         {links.map((l, i) => (
-          <a key={l} href={l} target="_blank" className="btn-secondary py-2 flex-1">🧭 Google Maps{links.length > 1 ? ` (${i + 1}/${links.length})` : ""}</a>
+          <a key={l} href={l} target="_blank" className="btn-secondary py-2 flex-1"><Icon name="map" size={16} />Google Maps{links.length > 1 ? ` (${i + 1}/${links.length})` : ""}</a>
         ))}
       </div>
       {owner && workers.length > 1 && (
@@ -118,8 +119,8 @@ export default function RouteView({ stops, date, kind, owner, workers, meId }: {
               <div className="flex-1 min-w-0">
                 <a href={`/clients/${s.id}`} className="font-semibold block truncate">{s.name}</a>
                 <div className="text-sm text-gray-700 truncate">{s.address}</div>
-                <div className="muted">{s.cans} cans • {s.why}{s.zone_name ? ` • ${s.zone_name}` : ""}{s.lat == null ? " • ⚠️ no map pin" : ""}</div>
-                {s.access_notes && <div className="text-sm bg-amber-50 rounded-lg px-2 py-1 mt-1">🔑 {s.access_notes}</div>}
+                <div className="muted">{s.cans} cans • {s.why}{s.zone_name ? ` • ${s.zone_name}` : ""}{s.lat == null ? " • no map pin" : ""}</div>
+                {s.access_notes && <div className="text-sm bg-amber-50 rounded-lg px-2 py-1 mt-1">{s.access_notes}</div>}
                 {done && s.done_by && <div className="muted">Done by {s.done_by}</div>}
               </div>
               <button onClick={() => toggle(s)} className={`shrink-0 h-12 w-12 rounded-xl border-2 text-2xl ${done ? "bg-green-600 border-green-600 text-white" : "border-gray-300 bg-white"}`} aria-label={done ? "Mark not done" : "Mark done"}>

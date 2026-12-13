@@ -263,3 +263,11 @@ main:has(.knock-full) .page-enter > div > * { animation: none; }
 html[data-theme="dark"] .toast > div { background: #e8ece9; color: #0b0f0d; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
 .animate-toast { animation: toast-in 240ms var(--ease-out-quick) both; }
+.back-link { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 550; color: var(--muted); transition: color 150ms, gap 150ms; }
+.back-link:hover { color: var(--text); gap: 0.5rem; }
+details.card > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: ""; width: 8px; height: 8px; border-right: 1.75px solid var(--muted); border-bottom: 1.75px solid var(--muted); transform: rotate(45deg); transition: transform 200ms var(--ease-out-quick); }
+details.card[open] > summary::after { transform: rotate(-135deg); }
+details.card[open] > summary ~ * { animation: slide-down 220ms var(--ease-out-quick) both; }
+.login-bg { background: radial-gradient(1200px 600px at 50% -10%, var(--accent-soft), transparent 60%), var(--bg); }

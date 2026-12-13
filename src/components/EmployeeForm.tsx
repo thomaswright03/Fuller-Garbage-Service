@@ -17,7 +17,7 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
       {emp.id && <input type="hidden" name="id" value={emp.id} />}
       <div className="grid grid-cols-2 gap-1 bg-gray-200 p-1 rounded-xl">
         <button type="button" onClick={() => setTab("profile")} className={`rounded-lg py-2 font-semibold ${tab === "profile" ? "bg-white shadow" : "text-gray-600"}`}>Profile</button>
-        <button type="button" onClick={() => setTab("commission")} className={`rounded-lg py-2 font-semibold ${tab === "commission" ? "bg-white shadow" : "text-gray-600"}`}>💵 Commission</button>
+        <button type="button" onClick={() => setTab("commission")} className={`rounded-lg py-2 font-semibold ${tab === "commission" ? "bg-white shadow" : "text-gray-600"}`}>Commission</button>
       </div>
 
       <div className={`card space-y-3 ${tab === "profile" ? "" : "hidden"}`}>
@@ -53,7 +53,7 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
 
       <div className={`space-y-3 ${tab === "commission" ? "" : "hidden"}`}>
         <div className="card space-y-3">
-          <h2 className="h2">🚪 Door knocking</h2>
+          <h2 className="h2">Door knocking</h2>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label">Royalty ($ per customer per month)</label>

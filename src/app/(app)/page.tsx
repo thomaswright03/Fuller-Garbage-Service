@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -30,7 +31,7 @@ export default async function Today() {
     <div className="space-y-4">
       <div>
         <p className="muted">{prettyDate(today)}</p>
-        <h1 className="h1">Hey {me.name.split(" ")[0]} 👋</h1>
+        <h1 className="h1">Good to see you, {me.name.split(" ")[0]}</h1>
       </div>
 
       {me.role !== "owner" && (me.pay_type === "hourly") && (
@@ -47,19 +48,19 @@ export default async function Today() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Link href={`/route?date=${today}&kind=out`} className="card block hover:border-green-600">
           <div className="text-sm text-gray-500">Tonight • pickup is {weekdayOf(addDays(today, 1))}</div>
-          <div className="text-xl font-bold mt-1">⬇️ Cans to the curb</div>
+          <div className="text-lg font-semibold mt-1 flex items-center gap-2"><Icon name="arrowDown" size={18} className="text-[var(--muted)]" />Cans to the curb</div>
           <div className="mt-2 text-3xl font-bold text-green-700">{outDone}/{outStops.length}</div>
           <div className="muted">houses done</div>
         </Link>
         <Link href={`/route?date=${today}&kind=in`} className="card block hover:border-green-600">
           <div className="text-sm text-gray-500">Today • after pickup</div>
-          <div className="text-xl font-bold mt-1">⬆️ Cans back up</div>
+          <div className="text-lg font-semibold mt-1 flex items-center gap-2"><Icon name="arrowUp" size={18} className="text-[var(--muted)]" />Cans back up</div>
           <div className="mt-2 text-3xl font-bold text-green-700">{inDone}/{inStops.length}</div>
           <div className="muted">houses done</div>
         </Link>
       </div>
 
-      <Link href="/knock" className="btn-primary w-full text-lg py-4">🚪 Log a door knock</Link>
+      <Link href="/knock" className="btn-primary w-full"><Icon name="door" size={18} />Log a door knock</Link>
 
       <div className="card">
         <div className="flex justify-between items-baseline">

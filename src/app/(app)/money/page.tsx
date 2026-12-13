@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { royaltiesFor } from "@/lib/knocking";
@@ -64,7 +65,7 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <div className="space-y-4">
-      {owner && <Link href="/money" className="text-green-700 font-semibold">← Royalties</Link>}
+      {owner && <Link href="/money" className="back-link"><Icon name="arrowLeft" size={15} />Royalties</Link>}
       <h1 className="h1">{self ? "My money" : who.name}</h1>
       <div className="card">
         <p className="muted">{money(who.royalty_monthly)} a month for every active customer {self ? "you" : "they"} signed.</p>
@@ -78,7 +79,7 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
 
       <div className="card">
         <h2 className="h2">Customers {self ? "I" : "they"} signed ({r.clients.length})</h2>
-        {r.clients.length === 0 && <p className="muted mt-1">None yet. Go get one! 🚪</p>}
+        {r.clients.length === 0 && <p className="muted mt-1">None yet.</p>}
         <ul className="divide-y mt-1">
           {r.clients.map((c) => (
             <li key={c.id} className="flex justify-between py-2 gap-2">

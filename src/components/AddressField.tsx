@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Icon from "./Icon";
 
 export type Pin = { lat: number; lng: number; address?: string; key: number };
 
@@ -87,7 +88,7 @@ export default function AddressField({
           required
         />
         <button type="button" onClick={locate} disabled={busy} className="btn-secondary shrink-0" aria-label="Use my location">
-          📍
+          <Icon name="pin" size={17} />
         </button>
       </div>
       {autoLocate && !address && !busy && !msg && (
@@ -96,7 +97,7 @@ export default function AddressField({
       {msg && <p className="muted mt-1">{msg}</p>}
       {fromGps && lat && (
         <p className="muted mt-1">
-          📍 Map pin set.{" "}
+          Map pin set.{" "}
           <button type="button" className="text-green-700 font-semibold" onClick={() => { setFromGps(false); setLat(""); setLng(""); setMsg(""); }}>
             Clear pin
           </button>

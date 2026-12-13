@@ -55,7 +55,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                   <div className="font-medium truncate">{c.name}</div>
                   <div className="muted truncate">{c.address}</div>
                   <div className="text-xs text-gray-500 mt-0.5">
-                    🗑️ {c.garbage_day || "?"}{c.recycling_day && c.recycling_day !== c.garbage_day ? ` • ♻️ ${c.recycling_day}` : ""} • {c.cans} cans
+                    Trash {c.garbage_day || "?"}{c.recycling_day && c.recycling_day !== c.garbage_day ? ` • Recycling ${c.recycling_day}` : ""} • {c.cans} cans
                     {c.lat == null && <span className="text-red-600"> • no map pin</span>}
                   </div>
                 </div>

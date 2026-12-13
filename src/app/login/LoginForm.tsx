@@ -5,7 +5,7 @@ import { login, setupOwner } from "../actions";
 export default function LoginForm({ setup }: { setup: boolean }) {
   const [state, action, pending] = useActionState(setup ? setupOwner : login, undefined);
   return (
-    <form action={action} className="card space-y-4">
+    <form action={action} className="space-y-4">
       {setup && (
         <>
           <div>
@@ -26,8 +26,8 @@ export default function LoginForm({ setup }: { setup: boolean }) {
         <label className="label">Password</label>
         <input name="password" type="password" className="input" required autoComplete={setup ? "new-password" : "current-password"} />
       </div>
-      {state?.error && <p className="text-red-700 text-sm">{state.error}</p>}
-      <button className="btn-primary w-full" disabled={pending}>{pending ? "…" : setup ? "Create owner account" : "Log in"}</button>
+      {state?.error && <p className="animate-fade-in rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
+      <button className="btn-primary w-full" disabled={pending}>{pending ? "Signing in…" : setup ? "Create owner account" : "Sign in"}</button>
     </form>
   );
 }

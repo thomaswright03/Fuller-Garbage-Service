@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { todayISO } from "@/lib/util";
@@ -12,7 +13,7 @@ export default async function NewClient({ searchParams }: { searchParams: Promis
   const [p] = await sql<{ price: number | null }[]>`select (select monthly_price from clients order by id desc limit 1) as price`;
   return (
     <div className="space-y-4">
-      <Link href={l ? "/knock" : "/clients"} className="text-green-700 font-semibold">← Back</Link>
+      <Link href={l ? "/knock" : "/clients"} className="back-link"><Icon name="arrowLeft" size={15} />Back</Link>
       <h1 className="h1">New client</h1>
       <ClientForm
         today={todayISO()}

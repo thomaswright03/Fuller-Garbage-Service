@@ -63,7 +63,7 @@ export default async function Results({ searchParams }: { searchParams: Promise<
       </div>
 
       <section className="space-y-3">
-        <h2 className="h2">🚪 Door knocking</h2>
+        <h2 className="h2">Door knocking</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Tile label="Doors knocked" value={String(total)} />
           <Tile label="Talked to someone" value={String(answered)} />
@@ -118,7 +118,7 @@ export default async function Results({ searchParams }: { searchParams: Promise<
       </section>
 
       <section className="space-y-3">
-        <h2 className="h2">💰 Money</h2>
+        <h2 className="h2">Money</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Tile label="Active clients" value={String(cl.active)} sub={`${cl.cans} cans${cl.paused ? ` • ${cl.paused} paused` : ""}`} />
           <Tile label="Monthly revenue" value={money(cl.monthly)} sub={`≈ ${money(cl.monthly * 12)}/year`} accent />
@@ -156,7 +156,7 @@ export default async function Results({ searchParams }: { searchParams: Promise<
         )}
         <div className="card">
           <div className="font-semibold">Haven&apos;t paid in 30 days ({unpaid.length})</div>
-          {unpaid.length === 0 ? <p className="muted mt-1">Everyone&apos;s paid up. 🎉</p> : (
+          {unpaid.length === 0 ? <p className="muted mt-1">Everyone&apos;s paid up.</p> : (
             <ul className="divide-y mt-2">
               {unpaid.map((u) => (
                 <li key={u.id}><Link href={`/clients/${u.id}`} className="flex justify-between py-2 text-sm"><span>{u.name}</span><span className="muted">{u.last ? `last paid ${u.last}` : "never paid"}</span></Link></li>

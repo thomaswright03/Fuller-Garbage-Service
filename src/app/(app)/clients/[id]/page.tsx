@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -22,9 +23,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
   return (
     <div className="space-y-4">
-      <Link href={owner ? "/clients" : "/customers"} className="text-green-700 font-semibold">← {owner ? "Clients" : "Customers"}</Link>
-      {welcome && <div className="rounded-xl bg-green-100 text-green-900 p-3 font-medium">🎉 New client signed up! <Link href="/knock" className="underline">Back to knocking →</Link></div>}
-      {nogeo && <div className="rounded-xl bg-amber-100 text-amber-900 p-3 text-sm">Saved, but I couldn&apos;t find that address on the map. Edit the address (add city and state) or tap 📍 while standing there.</div>}
+      <Link href={owner ? "/clients" : "/customers"} className="back-link"><Icon name="arrowLeft" size={15} />{owner ? "Clients" : "Customers"}</Link>
+      {welcome && <div className="animate-slide-down rounded-xl border border-green-200 bg-green-50 text-green-800 px-4 py-3 text-sm font-medium">New customer signed up. <Link href="/knock" className="underline underline-offset-2">Back to knocking</Link></div>}
+      {nogeo && <div className="rounded-xl bg-amber-100 text-amber-900 p-3 text-sm">Saved, but I couldn&apos;t find that address on the map. Edit the address (add city and state) or tap the pin button while standing there.</div>}
       <div className="card">
         <div className="flex justify-between gap-2">
           <div>
@@ -42,12 +43,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           {owner && <div><span className="muted">Pays with</span><div className="font-medium">{c.payment_method || "—"}{c.payment_handle ? <div className="text-gray-700">{c.payment_handle}</div> : null}</div></div>}
           <div><span className="muted">Started</span><div className="font-medium">{prettyDate(c.start_date)}</div></div>
         </div>
-        {c.access_notes && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm">🔑 {c.access_notes}</p>}
+        {c.access_notes && <p className="mt-3 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm"><Icon name="lock" size={16} className="mt-0.5 shrink-0 text-amber-700" />{c.access_notes}</p>}
         {owner && c.notes && <p className="mt-2 text-sm text-gray-700">{c.notes}</p>}
         <div className="flex flex-wrap gap-2 mt-4">
-          {c.phone && <a className="btn-secondary py-2" href={`tel:${c.phone}`}>📞 Call</a>}
-          {c.phone && <a className="btn-secondary py-2" href={`sms:${c.phone}`}>💬 Text</a>}
-          {c.email && owner && <a className="btn-secondary py-2" href={`mailto:${c.email}`}>✉️ Email</a>}
+          {c.phone && <a className="btn-secondary py-2" href={`tel:${c.phone}`}><Icon name="phone" size={16} />Call</a>}
+          {c.phone && <a className="btn-secondary py-2" href={`sms:${c.phone}`}><Icon name="message" size={16} />Text</a>}
+          {c.email && owner && <a className="btn-secondary py-2" href={`mailto:${c.email}`}><Icon name="note" size={16} />Email</a>}
           <a className="btn-secondary py-2" target="_blank" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.lat != null ? `${c.lat},${c.lng}` : c.address)}`}>🧭 Directions</a>
         </div>
       </div>
@@ -105,7 +106,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <ul className="divide-y mt-2">
           {services.map((s) => (
             <li key={s.id} className="flex justify-between py-2 text-sm">
-              <span>{prettyDate(s.service_date)} • {s.kind === "out" ? "⬇️ to curb" : "⬆️ back up"}</span>
+              <span>{prettyDate(s.service_date)} • {s.kind === "out" ? "To curb" : "Back up"}</span>
               <span className="muted">{s.who || ""}</span>
             </li>
           ))}
@@ -113,10 +114,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </ul>
       </div>
 
-      {!owner && <p className="muted text-center">🔒 Only an owner can change this customer.</p>}
+      {!owner && <p className="muted flex items-center justify-center gap-1.5"><Icon name="lock" size={14} />Only an owner can change this customer.</p>}
       {owner && (
         <details className="card">
-          <summary className="h2 cursor-pointer">✏️ Edit client</summary>
+          <summary className="h2 cursor-pointer">Edit client</summary>
           <div className="mt-4">
             <ClientForm today={today} client={{ ...c, start_date: isoDate(c.start_date), monthly_price: Number(c.monthly_price) } as never} />
             <form action={deleteClient} className="mt-4">

@@ -70,7 +70,7 @@ export default function ClientForm({ client, today, defaultPrice, returnTo }: { 
       </div>
 
       {state?.error && <p className="text-red-700">{state.error}</p>}
-      <button className="btn-primary w-full text-lg py-4" disabled={pending}>{pending ? "Saving…" : client.id ? "Save changes" : "Sign them up ✅"}</button>
+      <button className="btn-primary w-full" disabled={pending}>{pending ? "Saving…" : client.id ? "Save changes" : "Sign them up"}</button>
     </form>
   );
 }

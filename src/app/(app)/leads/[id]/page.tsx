@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -16,7 +17,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   if (lead.client_id && me.role !== "owner") redirect(`/clients/${lead.client_id}`);
   return (
     <div className="space-y-4">
-      <Link href={me.role === "owner" ? "/leads" : "/comebacks"} className="text-green-700 font-semibold">← {me.role === "owner" ? "Leads" : "Come-backs"}</Link>
+      <Link href={me.role === "owner" ? "/leads" : "/comebacks"} className="back-link"><Icon name="arrowLeft" size={15} />{me.role === "owner" ? "Leads" : "Come-backs"}</Link>
       <h1 className="h1">Edit lead</h1>
       <p className="muted">Knocked {prettyDate(lead.created_at)}{lead.knocker ? ` by ${lead.knocker}` : ""}</p>
       {lead.status === "client" && !lead.client_id && (
