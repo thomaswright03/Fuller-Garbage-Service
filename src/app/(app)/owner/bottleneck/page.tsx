@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
-import { bottlenecks } from "@/lib/bottleneck";
+import { bottlenecks, pipeInputs } from "@/lib/bottleneck";
+import BottleneckPipe from "@/components/BottleneckPipe";
 import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
@@ -8,12 +9,16 @@ export const dynamic = "force-dynamic";
 /** Operations · Bottleneck: what's limiting the business right now, worst first, each with where to fix it. */
 export default async function Bottleneck() {
   await requireOwner();
-  const issues = await bottlenecks();
+  const [issues, pipe] = await Promise.all([bottlenecks(), pipeInputs()]);
   const top = issues[0];
   const reds = issues.filter((i) => i.level === "red").length;
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
-      <div><h1 className="h1">Bottleneck</h1><p className="muted">What&apos;s holding the business back right now, worst first. Fix the top one, then the next.</p></div>
+    <div className="mx-auto max-w-5xl space-y-5">
+      <div><h1 className="h1">Bottleneck</h1><p className="muted">Customers flow down the pipe, from the first knock to cash on the 10th. Each stretch is as wide as the share it lets through, and the narrowest one is what&apos;s holding you back. Move a slider to see what changes.</p></div>
+
+      <BottleneckPipe live={pipe.live} fixed={pipe.fixed} noData={pipe.noData} />
+
+      <div className="pt-2"><h2 className="h2">Fix-it list</h2><p className="muted">Things to sort out right now, worst first.</p></div>
 
       {!top ? (
         <div className="card flex items-center gap-4 border-emerald-500/40 bg-emerald-500/10">
@@ -22,7 +27,7 @@ export default async function Bottleneck() {
         </div>
       ) : (
         <div className={`relative overflow-hidden rounded-2xl border-2 p-5 ${top.level === "red" ? "border-red-500/50 bg-red-500/10" : "border-amber-400/60 bg-amber-400/15"}`}>
-          <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Biggest bottleneck right now</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Fix this first</div>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg font-black ${top.level === "red" ? "bg-red-500 text-white" : "bg-amber-400 text-amber-950"}`}>!</span>
             <div className="min-w-0 flex-1"><div className="text-xl font-bold">{top.title}</div><div className="text-sm text-[var(--text-2)]">{top.why}</div></div>

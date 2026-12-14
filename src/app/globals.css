@@ -428,3 +428,13 @@ html[data-theme="dark"] .crew-new-chip { color: #7dd3fc; }
 
 /* Drawing on a map: every tap drops a corner, so markers and shapes ignore it. */
 .map-drawing .leaflet-interactive { pointer-events: none !important; }
+
+/* ---------- Bottleneck pipe ---------- */
+.bn-seg { transition: width 350ms var(--ease-out-quick), clip-path 350ms var(--ease-out-quick); }
+.bn-water { position: absolute; inset: 0; background-image: repeating-linear-gradient(180deg, rgba(255,255,255,0) 0 22px, rgba(255,255,255,.28) 22px 26px); background-size: 100% 48px; animation: bn-fall 1.2s linear infinite; }
+.bn-water.bn-slow { animation-duration: 3.5s; }
+@keyframes bn-fall { from { background-position: 0 0; } to { background-position: 0 48px; } }
+.bn-pulse { animation: bn-pulse 2s ease-out infinite; }
+@keyframes bn-pulse { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,.45); } 100% { box-shadow: 0 0 0 14px rgba(239,68,68,0); } }
+.bn-range { width: 100%; height: 28px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .bn-water, .bn-pulse { animation: none; } }

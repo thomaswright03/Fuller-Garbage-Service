@@ -1,7 +1,9 @@
 import "server-only";
 import { db } from "./db";
-import { payroll } from "./pay";
-import { addDays, startOfWeek, todayISO } from "./util";
+import { knockPlan, payroll } from "./pay";
+import { ownerSettings } from "./owner";
+import type { PipeFixed, PipeInputs } from "./bottleneckModel";
+import { TZ, addDays, startOfMonth, startOfWeek, todayISO } from "./util";
 import { knockBoundary, stragglerCount, unstaffedZoneCount, zoneRules } from "./zones";
 
 export type Issue = { key: string; level: "red" | "yellow"; n: number; title: string; why: string; fix: string; href: string; items?: string[] };
@@ -67,4 +69,77 @@ export async function bottlenecks(): Promise<Issue[]> {
   add({ key: "waiting", level: "yellow", n: waiting, title: `${waiting} new ${waiting === 1 ? "hire hasn't" : "hires haven't"} signed up yet`, why: "Their link is still waiting.", fix: "Open Employees", href: "/owner/people" });
 
   return out.sort((a, b) => (a.level === b.level ? b.n - a.n : a.level === "red" ? -1 : 1));
+}
+
+/** Default targets for the two door rates, until the owner sets their own in Settings. */
+export const PIPE_TARGETS = { answer: 50, close: 10 };
+
+/**
+ * Live starting numbers for the Bottleneck pipe, each from the page that owns it: pins from the last
+ * 4 weeks, the Payments ticks, customers, crewed zones, pay plans and Settings. `noData` lists the
+ * numbers that have nothing behind them yet (those start at their target instead of zero).
+ */
+export async function pipeInputs(): Promise<{ live: PipeInputs; fixed: PipeFixed; noData: (keyof PipeInputs)[] }> {
+  const sql = await db();
+  const st = await ownerSettings();
+  const today = todayISO();
+  const since = addDays(today, -27);
+  const noData: (keyof PipeInputs)[] = [];
+
+  const knockers = await sql<{ knock_goal: number; knock_first: number | null; royalty_monthly: number }[]>`
+    select knock_goal, knock_first::float, royalty_monthly::float from users where active and role = 'knocker'`;
+  const [k] = await sql<{ doors: number; answered: number; signups: number; knocker_days: number; who: number }[]>`
+    select count(*)::int as doors,
+      count(*) filter (where status not in ('not_home', 'no_knock'))::int as answered,
+      count(*) filter (where status = 'client')::int as signups,
+      count(distinct (knocked_by, (created_at at time zone ${TZ})::date))::int as knocker_days,
+      count(distinct knocked_by)::int as who
+    from leads where knocked_by is not null and (created_at at time zone ${TZ})::date >= ${since}`;
+  const people = Math.max(knockers.length, k.who);
+  const goal = knockers.length ? knockers.reduce((a, u) => a + (Number(u.knock_goal) || 30), 0) / knockers.length : 30;
+  const plans = knockers.map(knockPlan);
+  const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, x) => a + x, 0) / xs.length) * 100) / 100 : 0);
+
+  const targets = Object.fromEntries((await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('bn_answer_target', 'bn_close_target')`).map((r) => [r.key, Number(r.value)]));
+  const answerTarget = targets.bn_answer_target > 0 ? targets.bn_answer_target : PIPE_TARGETS.answer;
+  const closeTarget = targets.bn_close_target > 0 ? targets.bn_close_target : PIPE_TARGETS.close;
+
+  let answer = answerTarget, close = closeTarget;
+  if (k.doors > 0) answer = Math.round((k.answered / k.doors) * 100); else noData.push("answer");
+  if (k.answered > 0) close = Math.round((k.signups / k.answered) * 1000) / 10; else noData.push("close");
+
+  // Sign-ups whose first bill has come due (the sign-up month is free; the bill is late after the grace day).
+  const due = Number(today.slice(8, 10)) >= st.unpaid_off_day ? startOfMonth(today) : startOfMonth(addDays(startOfMonth(today), -1));
+  const [fp] = await sql<{ n: number; paid: number }[]>`
+    select count(*)::int as n, count(*) filter (where exists (select 1 from payments p where p.client_id = c.id))::int as paid
+    from clients c where coalesce(c.start_date, c.created_at::date) < ${due} and coalesce(c.start_date, c.created_at::date) >= ${addDays(due, -120)}`;
+  let firstPay = 100;
+  if (fp.n > 0) firstPay = Math.round((fp.paid / fp.n) * 100); else noData.push("firstPay");
+
+  const [c] = await sql<{ active: number; gone: number }[]>`
+    select count(*) filter (where status = 'active')::int as active,
+      count(*) filter (where status = 'cancelled' and ended_on >= ${addDays(today, -29)})::int as gone from clients`;
+  let keep = 100;
+  if (c.active + c.gone > 0) keep = Math.round((c.active / (c.active + c.gone)) * 1000) / 10; else noData.push("keep");
+
+  const [z] = await sql<{ n: number }[]>`
+    select count(*)::int as n from zones z where exists (select 1 from employee_zones ez join users u on u.id = ez.user_id where ez.zone_id = z.id and u.active)`;
+  const [e] = await sql<{ amt: number }[]>`select coalesce(sum(amount), 0)::float as amt from expenses where spent_on >= ${startOfMonth(today)}`;
+
+  return {
+    live: {
+      knockers: knockers.length,
+      doorsDay: k.knocker_days ? Math.round(k.doors / k.knocker_days) : 0,
+      days: k.knocker_days && people ? Math.min(7, Math.round((k.knocker_days / people / 4) * 2) / 2) : 0,
+      answer, close, firstPay, keep,
+      active: c.active,
+      zones: z.n,
+      price: st.monthly_price,
+      firstAmt: avg(plans.map((p) => p.first)),
+      monthlyAmt: avg(plans.map((p) => p.monthly)),
+      runPay: st.zone_run_pay,
+    },
+    fixed: { goal, answerTarget, closeTarget, cap: st.zone_cap, expenses: e.amt },
+    noData,
+  };
 }
