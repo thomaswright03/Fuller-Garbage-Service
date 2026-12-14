@@ -146,7 +146,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
                   {c.n > cap ? <span className="pill bg-red-100 text-red-700 text-[11px]">Over by {c.n - cap}</span> : c.n === cap && <span className="pill bg-red-100 text-red-700 text-[11px]">Full</span>}
                 </div>
               </div>
-              <ZoneMiniMap color={c.z.color} lines={c.z.lines} polygon={c.z.polygon} houses={c.mine.filter((m) => m.lat != null).map((m) => [m.lat!, m.lng!] as LatLng)} />
+              <ZoneMiniMap name={c.z.name} color={c.z.color} lines={c.z.lines} polygon={c.z.polygon} houses={c.mine.filter((m) => m.lat != null).map((m) => [m.lat!, m.lng!] as LatLng)} />
               <div className="h-2.5 overflow-hidden rounded-full bg-[var(--border)]"><span className={`block h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} /></div>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="stat-tile px-2 py-1.5"><div className="font-bold num">{c.cans}</div><div className="text-[0.7rem] text-[var(--muted)]">cans</div></div>
