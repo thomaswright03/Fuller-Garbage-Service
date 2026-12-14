@@ -21,15 +21,18 @@ function employee(payType: string) {
     { href: "/crew", label: "Today", icon: "truck" },
     { href: "/crew/map", label: "Map", icon: "map" },
     ...(payType === "hourly" ? [{ href: "/crew/clock", label: "Clock", icon: "clock" }] : []),
-    { href: "/crew/profile/payouts", label: "Pay", icon: "dollar" },
     { href: "/crew/profile", label: "Profile", icon: "user" },
+    { href: "/crew/settings", label: "Settings", icon: "settings" },
   ];
 }
 
+// Same items as the door knocking sidebar on a computer.
 const KNOCKER = [
-  { href: "/knock", label: "Knock", icon: "door" },
+  { href: "/knock", label: "Map", icon: "map" },
+  { href: "/customers", label: "Customers", icon: "customers" },
   { href: "/leaderboard", label: "Leaders", icon: "trophy" },
   { href: "/profile", label: "Profile", icon: "user" },
+  { href: "/settings", label: "Settings", icon: "settings" },
 ];
 
 export default function Nav({ role, payType = "none", portal = "main", ownerView = false, unstaffed = 0 }: { role: string; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number }) {
@@ -37,7 +40,7 @@ export default function Nav({ role, payType = "none", portal = "main", ownerView
   // An owner working as a knocker / crew member: same bar, Pay swapped for a way back to the owner portal.
   const back = { href: "/owner", label: "Owner", icon: "arrowLeft" };
   const items = ownerView || (role === "owner" && portal !== "owner")
-    ? portal === "crew" ? [...employee("none").filter((i) => i.href !== "/crew/profile/payouts"), back] : [...KNOCKER, back]
+    ? portal === "crew" ? [...employee("none").filter((i) => i.href !== "/crew/profile/payouts"), back] : [...KNOCKER.filter((i) => i.href !== "/profile"), back]
     : portal === "owner" ? OWNER_PORTAL : role === "owner" ? OWNER : role === "knocker" ? KNOCKER : employee(payType);
   // The most specific link wins, so /crew/map doesn't also light up Today.
   const current = items.filter((i) => (i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/"))).sort((a, b) => b.href.length - a.href.length)[0]?.href;
