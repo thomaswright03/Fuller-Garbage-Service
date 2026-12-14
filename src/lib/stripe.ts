@@ -61,7 +61,18 @@ export function renewDate(paidOn: string): string {
   }
   return today;
 }
-const renewAnchor = (paidOn: string) => Math.floor(Date.parse(`${renewDate(paidOn)}T16:00:00Z`) / 1000);
+/**
+ * Unix time for Stripe's billing_cycle_anchor: 9am Phoenix on the renew day. Stripe refuses an anchor later
+ * than one month from this moment, so a payment made before 9am lands a few minutes inside that limit instead.
+ */
+function renewAnchor(paidOn: string): number {
+  const want = Math.floor(Date.parse(`${renewDate(paidOn)}T16:00:00Z`) / 1000);
+  const now = new Date();
+  const y = now.getUTCFullYear(), m = now.getUTCMonth() + 1;
+  const day = Math.min(now.getUTCDate(), new Date(Date.UTC(y, m + 1, 0)).getUTCDate());
+  const limit = Math.floor(Date.UTC(y, m, day, now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds()) / 1000) - 600;
+  return Math.min(want, limit);
+}
 
 /** The day Stripe will next charge this customer's autopay, read from Stripe (null if it can't be read). */
 export async function nextAutopayCharge(c: Customer): Promise<string | null> {
