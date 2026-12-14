@@ -268,6 +268,27 @@ export function planZones(points: PlanPoint[], fixed: FixedZone[], opts: PlanOpt
   runs = keep;
   }
 
+  // 4b. Smallest zone (fill and OR-Tools plans too): a zone under minSize borrows the nearest houses from the
+  // closest same-day zone that can spare them. If there's nothing to borrow, its houses wait in Needs a zone.
+  const center = (r: Run): LatLng => centroid(r.members.map(ll));
+  for (const small of [...runs].sort((a, b) => a.members.length - b.members.length)) {
+    if (small.members.length >= opts.minSize || !runs.includes(small)) continue;
+    const donors = runs.filter((r) => r !== small && r.day === small.day && r.members.length > opts.minSize)
+      .sort((a, b) => mi(center(a), center(small)) - mi(center(b), center(small)));
+    for (const d of donors) {
+      while (small.members.length < opts.minSize && d.members.length > opts.minSize) {
+        const c = center(small);
+        const k = d.members.reduce((bi, m, i) => (mi(ll(m), c) < mi(ll(d.members[bi]), c) ? i : bi), 0);
+        small.members.push(d.members.splice(k, 1)[0]);
+      }
+      if (small.members.length >= opts.minSize) break;
+    }
+    if (small.members.length < opts.minSize) {
+      for (const p of small.members) needs.push({ id: p.id, reason: `Only ${small.members.length} ${small.day} ${small.members.length === 1 ? "house" : "houses"} here; a zone needs at least ${opts.minSize}` });
+      runs = runs.filter((r) => r !== small);
+    }
+  }
+
   // 5. Name by main street and house numbers, e.g. "Exeter Blvd 4802–5130 +1".
   runs.sort((a, b) => DAY_ORDER.indexOf(a.day) - DAY_ORDER.indexOf(b.day) || centroid(a.members.map(ll))[1] - centroid(b.members.map(ll))[1]);
   const used = new Set<string>();

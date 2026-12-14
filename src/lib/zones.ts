@@ -3,11 +3,11 @@ import { db } from "./db";
 import { LatLng, distKm, pointInPolygon } from "./util";
 
 /** Zone rules from owner Settings: most customers per zone (default 20) and widest span in miles (default 0.5). */
-export async function zoneRules(): Promise<{ cap: number; maxMiles: number }> {
+export async function zoneRules(): Promise<{ cap: number; maxMiles: number; minSize: number }> {
   const sql = await db();
-  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('zone_cap', 'zone_max_miles')`;
+  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('zone_cap', 'zone_max_miles', 'zone_min')`;
   const m = Object.fromEntries(rows.map((r) => [r.key, Number(r.value)]));
-  return { cap: m.zone_cap > 0 ? m.zone_cap : 20, maxMiles: m.zone_max_miles > 0 ? m.zone_max_miles : 0.5 };
+  return { cap: m.zone_cap > 0 ? m.zone_cap : 20, maxMiles: m.zone_max_miles > 0 ? m.zone_max_miles : 0.5, minSize: m.zone_min > 0 ? m.zone_min : 5 };
 }
 export async function zoneCap(): Promise<number> {
   return (await zoneRules()).cap;

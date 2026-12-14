@@ -11,13 +11,13 @@ import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockS
  * zone rules (cap, distance, pickup day, one zone per house, no crossing major roads or canals),
  * preview the result on the map, then apply or throw it away. Rules here only affect the test run.
  */
-export default function ZoneTestPanel({ real = false, cap, maxMiles, testCount, demoCount, unzonedReal, streets }: { real?: boolean; cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[] }) {
+export default function ZoneTestPanel({ real = false, minSize = 5, cap, maxMiles, testCount, demoCount, unzonedReal, streets }: { real?: boolean; minSize?: number; cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [count, setCount] = useState(100);
   const [radius, setRadius] = useState(1);
-  const [rules, setRules] = useState({ cap, maxMiles, minSize: 3, includeReal: false, fill: true, real });
+  const [rules, setRules] = useState({ cap, maxMiles, minSize, includeReal: false, fill: true, real });
   const [previews, setPreviews] = useState<Partial<Record<Method, Preview>>>({});
   const [method, setMethod] = useState<Method>("street");
   const preview = previews[method] || null;
@@ -101,12 +101,12 @@ export default function ZoneTestPanel({ real = false, cap, maxMiles, testCount, 
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-[var(--muted)]">Max customers<input type="number" min={1} max={500} className="input w-20 py-1.5" value={rules.cap} onChange={(e) => setRules({ ...rules, cap: num(e.target.value, cap) })} /></label>
           <label className="text-xs text-[var(--muted)]">{rules.fill ? "Distance goal (mi)" : "Max miles across"}<input type="number" min={0.05} max={5} step={0.05} className="input w-20 py-1.5" value={rules.maxMiles} onChange={(e) => setRules({ ...rules, maxMiles: num(e.target.value, maxMiles) })} /></label>
-          {!rules.fill && <label className="text-xs text-[var(--muted)]">Smallest zone<input type="number" min={1} max={50} className="input w-20 py-1.5" value={rules.minSize} onChange={(e) => setRules({ ...rules, minSize: num(e.target.value, 3) })} /></label>}
+          {<label className="text-xs text-[var(--muted)]">Smallest zone<input type="number" min={1} max={50} className="input w-20 py-1.5" value={rules.minSize} onChange={(e) => setRules({ ...rules, minSize: num(e.target.value, 3) })} /></label>}
           <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => run("street")}>{running === "street" ? "Working…" : "Run zoning (street)"}</button>
           <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => run("ortools")}>{running === "ortools" ? "OR-Tools thinking (~10s)…" : "Run zoning (OR-Tools)"}</button>
         </div>
         {!real && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>}
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.fill} onChange={(e) => setRules({ ...rules, fill: e.target.checked })} />Fill every zone to {rules.cap} (pay is per zone). One leftover zone per pickup day.</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.fill} onChange={(e) => setRules({ ...rules, fill: e.target.checked })} />Fill every zone to {rules.cap} (pay is per zone). One leftover zone per pickup day (at least {rules.minSize} houses; it borrows from the zone next to it).</label>
         <p className="text-xs text-[var(--muted)]">{rules.fill ? "Each pickup day's houses are put in one walking order (street by street; OR-Tools finds the shortest walk) and cut every " + rules.cap + " houses. Distance is a goal: zones over it get a warning instead of being refused. " : ""}Builds zones street by street: each street&apos;s houses in order, cut into stretches of up to the max, then short stretches joined to nearby streets with the same pickup day. Zones never cross Camelback, Indian School, 44th, 52nd, 56th St or the canals. Houses inside an existing zone can only join that zone.</p>
       </div>
 

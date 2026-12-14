@@ -18,7 +18,7 @@ const mi = (a: [number, number], b: [number, number]) => {
  * Move any house to another zone: search, filter by zone or day, tick one or many, pick the zone
  * (hover highlights it on the map). One zone per house, so it leaves its old zone. Undo puts them back.
  */
-export default function MoveHouses({ houses, zones, cap }: { houses: House[]; zones: Zone[]; cap: number }) {
+export default function MoveHouses({ houses, zones, cap, minSize = 5 }: { houses: House[]; zones: Zone[]; cap: number; minSize?: number }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [zf, setZf] = useState(0);
@@ -52,6 +52,9 @@ export default function MoveHouses({ houses, zones, cap }: { houses: House[]; zo
   const move = (zoneId: number) => start(async () => {
     const undo = picked.map((h) => ({ id: h.id, zoneId: h.zone_id }));
     const moves = picked.map((h) => ({ id: h.id, zoneId }));
+    // Warn if this leaves a zone under the smallest size.
+    const left = zones.map((z) => ({ z, n: z.n - picked.filter((h) => h.zone_id === z.id && z.id !== zoneId).length })).filter((x) => x.n < minSize && x.n < x.z.n);
+    if (left.length && !window.confirm(`This leaves ${left.map((x) => `${x.z.name} with ${x.n}`).join(" and ")} ${left.length === 1 ? "house" : "houses"} (smallest zone is ${minSize}). Move anyway?`)) return;
     let r = await moveClients(moves, true);
     if (r.error && r.dayConflict && window.confirm(`${r.error}\n\nPut ${moves.length === 1 ? "it" : "them"} in anyway? They'll be picked up on the zone's day with the rest of the run.`)) r = await moveClients(moves.slice(r.moved || 0), "day").then((x) => ({ ...x, moved: (r.moved || 0) + (x.moved || 0) }));
     const z = zoneById.get(zoneId);

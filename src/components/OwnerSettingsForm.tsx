@@ -26,6 +26,7 @@ export default function OwnerSettingsForm({ s }: { s: OwnerSettings }) {
         <div className="grid grid-cols-2 gap-3">
           <div><label className="text-xs text-[var(--muted)]" htmlFor="zc">Most customers per zone</label><input id="zc" name="zone_cap" type="number" min={1} max={500} className="input" defaultValue={s.zone_cap} required /></div>
           <div><label className="text-xs text-[var(--muted)]" htmlFor="zm">Widest zone (miles, straight line)</label><input id="zm" name="zone_max_miles" inputMode="decimal" className="input" defaultValue={s.zone_max_miles} required /></div>
+          <div><label className="text-xs text-[var(--muted)]" htmlFor="zmin">Smallest zone (houses)</label><input id="zmin" name="zone_min" inputMode="numeric" className="input" defaultValue={s.zone_min} required /></div>
           <div><label className="text-xs text-[var(--muted)]" htmlFor="zp">Crew pay per zone run ($)</label><input id="zp" name="zone_run_pay" inputMode="decimal" className="input" defaultValue={s.zone_run_pay} required /></div>
         </div>
       </div>

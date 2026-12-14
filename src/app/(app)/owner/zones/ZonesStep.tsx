@@ -20,7 +20,7 @@ type C = { id: number; name: string; address: string; lat: number | null; lng: n
 export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
   await requireOwner();
   const sql = await db();
-  const { cap, maxMiles } = await zoneRules();
+  const { cap, maxMiles, minSize } = await zoneRules();
   const runPay = (await ownerSettings()).zone_run_pay;
   // Every zone is listed with its map color first, e.g. "(Teal) Calle del Norte 5103–5330".
   const zones = (await sql<Zone[]>`select id, name, color, polygon, pickup_day, lines from zones order by name`).map((z) => ({ ...z, name: `(${colorName(z.color)}) ${z.name}` }));
@@ -98,11 +98,11 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
         ]}
       /></div>}
 
-      {step === 1 && <div id="step1"><ZoneTestPanel real cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={needs.filter((c) => c.lat != null).length} streets={[]} /></div>}
+      {step === 1 && <div id="step1"><ZoneTestPanel real minSize={minSize} cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={needs.filter((c) => c.lat != null).length} streets={[]} /></div>}
 
       {step === 2 && needs.length === 0 && <p className="card muted">Everyone has a zone. Nothing to place.</p>}
       {step === 2 && cards.length > 0 && (
-        <MoveHouses cap={cap}
+        <MoveHouses cap={cap} minSize={minSize}
           zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, day: c.z.pickup_day || c.days[0] || null, n: c.n, center: centers.get(c.z.id) || null }))}
           houses={clients.map((c) => ({ id: c.id, name: c.name, address: c.address, lat: c.lat, lng: c.lng, garbage_day: c.garbage_day, zone_id: c.zone_id }))} />
       )}
@@ -143,6 +143,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
                 </div>
                 <div className="text-right">
                   <div className={`text-2xl font-bold num ${c.n > cap ? "text-red-600" : ""}`}>{c.n} <span className="text-base text-[var(--muted)] font-medium">/ {cap}</span></div>
+                  {c.n < minSize && <span className="pill bg-red-100 text-red-700 text-[11px]">Under {minSize}</span>}
                   {c.n > cap ? <span className="pill bg-red-100 text-red-700 text-[11px]">Over by {c.n - cap}</span> : c.n === cap && <span className="pill bg-red-100 text-red-700 text-[11px]">Full</span>}
                 </div>
               </div>
@@ -172,7 +173,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
 
       {step === 1 && <details className="card">
         <summary className="cursor-pointer font-semibold">Practice with test data</summary>
-        <div className="mt-3"><ZoneTestPanel cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} streets={houseCounts(await knockStreetNames())} /></div>
+        <div className="mt-3"><ZoneTestPanel minSize={minSize} cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} streets={houseCounts(await knockStreetNames())} /></div>
       </details>}
 
       <div className="flex justify-between gap-2">

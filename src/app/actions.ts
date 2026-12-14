@@ -711,10 +711,12 @@ export async function saveOwnerSettings(_: FormState, f: FormData): Promise<Form
   const cap = Number(f.get("zone_cap")), maxMi = Number(f.get("zone_max_miles"));
   if (!(Number.isInteger(cap) && cap >= 1 && cap <= 500)) return { error: "Customers per zone should be a whole number." };
   if (!(maxMi > 0 && maxMi <= 50)) return { error: "The zone size limit doesn't look right." };
+  const zoneMin = Number(f.get("zone_min"));
+  if (!(Number.isInteger(zoneMin) && zoneMin >= 1 && zoneMin <= cap)) return { error: "Smallest zone should be a whole number, no bigger than the max." };
   const runPay = Number(f.get("zone_run_pay"));
   if (!(runPay >= 0 && runPay <= 1000)) return { error: "Pay per zone run doesn't look right." };
   const sql = await db();
-  for (const [k, v] of [["business_name", name], ["monthly_price", String(price)], ["payout_day", String(day)], ["alert_out", out], ["alert_in", inn], ["zone_cap", String(cap)], ["zone_max_miles", String(maxMi)], ["zone_run_pay", String(runPay)]]) {
+  for (const [k, v] of [["business_name", name], ["monthly_price", String(price)], ["payout_day", String(day)], ["alert_out", out], ["alert_in", inn], ["zone_cap", String(cap)], ["zone_max_miles", String(maxMi)], ["zone_run_pay", String(runPay)], ["zone_min", String(zoneMin)]]) {
     await sql`insert into settings (key, value) values (${k}, ${v}) on conflict (key) do update set value = excluded.value`;
   }
   revalidatePath("/", "layout");
@@ -801,6 +803,8 @@ export async function splitZone(zoneId: number, clientIds: number[], name: strin
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id = ${zoneId} and status <> 'cancelled'`;
   if (!pts.length) return { error: "Pick at least one house." };
   if (pts.length >= n) return { error: "Leave at least one house in the old zone." };
+  const { minSize } = await zoneRules();
+  if (pts.length < minSize || n - pts.length < minSize) return { error: `Both zones need at least ${minSize} houses (that would make ${pts.length} and ${n - pts.length}).` };
   const pad = 0.0004;
   const la = pts.map((p) => p.lat), lo = pts.map((p) => p.lng);
   const box = [[Math.max(...la) + pad, Math.min(...lo) - pad], [Math.max(...la) + pad, Math.max(...lo) + pad], [Math.min(...la) - pad, Math.max(...lo) + pad], [Math.min(...la) - pad, Math.min(...lo) - pad]];
