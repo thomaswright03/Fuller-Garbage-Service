@@ -22,6 +22,10 @@ export const OWNER_PORTAL: NavGroup[] = [
     { href: "/owner/knocking/areas", label: "Assign an area", icon: "flag" },
     { href: "/owner/leaderboard", label: "Leaderboard", icon: "trophy" },
   ] },
+  { title: "Operations", items: [
+    { href: "/owner/people", label: "Employees", icon: "users" },
+    { href: "/owner/bottleneck", label: "Bottleneck", icon: "flag" },
+  ] },
   { title: "Finances", items: [
     { href: "/owner/payouts", label: "Payouts", icon: "dollar" },
     { href: "/owner/money", label: "Financial status", icon: "chart" },
