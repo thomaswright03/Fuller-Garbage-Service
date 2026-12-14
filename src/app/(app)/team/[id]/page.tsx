@@ -7,6 +7,8 @@ import { royaltiesFor, statsPeriods } from "@/lib/knocking";
 import { money } from "@/lib/util";
 import EmployeeForm from "@/components/EmployeeForm";
 import EmployeeHistory from "@/components/EmployeeHistory";
+import PinUnlock from "@/components/PinUnlock";
+import { editUnlocked, pinOn } from "@/lib/pin";
 import { addOtherJob, setEmployeeActive } from "../../../actions";
 
 export default async function EmployeePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
@@ -14,12 +16,13 @@ export default async function EmployeePage({ params, searchParams }: { params: P
   const { id } = await params;
   const { saved } = await searchParams;
   const sql = await db();
-  const [u] = await sql`select id, name, username, phone, role, twin_id, pay_type, hourly_rate, per_can_rate, active, royalty_monthly, knock_first, knock_goal from users where id=${Number(id)}`;
+  const [u] = await sql`select id, name, username, phone, email, payout_method, payout_handle, to_char(coalesce(hired_on, created_at::date), 'YYYY-MM-DD') as hired_on, role, twin_id, pay_type, hourly_rate, per_can_rate, active, royalty_monthly, knock_first, knock_goal from users where id=${Number(id)}`;
   if (!u) notFound();
   const zones = await sql<{ id: number; name: string; color: string; flat_rate: number; assigned: boolean; override: number | null }[]>`
     select z.id, z.name, z.color, z.flat_rate, ez.user_id is not null as assigned, ez.flat_rate as override
     from zones z left join employee_zones ez on ez.zone_id = z.id and ez.user_id = ${u.id} order by z.name`;
   const [twin] = u.twin_id ? await sql<{ id: number; role: string }[]>`select id, role from users where id = ${u.twin_id}` : [];
+  const unlocked = await editUnlocked(me.id);
   const first = String(u.name).split(" ")[0];
   const base = (await isOwnerSide()) ? "/owner/people" : "/team";
   const knocks = u.role !== "employee" ? await statsPeriods(u.id) : null;
@@ -73,15 +76,19 @@ export default async function EmployeePage({ params, searchParams }: { params: P
         </Link>
       )}
 
-      {(await isOwnerSide()) && <h2 className="h2 pt-2">Edit their info and pay</h2>}
-      <EmployeeForm emp={u as never} zones={zones} isSelf={u.id === me.id} />
-
-      {u.id !== me.id && (
-        <form action={setEmployeeActive}>
-          <input type="hidden" name="id" value={u.id} />
-          <input type="hidden" name="active" value={u.active ? "0" : "1"} />
-          <button className={u.active ? "btn-danger w-full" : "btn-secondary w-full"}>{u.active ? "Deactivate (they can't log in)" : "Reactivate"}</button>
-        </form>
+      <h2 className="h2 pt-2">Edit {first}&apos;s details</h2>
+      {!unlocked ? <PinUnlock what={`${first}'s details`} /> : (
+        <>
+          {pinOn() && <p className="flex items-center gap-2 text-xs text-[var(--muted)]"><Icon name="lock" size={13} />Unlocked with the owner PIN. It locks again by itself after 15 minutes.</p>}
+          <EmployeeForm emp={u as never} zones={zones} isSelf={u.id === me.id} />
+          {u.id !== me.id && (
+            <form action={setEmployeeActive}>
+              <input type="hidden" name="id" value={u.id} />
+              <input type="hidden" name="active" value={u.active ? "0" : "1"} />
+              <button className={u.active ? "btn-danger w-full" : "btn-secondary w-full"}>{u.active ? `Deactivate ${first} (they can no longer sign in)` : `Reactivate ${first}`}</button>
+            </form>
+          )}
+        </>
       )}
     </div>
   );

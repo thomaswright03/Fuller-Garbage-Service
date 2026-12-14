@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { PIN_NEEDED, editUnlocked, unlockWithPin } from "@/lib/pin";
 import { currentUser, endSession, isOwnerSide, portalPaths, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules, pinsInPolygon } from "@/lib/zones";
 import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, todayISO } from "@/lib/util";
@@ -232,6 +233,7 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   const sql = await db();
   const id = n(f, "id");
   if (id && me.role !== "owner") return { error: "Only the owner can edit clients." };
+  if (id && !(await editUnlocked(me.id))) return { error: PIN_NEEDED };
   const name = s(f, "name"), address = s(f, "address");
   if (!name || !address) return { error: "Name and address are required." };
   const photo = cansPhoto(f);
@@ -279,7 +281,8 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
 }
 
 export async function deleteClient(f: FormData) {
-  await requireOwner();
+  const me = await requireOwner();
+  if (!(await editUnlocked(me.id))) return;
   const sql = await db();
   await sql`delete from clients where id=${n(f, "id")}`;
   revalidatePath("/", "layout");
@@ -305,9 +308,10 @@ export async function deletePayment(f: FormData) {
 /* ---------- team ---------- */
 
 export async function saveEmployee(_: FormState, f: FormData): Promise<FormState> {
-  await requireOwner();
+  const me = await requireOwner();
   const sql = await db();
   const id = n(f, "id");
+  if (id && !(await editUnlocked(me.id))) return { error: PIN_NEEDED };
   const name = s(f, "name"), username = s(f, "username")?.toLowerCase(), password = s(f, "password");
   if (!name || !username) return { error: "Name and username are required." };
   if (!id && (!password || password.length < 6)) return { error: "Give them a password with at least 6 characters." };
@@ -318,6 +322,8 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
   const role = was?.role ?? (["owner", "knocker"].includes(s(f, "role") ?? "") ? s(f, "role")! : "employee");
   const row = {
     name, username, phone: s(f, "phone"),
+    email: s(f, "email"), payout_method: s(f, "payout_method"), payout_handle: s(f, "payout_handle"),
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(s(f, "hired_on") ?? "") ? { hired_on: s(f, "hired_on") } : {}),
     role,
     pay_type: role === "knocker" ? "none" : s(f, "pay_type") ?? "per_can",
     royalty_monthly: n(f, "royalty_monthly") ?? 0,
@@ -334,7 +340,8 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
       await sql`update users set password_hash=${await bcrypt.hash(password, 10)} where id=${id} or twin_id=${id}`;
     }
     // Their other job's profile keeps the same name, username and phone.
-    await sql`update users set name = ${name}, username = ${username}, phone = ${s(f, "phone")} where twin_id = ${id}`;
+    await sql`update users set name = ${name}, username = ${username}, phone = ${s(f, "phone")}, email = ${s(f, "email")},
+      payout_method = ${s(f, "payout_method")}, payout_handle = ${s(f, "payout_handle")} where twin_id = ${id}`;
   } else {
     const [u] = await sql<{ id: number }[]>`insert into users ${sql({ ...row, password_hash: await bcrypt.hash(password!, 10) })} returning id`;
     uid = u.id;
@@ -356,6 +363,7 @@ export async function setEmployeeActive(f: FormData) {
   const sql = await db();
   const id = n(f, "id");
   if (id === me.id) return;
+  if (!(await editUnlocked(me.id))) return;
   await sql`update users set active=${f.get("active") === "1"} where id=${id}`;
   revalidatePath("/", "layout");
 }
@@ -622,7 +630,8 @@ export async function savePayoutHandle(_: FormState, f: FormData): Promise<FormS
 }
 
 export async function setSignedBy(f: FormData) {
-  await requireOwner();
+  const me = await requireOwner();
+  if (!(await editUnlocked(me.id))) return;
   const sql = await db();
   await sql`update clients set signed_by=${n(f, "signed_by")} where id=${n(f, "id")}`;
   revalidatePath("/", "layout");
@@ -799,7 +808,8 @@ export async function saveOwnerSettings(_: FormState, f: FormData): Promise<Form
 }
 
 export async function cancelClient(f: FormData) {
-  await requireOwner();
+  const me = await requireOwner();
+  if (!(await editUnlocked(me.id))) return;
   const id = Number(f.get("id"));
   const sql = await db();
   if (f.get("undo") === "1") await sql`update clients set status = 'active', ended_on = null where id = ${id}`;
@@ -1164,4 +1174,13 @@ export async function addOtherJob(f: FormData) {
   });
   revalidatePath("/", "layout");
   redirect(`/owner/people/${twin}?saved=1`);
+}
+
+/** Owner PIN: unlock changing employee and customer details on this device for a few minutes. */
+export async function unlockEditing(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireOwner();
+  const r = await unlockWithPin(me.id, (s(f, "pin") ?? "").replace(/\D/g, ""));
+  if (r.error) return { error: r.error };
+  revalidatePath("/", "layout");
+  return { ok: "Unlocked." };
 }

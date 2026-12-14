@@ -8,6 +8,8 @@ import { PAYMENT_METHODS, isoDate, money, prettyDate, todayISO } from "@/lib/uti
 import ClientForm from "@/components/ClientForm";
 import CansPhotoCard from "@/components/CansPhotoCard";
 import HoldsCard from "@/components/HoldsCard";
+import PinUnlock from "@/components/PinUnlock";
+import { editUnlocked } from "@/lib/pin";
 import { cancelClient, deleteClient, deletePayment, recordPayment, resolveProblem, setSignedBy } from "../../../actions";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string }> }) {
@@ -23,6 +25,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const services = await sql`select s.*, u.name as who from services s left join users u on u.id=s.user_id where client_id=${c.id} order by service_date desc, kind limit 12`;
   const people = owner ? await sql<{ id: number; name: string }[]>`select id, name from users where active or id = ${c.signed_by ?? 0} order by name` : [];
   const portal = await isOwnerSide();
+  const unlocked = owner && (await editUnlocked(me.id));
   const holds = owner ? await sql<{ id: number; start_date: string; end_date: string; note: string | null }[]>`select id, to_char(start_date,'YYYY-MM-DD') as start_date, to_char(end_date,'YYYY-MM-DD') as end_date, note from customer_holds where client_id=${c.id} order by start_date desc limit 10` : [];
   const problems = owner ? await sql<{ id: number; kind: string; note: string | null; status: string; created_at: Date; who: string | null }[]>`select p.id, p.kind, p.note, p.status, p.created_at, u.name as who from problem_reports p left join users u on u.id=p.user_id where p.client_id=${c.id} order by p.created_at desc limit 10` : [];
   const paidTotal = payments.reduce((a, p) => a + Number(p.amount), 0);
@@ -100,7 +103,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         </div>
       )}
 
-      {owner && (
+      {owner && unlocked && (
         <form action={setSignedBy} className="card flex items-end gap-2">
           <input type="hidden" name="id" value={c.id} />
           <div className="flex-1">
@@ -162,9 +165,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       </div>
 
       {!owner && <p className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--muted)]"><Icon name="lock" size={14} className="shrink-0" />Only an owner can change this customer.</p>}
-      {owner && (
+      {owner && !unlocked && <PinUnlock what="this customer's details" />}
+      {owner && unlocked && (
         <details className="card">
-          <summary className="h2 cursor-pointer">Edit client</summary>
+          <summary className="h2 cursor-pointer">Edit customer</summary>
           <div className="mt-4">
             <ClientForm today={today} client={{ ...c, cans_photo: undefined, has_cans_photo: !!c.cans_photo, start_date: isoDate(c.start_date), monthly_price: Number(c.monthly_price) } as never} />
             <form action={cancelClient} className="mt-4">
@@ -174,7 +178,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             </form>
             <form action={deleteClient} className="mt-2">
               <input type="hidden" name="id" value={c.id} />
-              <button className="btn-danger w-full">Delete client forever</button>
+              <button className="btn-danger w-full">Delete customer forever</button>
             </form>
           </div>
         </details>
