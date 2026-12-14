@@ -1,0 +1,7 @@
+import ZonesStep from "../ZonesStep";
+
+export const dynamic = "force-dynamic";
+
+export default function Page() {
+  return <ZonesStep step={1} />;
+}

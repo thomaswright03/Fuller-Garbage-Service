@@ -14,7 +14,7 @@ export function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
   if (isOwnerPortal(req)) {
     // Dashboard is hidden for now: the owner portal opens on Zones.
-    if (path === "/" || path === "/owner") return NextResponse.redirect(new URL("/owner/zones", req.url));
+    if (path === "/" || path === "/owner") return NextResponse.redirect(new URL("/owner/zones/run", req.url));
     if (!req.cookies.has("owner_session") && path !== "/owner/login") return NextResponse.redirect(new URL("/owner/login", req.url));
     const h = new Headers(req.headers);
     const isOwnerPath = path === "/owner" || path.startsWith("/owner/");

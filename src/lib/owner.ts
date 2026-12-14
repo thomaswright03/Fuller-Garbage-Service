@@ -65,8 +65,8 @@ export async function ownerAlerts(me: User): Promise<Alert[]> {
     select count(*) filter (where c.zone_id is null)::int as needs,
       count(*) filter (where c.zone_id is not null and not exists (select 1 from employee_zones ez join users u on u.id = ez.user_id and u.active where ez.zone_id = c.zone_id))::int as nocrew
     from clients c where c.status <> 'cancelled'`;
-  if (needs) alerts.push({ tone: "red", title: `${needs} ${needs === 1 ? "customer needs" : "customers need"} a zone`, detail: "Their zone is full, too spread out, or none fits. Place them on the Zones page.", href: "/owner/zones#needs" });
-  if (nocrew) alerts.push({ tone: "amber", title: `${nocrew} ${nocrew === 1 ? "customer is" : "customers are"} in a zone with no crew`, detail: "Assign someone to the zone.", href: "/owner/zones" });
+  if (needs) alerts.push({ tone: "red", title: `${needs} ${needs === 1 ? "customer needs" : "customers need"} a zone`, detail: "Their zone is full, too spread out, or none fits. Place them on the Zones page.", href: "/owner/zones/stragglers" });
+  if (nocrew) alerts.push({ tone: "amber", title: `${nocrew} ${nocrew === 1 ? "customer is" : "customers are"} in a zone with no crew`, detail: "Assign someone to the zone.", href: "/owner/zones/crew" });
   return alerts;
 }
 

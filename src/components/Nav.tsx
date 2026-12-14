@@ -11,7 +11,7 @@ const OWNER = [
   { href: "/more", label: "More", icon: "more" },
 ];
 const OWNER_PORTAL = [
-  { href: "/owner/zones", label: "Zones", icon: "map" },
+  { href: "/owner/zones/run", label: "Zones", icon: "map" },
   { href: "/owner/knocking", label: "Pins", icon: "pin" },
   { href: "/owner/leaderboard", label: "Leaders", icon: "trophy" },
   { href: "/owner/more", label: "More", icon: "more" },

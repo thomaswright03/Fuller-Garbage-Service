@@ -10,7 +10,11 @@ export const OWNER_PORTAL: NavGroup[] = [
     { href: "/owner/go/crew", label: "Can Crew", icon: "truck" },
   ] },
   { title: "Can crew", items: [
-    { href: "/owner/zones", label: "Zones", icon: "map" },
+    { href: "/owner/zones/run", label: "Zones", icon: "map", children: [
+      { href: "/owner/zones/run", label: "1. Run zoning", icon: "sparkle" },
+      { href: "/owner/zones/stragglers", label: "2. Stragglers", icon: "pin" },
+      { href: "/owner/zones/crew", label: "3. Assign crew", icon: "users" },
+    ] },
   ] },
   { title: "Door knocking", items: [
     { href: "/owner/knocking", label: "Pins map", icon: "pin" },
