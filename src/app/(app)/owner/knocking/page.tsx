@@ -3,11 +3,12 @@ import { db } from "@/lib/db";
 import { LEAD_STATUS, TZ, addDays, todayISO } from "@/lib/util";
 import PinsMap from "@/components/PinsMap";
 import { knockStreets } from "@/lib/knockStreets";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
+/** Ring colors for door knockers. None of them is a result color (red, orange, green, light blue, gray, black). */
+const KNOCKER_RINGS = ["#9333ea", "#db2777", "#0d9488", "#4f46e5", "#92400e", "#65a30d", "#be185d", "#1e3a8a", "#a16207", "#7c3aed"];
 const RANGES = [["1", "Today"], ["7", "7 days"], ["30", "30 days"], ["all", "All time"]] as const;
 
 /** All knockers' pins on one map, with filters. */
@@ -18,8 +19,10 @@ export default async function KnockingMap({ searchParams }: { searchParams: Prom
   const days = RANGES.some(([v]) => v === sp.days) ? sp.days! : "30";
   const from = days === "all" ? "2000-01-01" : addDays(todayISO(), -(Number(days) - 1));
   const knockers = await sql<{ id: number; name: string }[]>`select distinct u.id, u.name from users u join leads l on l.knocked_by = u.id order by u.name`;
-  const pins = await sql<{ id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string; client_id: number | null }[]>`
-    select l.id, l.lat, l.lng, l.status, l.address, l.client_id, u.name as who, to_char(l.created_at at time zone ${TZ}, 'Mon DD') as at
+  // Each door knocker keeps one ring color (by the order they joined), whatever the filters show.
+  const ringOf = new Map([...knockers].sort((a, b) => a.id - b.id).map((k, i) => [k.id, KNOCKER_RINGS[i % KNOCKER_RINGS.length]]));
+  const pins = await sql<{ id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string; client_id: number | null; knocked_by: number | null }[]>`
+    select l.id, l.lat, l.lng, l.status, l.address, l.client_id, l.knocked_by, u.name as who, to_char(l.created_at at time zone ${TZ}, 'Mon DD') as at
     from leads l left join users u on u.id = l.knocked_by
     where l.lat is not null and (l.created_at at time zone ${TZ})::date >= ${from}
       and (${sp.who || ""} = '' or l.knocked_by::text = ${sp.who || ""})
@@ -40,10 +43,7 @@ export default async function KnockingMap({ searchParams }: { searchParams: Prom
   const sel = "input py-2 text-sm w-auto";
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">Door knocking map</h1><p className="muted">Every door your knockers have marked. Tap a pin for who and when. Outlined areas are knocking zones.</p></div>
-        <Link href="/owner/knocking/areas" className="btn-primary py-2">Assign an area</Link>
-      </div>
+      <div><h1 className="h1">Pins map</h1><p className="muted">Every door your door knockers have marked, company-wide. Tap a pin for who and when. The ring around a pin is who placed it. Outlined shapes are knocking areas.</p></div>
       <form className="card p-3 flex flex-wrap items-center gap-2">
         <select name="who" defaultValue={sp.who || ""} className={sel} aria-label="Knocker"><option value="">All knockers</option>{knockers.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>
         <select name="status" defaultValue={sp.status || ""} className={sel} aria-label="Result"><option value="">Every result</option>{Object.entries(LEAD_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
@@ -63,10 +63,16 @@ export default async function KnockingMap({ searchParams }: { searchParams: Prom
         </div>
         <p className="mt-1.5 text-xs text-[var(--muted)]">{whoName ? `${whoName} only` : "Whole company"}, {rangeLabel}. Pick a knocker or a date range above to narrow it. Answer rate is answered ÷ knocked; close rate is new customers ÷ answered.</p>
       </div>
-      <PinsMap pins={pins} turfs={turfs} streets={await knockStreets()} />
+      <PinsMap pins={pins.map((p) => ({ ...p, ring: p.knocked_by ? ringOf.get(p.knocked_by) ?? null : null }))} turfs={turfs} streets={await knockStreets()} />
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[var(--text-2)]">
         {Object.entries(LEAD_STATUS).map(([k, v]) => <span key={k} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border border-white/60" style={{ background: v.color }} />{v.label} <span className="text-[var(--muted)] num">{counts[k]}</span></span>)}
       </div>
+      {knockers.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--text-2)]">
+          <span className="font-semibold text-[var(--muted)]">Ring = who placed it</span>
+          {knockers.map((k) => <span key={k.id} className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border-[3px] bg-[var(--surface)]" style={{ borderColor: ringOf.get(k.id) }} />{k.name} <span className="text-[var(--muted)] num">{pins.filter((p) => p.knocked_by === k.id).length}</span></span>)}
+        </div>
+      )}
     </div>
   );
 }
