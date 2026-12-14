@@ -27,6 +27,7 @@ const PATHS: Record<string, string> = {
   arrowDown: "M12 4v16m-6-6 6 6 6-6",
   arrowUp: "M12 20V4m-6 6 6-6 6 6",
   chevronRight: "M9 6l6 6-6 6",
+  chevronDown: "M6 9l6 6 6-6",
   arrowLeft: "M19 12H5m6-6-6 6 6 6",
   bin: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5",
   more: "M4 6h16M4 12h16M4 18h16",

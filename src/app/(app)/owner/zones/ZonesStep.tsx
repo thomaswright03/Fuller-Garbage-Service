@@ -53,10 +53,10 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
     const day = c.z.pickup_day || c.days[0] || null;
     const ctr = centers.get(c.z.id);
     const d = ctr && h.lat != null ? miles([h.lat, h.lng!], ctr) : null;
-    return { id: c.z.id, sameDay: !day || !h.garbage_day || day === h.garbage_day, d: d ?? 99, label: `${c.z.name} · ${day ? day.slice(0, 3) : "any day"} · ${c.n}/${cap}${c.n >= cap ? " full" : ""}${d != null ? ` · ${d.toFixed(2)} mi` : ""}` };
+    return { id: c.z.id, sameDay: !day || !h.garbage_day || day === h.garbage_day, d: d ?? 99, miles: d, name: c.z.name, color: c.z.color, day, n: c.n, cap, label: `${c.z.name} · ${day ? day.slice(0, 3) : "any day"} · ${c.n}/${cap}${c.n >= cap ? " full" : ""}${d != null ? ` · ${d.toFixed(2)} mi` : ""}` };
   }).sort((a, b) => Number(b.sameDay) - Number(a.sameDay) || a.d - b.d).slice(0, 12);
   const noCrew = cards.filter((c) => c.crewIds.length === 0).length;
-  const lite = cards.map((c) => ({ id: c.z.id, name: c.z.name, n: c.n, pickup_day: c.z.pickup_day || c.days[0] || null }));
+  const lite = cards.map((c) => ({ id: c.z.id, name: c.z.name, n: c.n, pickup_day: c.z.pickup_day || c.days[0] || null, color: c.z.color }));
   const short = (d: string | null) => (d ? d.slice(0, 3) : "any day");
   // Map labels stay short, e.g. "B5 · Tue 6/20" or "Tue-3 · 6/20".
   const code = (name: string) => { const n = name.replace(/\s*\(demo\)\s*/i, "").replace(/^Arcadia /, ""); return n.length > 22 ? `${n.slice(0, 21)}…` : n; };
@@ -87,10 +87,10 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
         ))}
       </ol>
 
-      {step < 3 && <ZonesOverviewMap
+      {step < 3 && <div className={step === 2 ? "md:sticky md:top-2 z-10 rounded-2xl bg-[var(--bg,var(--surface))]" : ""}><ZonesOverviewMap
         zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n), title: c.z.name, day: c.z.pickup_day || c.days[0] || null, lines: c.z.lines }))}
         pins={needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone`, day: c.garbage_day }))}
-      />}
+      /></div>}
 
       {step === 1 && <div id="step1"><ZoneTestPanel real cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={needs.filter((c) => c.lat != null).length} streets={[]} /></div>}
 
@@ -105,7 +105,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
             {needs.slice(0, 60).map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                 <Link href={`/owner/customers/${c.id}`} className="min-w-0"><span className="block font-medium truncate">{c.address}</span><span className="block text-xs text-[var(--muted)]">{c.name} · {c.garbage_day || "no pickup day"}</span></Link>
-                <PlaceCustomer clientId={c.id} options={optionsFor(c)} />
+                <PlaceCustomer clientId={c.id} house={c.lat != null ? [c.lat, c.lng!] : null} options={optionsFor(c)} />
               </li>
             ))}
           </ul>

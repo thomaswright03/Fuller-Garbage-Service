@@ -416,3 +416,8 @@ html[data-theme="dark"] .crew-new-chip { color: #7dd3fc; }
 .leaflet-tooltip.zone-label { background: rgba(17,24,39,.82); color: #fff; border: 0; border-radius: 8px; font-weight: 600; font-size: 11px; padding: 1px 6px; box-shadow: none; }
 .leaflet-tooltip.zone-label::before { display: none; }
 .labels-off .leaflet-tooltip.zone-label { display: none; }
+/* Zone picker hover: the picked zone's label stays readable even when zoomed out; others fade. */
+.labels-off .leaflet-tooltip.zone-label.zone-hot, .leaflet-tooltip.zone-label.zone-hot { display: block; font-size: 13px; padding: 3px 9px; z-index: 900; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.zone-dim .leaflet-tooltip.zone-label:not(.zone-hot) { opacity: .25; }
+@keyframes house-pulse { 0%, 100% { stroke-width: 3; stroke-opacity: 1; } 50% { stroke-width: 9; stroke-opacity: .35; } }
+.house-pulse { animation: house-pulse 1.2s ease-in-out infinite; }
