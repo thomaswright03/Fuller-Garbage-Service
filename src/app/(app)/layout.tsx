@@ -2,7 +2,7 @@ import Nav from "@/components/Nav";
 import Sidebar from "@/components/Sidebar";
 import CountUp from "@/components/CountUp";
 import { isOwnerView, portalSide, requireUser } from "@/lib/auth";
-import { unstaffedZoneCount } from "@/lib/zones";
+import { stragglerCount, unstaffedZoneCount } from "@/lib/zones";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await requireUser();
   const portal = await portalSide();
   const ownerView = me.role === "owner" && (await isOwnerView());
-  const unstaffed = portal === "owner" ? await unstaffedZoneCount() : 0;
+  // Status page warning: zones with no crew plus houses with no zone.
+  const unstaffed = portal === "owner" ? (await unstaffedZoneCount()) + (await stragglerCount()) : 0;
   return (
     <>
       <Sidebar role={me.role} name={me.name} avatar={me.avatar ?? null} payType={me.pay_type} portal={portal} ownerView={ownerView} unstaffed={unstaffed} />

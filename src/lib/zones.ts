@@ -117,3 +117,10 @@ export async function unstaffedZoneCount(): Promise<number> {
     where not exists (select 1 from employee_zones ez join users u on u.id = ez.user_id where ez.zone_id = z.id and u.active)`;
   return n;
 }
+
+/** Customers with no zone yet (Step 2's stragglers), same filter as the Zones pages. */
+export async function stragglerCount(): Promise<number> {
+  const sql = await db();
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id is null and status <> 'cancelled' and lat is not null and coalesce(notes, '') not like 'demo-%' and coalesce(notes, '') <> 'zone-test'`;
+  return n;
+}

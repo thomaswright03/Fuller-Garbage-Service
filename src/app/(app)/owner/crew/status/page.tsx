@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { stopsFor, type Stop } from "@/lib/stops";
 import { DAYS, addDays, colorName, prettyDate, startOfWeek, todayISO, TZ } from "@/lib/util";
 import AutoRefresh from "@/components/AutoRefresh";
+import { stragglerCount } from "@/lib/zones";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,8 @@ export default async function CrewStatus() {
   const state = (r: Run) => (count(r, "todo") === 0 ? "Done" : count(r, "done") + count(r, "skipped") > 0 ? "In progress" : "Not started");
   const all = [...inStops, ...outStops];
   const workers = new Set(all.filter((s) => s.status !== "todo" && s.worker).map((s) => s.worker));
+  const stragglers = await stragglerCount();
+  const unstaffed = zones.filter((z) => !links.some((l) => l.zone_id === z.id && crewAll.some((u) => u.id === l.user_id))).length;
   const summary = [
     { n: `${runs.filter((r) => state(r) === "Done").length}/${runs.length}`, t: "runs done" },
     { n: `${all.filter((s) => s.status === "done").length}/${all.length}`, t: "stops done" },
@@ -58,8 +61,15 @@ export default async function CrewStatus() {
         <div><h1 className="h1">Can crew status</h1><p className="muted">{prettyDate(today)}: who&apos;s out, how far along each zone is, and anything skipped.</p></div>
         <AutoRefresh seconds={30} />
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {summary.map((x) => <div key={x.t} className="stat-tile px-3 py-2.5"><div className={`text-2xl font-bold num ${x.warn ? "text-amber-600" : ""}`}>{x.n}</div><div className="text-xs text-[var(--muted)]">{x.t}</div></div>)}
+        {[{ n: stragglers, t: stragglers === 1 ? "straggler (no zone)" : "stragglers (no zone)", href: "/owner/zones/stragglers", tip: "Houses with no zone: put them in one on Stragglers & moves" },
+          { n: unstaffed, t: unstaffed === 1 ? "zone with no crew" : "zones with no crew", href: "/owner/zones/crew", tip: "Give these zones a can crew member on Assign crew" }].map((x) => (
+          <Link key={x.t} href={x.href} title={x.n ? x.tip : undefined} className={`stat-tile relative px-3 py-2.5 ${x.n ? "ring-2 ring-amber-400/70" : ""}`}>
+            <div className={`text-2xl font-bold num ${x.n ? "text-amber-600" : ""}`}>{x.n}</div><div className="text-xs text-[var(--muted)]">{x.t}</div>
+            {x.n > 0 && <span aria-label="Needs attention" className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-amber-400 text-sm font-black text-amber-950">!</span>}
+          </Link>
+        ))}
       </div>
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <section className="space-y-3">

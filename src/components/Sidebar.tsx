@@ -99,7 +99,7 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
                       {it.label}
                       <Icon name="chevronRight" size={14} className="ml-auto opacity-50" />
                     </a>
-                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""} ${warn ? "is-warn" : ""}`} title={warn ? `${unstaffed} ${unstaffed === 1 ? "zone has" : "zones have"} no can crew` : undefined}>
+                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""} ${warn ? "is-warn" : ""}`} title={warn ? `${unstaffed} to fix: zones with no can crew or houses with no zone` : undefined}>
                     <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
                     {it.label}
                     {warn && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-amber-950">{unstaffed}</span>}
