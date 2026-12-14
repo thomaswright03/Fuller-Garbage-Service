@@ -76,6 +76,8 @@ export async function startSession(userId: number, side: Side = "main") {
     .setIssuedAt()
     .setExpirationTime("60d")
     .sign(secret());
+  // One-time flag: play the logo splash on the next page (Splash clears it).
+  (await cookies()).set("splash", "1", { path: "/", maxAge: 120, sameSite: "lax" });
   (await cookies()).set(side === "crew" ? CREW_COOKIE : side === "owner" ? OWNER_COOKIE : MAIN_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
