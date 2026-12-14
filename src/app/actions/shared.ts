@@ -7,6 +7,14 @@ import { MONTHLY_PRICE } from "@/lib/util";
 
 /** Helpers the action files share. Not actions themselves: nothing here can be called from the browser. */
 
+/** A person's name off a form with separate First name and Last name boxes (or one older "name" box). */
+export const personName = (f: FormData) => {
+  const pick = (k: string) => { const v = f.get(k); return typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, 40) : ""; };
+  const first = pick("first_name"), last = pick("last_name");
+  const name = f.has("first_name") || f.has("last_name") ? `${first} ${last}`.trim() : s(f, "name") ?? "";
+  return { first, last, name: name || null, split: f.has("first_name") || f.has("last_name") };
+};
+
 export const s = (f: FormData, k: string) => {
   const v = f.get(k);
   return typeof v === "string" && v.trim() !== "" ? v.trim() : null;

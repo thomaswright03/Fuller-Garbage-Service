@@ -16,8 +16,9 @@ vi.mock("@/lib/auth", () => {
 vi.mock("@/lib/pin", () => ({ PIN_NEEDED: "Enter the owner PIN first.", editUnlocked: async () => state.unlocked, ownerControlsOpen: async () => state.unlocked, unlockWithPin: async () => ({ ok: true }) }));
 
 import { db } from "@/lib/db";
-import { cancelClient, deleteClient, deleteExpense, deletePayment, eraseClient, eraseDeleted, removePayout, restoreClient, restoreDeleted, flipSwitch, markStop, ownerStopAutopay, recordPayment, retryFailure, saveLead, undoStop } from "@/app/actions";
+import { cancelClient, deleteClient, deleteExpense, deletePayment, eraseClient, eraseDeleted, removePayout, restoreClient, restoreDeleted, resendSignupLink, flipSwitch, markStop, ownerStopAutopay, recordPayment, retryFailure, saveLead, undoStop } from "@/app/actions";
 import { payroll } from "@/lib/pay";
+import { leaderboard } from "@/lib/knocking";
 import { stopped } from "@/lib/switches";
 import { openFailures, recordFailure } from "@/lib/failures";
 import { missedNotices } from "@/lib/customer";
@@ -36,13 +37,26 @@ const clients = async () => (await db())<{ id: number; name: string; monthly_pri
 beforeEach(async () => { await wipe(); state.me = null; state.unlocked = true; state.later = []; });
 afterEach(() => vi.unstubAllGlobals());
 
+/** The knock form as it is sent now: separate first and last name boxes. */
+const signupForm = (over: Record<string, string | number> = {}) => form({ status: "client", address: "5240 E Lafayette Blvd, Phoenix, AZ 85018", lat: 33.4959, lng: -111.9694, first_name: "Pat", last_name: "Example", phone: "(602) 555-0100", garbage_day: "Wednesday", cans_photo: PHOTO, ...over });
+
 describe("signing a customer up at the door", () => {
+  it("joins the first and last name boxes into one name, and needs both", async () => {
+    await as("knocker", "kim");
+    fakeFetch(() => ({ json: {} }));
+    expect((await saveLead(undefined, signupForm({ last_name: "" })))?.error).toMatch(/first and last/);
+    expect((await saveLead(undefined, signupForm({ first_name: " " })))?.error).toMatch(/name/);
+    expect(await clients()).toHaveLength(0);
+    expect(await went(saveLead(undefined, signupForm({ first_name: " Pat ", last_name: "Van  Dyke" })))).toMatch(/^\/clients\/\d+\/waiting$/);
+    expect((await clients())[0].name).toBe("Pat Van Dyke");
+  });
+
   const signup = (over: Record<string, string | number> = {}) => form({ status: "client", address: "5240 E Lafayette Blvd, Phoenix, AZ 85018", lat: 33.4959, lng: -111.9694, name: "Pat Example", phone: "(602) 555-0100", garbage_day: "Wednesday", cans_photo: PHOTO, ...over });
 
   it("makes the door record and the customer together, at the price in Settings, credited to the knocker", async () => {
     const k = await as("knocker", "grant");
     await (await db())`insert into settings (key, value) values ('monthly_price', '35')`;
-    expect(await went(saveLead(undefined, signup()))).toMatch(/^\/clients\/\d+\?welcome=1/);
+    expect(await went(saveLead(undefined, signup()))).toMatch(/^\/clients\/\d+\/waiting$/);
     const [c, ...rest] = await clients();
     expect(rest).toHaveLength(0);
     expect(c).toMatchObject({ name: "Pat Example", monthly_price: 35, signed_by: k, status: "active" });
@@ -314,6 +328,23 @@ describe("the card payments stop switch", () => {
   });
 });
 
+describe("the knocker's Send link again button", () => {
+  it("only works for their own unpaid customer, a minute apart, three times at most", async () => {
+    const sql = await db();
+    const k = await as("knocker", "kim");
+    const c = await addCustomer({ name: "Pat Example", phone: "6025550100", signed_by: k });
+    const calls = fakeFetch(() => ({ json: { sid: "SM1", id: "em_1" } }));
+    expect((await resendSignupLink(c)).ok).toMatch(/text/);
+    expect((await resendSignupLink(c)).error).toMatch(/minute/);
+    for (let i = 0; i < 2; i++) { await sql`update clients set welcome_sent_at = now() - interval '5 minutes' where id = ${c}`; expect((await resendSignupLink(c)).ok).toBeTruthy(); }
+    await sql`update clients set welcome_sent_at = now() - interval '5 minutes' where id = ${c}`;
+    expect((await resendSignupLink(c)).error).toMatch(/3 times/);
+    expect(calls.filter((x) => x.url.includes("twilio")).length).toBe(3);
+    await as("knocker", "someone-else");
+    expect((await resendSignupLink(c)).error).toMatch(/isn't your customer/);
+  });
+});
+
 describe("sending a failed sign-up link again", () => {
   it("clears the failure once the link really goes out", async () => {
     await as("owner", "thomas");
@@ -341,6 +372,24 @@ describe("delete hides, and only erase wipes", () => {
     expect(await clientsForUsername("kept@example.com")).toHaveLength(0);
     await restoreClient(form({ id: c }));
     expect(await row(c)).toEqual({ status: "active", deleted: false, phone: "6025550100" });
+  });
+
+  it("a deleted customer stops counting as a sign-up on the leaderboard, and counts again when brought back", async () => {
+    const sql = await db();
+    const me = await as("owner", "thomas");
+    fakeFetch(() => ({ json: {} }));
+    await went(saveLead(undefined, signupForm()));
+    const [c] = await clients();
+    const board = async () => (await leaderboard("2026-01-01")).find((r) => r.id === me)?.signups ?? 0;
+    expect(await board()).toBe(1);
+    await went(deleteClient(form({ id: c.id })));
+    expect(await board()).toBe(0);
+    await restoreClient(form({ id: c.id }));
+    expect(await board()).toBe(1);
+    await went(deleteClient(form({ id: c.id })));
+    await went(eraseClient(form({ id: c.id })));
+    expect(await board()).toBe(0);
+    expect(await sql`select 1 from leads where status = 'client'`).toHaveLength(0);
   });
 
   it("brought back as cancelled when the same house was signed up again meanwhile", async () => {

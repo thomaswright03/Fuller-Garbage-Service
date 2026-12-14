@@ -10,7 +10,7 @@ import { after } from "next/server";
 import { customerById, sendWelcome } from "@/lib/customer";
 import { cancelAutopay } from "@/lib/stripe";
 import { todayISO } from "@/lib/util";
-import { CANS_PHOTO_NEEDED, cansPhoto, houseKey, n, s, sameHouse, signupPrice, stopCard, type FormState } from "./shared";
+import { CANS_PHOTO_NEEDED, cansPhoto, houseKey, n, s, sameHouse, signupPrice, stopCard, type FormState, personName } from "./shared";
 
 /* Customers: sign-up by an owner, cancelling, deleting and bringing back, holds and their portal link. */
 
@@ -20,8 +20,10 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   const id = n(f, "id");
   if (id && me.role !== "owner") return { error: "Only the owner can edit clients." };
   if (id && !(await editUnlocked(me.id))) return { error: PIN_NEEDED };
-  const name = s(f, "name"), address = s(f, "address");
+  const who = personName(f), name = who.name, address = s(f, "address");
   if (!name || !address) return { error: "Name and address are required." };
+  // New customers need both names. Customers from before may have only one.
+  if (!id && who.split && (!who.first || !who.last)) return { error: "Add their first and last name." };
   if (s(f, "email") && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(s(f, "email")!)) return { error: "That email doesn't look right. Use a full address like name@email.com, or leave it blank." };
   const photo = cansPhoto(f);
   if (!photo.ok) return { error: photo.error };
@@ -78,6 +80,8 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   if (!id && clientId) { const newId = clientId; after(async () => { try { await sendWelcome(newId); } catch (e) { console.error("Welcome message failed:", e); } }); }
   if (id && row.status === "cancelled") await stopCard(id);
   revalidatePath("/", "layout");
+  // A door knocker's own sign-up goes to the page that waits for the customer to pay.
+  if (!id && me.role === "knocker") redirect(`/clients/${clientId}/waiting${lat == null ? "?nogeo=1" : ""}`);
   if (!id && s(f, "return_to") === "/customers") redirect(`/customers?added=${clientId}`);
   redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${clientId}${lat == null ? "?nogeo=1" : ""}`);
 }
@@ -108,6 +112,8 @@ export async function deleteClient(f: FormData) {
   // Delete hides the customer and ends their service. Their details stay until an owner erases them for good.
   await sql`update clients set deleted_at = now(), deleted_was = status, status = 'cancelled', ended_on = coalesce(ended_on, ${todayISO()}) where id = ${id} and deleted_at is null`;
   await sql`delete from route_positions where client_id = ${id}`;
+  // Their door pin stops counting as a sign-up (leaderboard, results, pay): it goes back to "Interested".
+  await sql`update leads set status = 'interested' where client_id = ${id} and status = 'client'`;
   revalidatePath("/", "layout");
   redirect((await isOwnerSide()) ? "/owner/customers" : "/clients");
 }
@@ -124,6 +130,7 @@ export async function restoreClient(f: FormData) {
   const twin = (c.was ?? "cancelled") !== "cancelled" && (await sameHouse(c.address, c.lat, c.lng));
   const back = twin ? "cancelled" : c.was ?? "cancelled";
   await sql`update clients set status = ${back}, ended_on = case when ${back} = 'cancelled' then ended_on end, deleted_at = null, deleted_was = null where id = ${id}`;
+  await sql`update leads set status = 'client' where client_id = ${id} and status = 'interested'`;
   if (twin) { revalidatePath("/", "layout"); redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${id}?twin=1`); }
   revalidatePath("/", "layout");
 }
@@ -221,6 +228,31 @@ export async function cancelClient(f: FormData) {
 }
 
 // ───────────────────────── Zones: cap, span, pickup day ─────────────────────────
+
+const RESEND_LIMIT = 3, RESEND_GAP_SECONDS = 60;
+
+/**
+ * The waiting-for-payment page: the person who signed the customer up sends the sign-up link again (same email
+ * and text as the first one). At most 3 times per customer, a minute apart, and never once they have paid.
+ */
+export async function resendSignupLink(clientId: number): Promise<{ ok?: string; error?: string }> {
+  const me = await requireUser();
+  const sql = await db();
+  const [c] = await sql<{ signed_by: number | null; status: string; paid: boolean; resends: number; fresh: boolean }[]>`
+    select signed_by, status, exists (select 1 from payments p where p.client_id = c.id) as paid, welcome_resends as resends,
+      coalesce(welcome_sent_at > now() - make_interval(secs => ${RESEND_GAP_SECONDS}), false) as fresh
+    from clients c where id = ${clientId} and deleted_at is null`;
+  if (!c || (me.role !== "owner" && c.signed_by !== me.id)) return { error: "That isn't your customer." };
+  if (c.status === "cancelled") return { error: "This customer is cancelled." };
+  if (c.paid) return { error: "They already paid." };
+  if (c.fresh) return { error: "A link just went out. Give it a minute before sending another." };
+  if (c.resends >= RESEND_LIMIT) return { error: "The link has been sent again 3 times already. Ask an owner to help." };
+  const r = await sendWelcome(clientId);
+  if (!r || (!r.email && !r.sms)) return { error: "The link didn't send. Check their phone number and email with an owner." };
+  await sql`update clients set welcome_resends = welcome_resends + 1 where id = ${clientId}`;
+  revalidatePath("/", "layout");
+  return { ok: `Sent again by ${[r.sms ? "text" : null, r.email ? "email" : null].filter(Boolean).join(" and ")}.` };
+}
 
 /** Owner: sends a customer their account link again (email and text), and hands the link back to copy. */
 export async function sendPortalLink(clientId: number): Promise<{ email?: boolean; sms?: boolean; link?: string; error?: string }> {

@@ -9,6 +9,7 @@ import Toast from "@/components/Toast";
 import { dotSvg } from "@/lib/dotIcons";
 import { changeKnockStatus, deletePin, saveKnockNote, saveLead, undoKnock } from "../../actions";
 import { LEAD_STATUS, addDays, distKm, type LatLng } from "@/lib/util";
+import NameFields from "@/components/NameFields";
 
 const OPTIONS = [
   { v: "client", label: "Customer", cls: "border-sky-500 bg-sky-50 text-sky-800" },
@@ -301,10 +302,7 @@ export default function KnockForm({
         )}
         <div className={mapMode && status === "come_back" ? "hidden" : "contents"}>
         {status === "client" ? <h2 className="h2">Their info</h2> : <div className="muted">Optional</div>}
-        <div>
-          <label className="label">Name</label>
-          <input name="name" className="input" defaultValue={lead?.name || ""} autoComplete="off" required={status === "client"} placeholder={status === "client" ? "First and last name" : ""} />
-        </div>
+        <NameFields name={lead?.name} required={status === "client"} />
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Phone</label>
