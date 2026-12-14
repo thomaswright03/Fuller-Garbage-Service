@@ -18,6 +18,7 @@ export const LATEST_UPDATE = {
     "Status page (/admin): new row for the emails customers get when their cans go out and come back.",
   ],
   other: [
+    "Payouts loads faster: earlier pay periods with no work and no payments are skipped instead of being added up each time. The status page now says when the running version was built.",
     "Money: every amount that is multiplied, split or added up (payouts, door knocking pay, what's owed, profit shares) is now rounded to the cent, with a test that proves totals can't drift.",
     "A can update email that never went out (for example the server stopped early) is now sent with the crew's next tap instead of being lost.",
     "23 more automated tests, 76 in all: door sign-ups (including two people signing the same house at once), the crew's done tap and undo, crew pay per zone run, payments by hand, autopay when a customer cancels, and the payments stop switch.",

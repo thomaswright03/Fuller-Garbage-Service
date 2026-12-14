@@ -152,6 +152,13 @@ export async function earlierOwed(payDate: string, back = 9) {
   for (let i = 0; i < back; i++) {
     const per = period(p);
     if (per.payDate < first.d) break;
+    // A period with no work, no customer payments and no flat weekly pay can't owe anyone: skip the full sums.
+    const [any] = await sql<{ yes: boolean }[]>`
+      select (exists (select 1 from services where service_date between ${per.from} and ${per.to})
+        or exists (select 1 from payments where paid_on between ${per.from} and ${per.to})
+        or exists (select 1 from time_entries where (start_at at time zone ${TZ})::date between ${per.from} and ${per.to})
+        or exists (select 1 from users where pay_type = 'flat_zone')) as yes`;
+    if (!any.yes) { p = per.prev; continue; }
     const r = await periodPay(p);
     if (!r.inProgress && r.owed > 0) out.push({ pay: p, from: per.from, to: per.to, owed: r.owed, people: r.unpaid.length });
     p = per.prev;

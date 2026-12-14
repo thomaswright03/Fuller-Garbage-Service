@@ -222,11 +222,11 @@ const CHECKS: Check[] = [
     run: async () => ((await isStopped(k)) ? { status: "warning", detail: `Stopped by an owner. ${SWITCH_LABEL[k].off.replace(/^Stopped: /, "")} Start it again in owner Settings.` } : { status: "ok" }),
   })),
   {
-    id: "version", tier: "basic", name: "Deployed version",
+    id: "version", tier: "basic", name: "Version running",
     run: async () => {
       const sha = (process.env.VERCEL_GIT_COMMIT_SHA || "").slice(0, 7), built = process.env.BUILT_AT || null;
       if (!sha) return { status: "unknown", detail: "Not running on Vercel, so the version isn't known.", lastSuccess: built };
-      return { status: "ok", detail: `Version ${sha}, live since ${built ? new Date(built).toLocaleString("en-US", { timeZone: process.env.APP_TIMEZONE || "America/Phoenix", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "an unknown time"}.`, lastSuccess: built };
+      return { status: "ok", detail: `Version ${sha}, built ${built ? new Date(built).toLocaleString("en-US", { timeZone: process.env.APP_TIMEZONE || "America/Phoenix", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "an unknown time"}.`, lastSuccess: built };
     },
   },
 ];
