@@ -265,6 +265,7 @@ create index if not exists expenses_spent_on on expenses (spent_on);
 alter table users add column if not exists twin_id int references users(id) on delete set null;
 -- First and last name are kept apart; name stays the full name shown everywhere. People from before this
 -- have what they typed as their first name and an empty last name.
+alter table clients add column if not exists welcome_resends int not null default 0;
 alter table users add column if not exists first_name text;
 alter table users add column if not exists last_name text not null default '';
 update users set first_name = name where first_name is null;

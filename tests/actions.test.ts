@@ -16,7 +16,7 @@ vi.mock("@/lib/auth", () => {
 vi.mock("@/lib/pin", () => ({ PIN_NEEDED: "Enter the owner PIN first.", editUnlocked: async () => state.unlocked, ownerControlsOpen: async () => state.unlocked, unlockWithPin: async () => ({ ok: true }) }));
 
 import { db } from "@/lib/db";
-import { cancelClient, deleteClient, deleteExpense, deletePayment, eraseClient, eraseDeleted, removePayout, restoreClient, restoreDeleted, flipSwitch, markStop, ownerStopAutopay, recordPayment, retryFailure, saveLead, undoStop } from "@/app/actions";
+import { cancelClient, deleteClient, deleteExpense, deletePayment, eraseClient, eraseDeleted, removePayout, restoreClient, restoreDeleted, resendSignupLink, flipSwitch, markStop, ownerStopAutopay, recordPayment, retryFailure, saveLead, undoStop } from "@/app/actions";
 import { payroll } from "@/lib/pay";
 import { leaderboard } from "@/lib/knocking";
 import { stopped } from "@/lib/switches";
@@ -325,6 +325,23 @@ describe("the card payments stop switch", () => {
     expect(await flipSwitch("emails", true)).toEqual({ ok: true, note: undefined });
     expect(await flipSwitch("nonsense", true)).toEqual({ error: "Something went wrong." });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("the knocker's Send link again button", () => {
+  it("only works for their own unpaid customer, a minute apart, three times at most", async () => {
+    const sql = await db();
+    const k = await as("knocker", "kim");
+    const c = await addCustomer({ name: "Pat Example", phone: "6025550100", signed_by: k });
+    const calls = fakeFetch(() => ({ json: { sid: "SM1", id: "em_1" } }));
+    expect((await resendSignupLink(c)).ok).toMatch(/text/);
+    expect((await resendSignupLink(c)).error).toMatch(/minute/);
+    for (let i = 0; i < 2; i++) { await sql`update clients set welcome_sent_at = now() - interval '5 minutes' where id = ${c}`; expect((await resendSignupLink(c)).ok).toBeTruthy(); }
+    await sql`update clients set welcome_sent_at = now() - interval '5 minutes' where id = ${c}`;
+    expect((await resendSignupLink(c)).error).toMatch(/3 times/);
+    expect(calls.filter((x) => x.url.includes("twilio")).length).toBe(3);
+    await as("knocker", "someone-else");
+    expect((await resendSignupLink(c)).error).toMatch(/isn't your customer/);
   });
 });
 

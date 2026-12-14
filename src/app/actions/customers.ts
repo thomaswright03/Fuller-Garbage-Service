@@ -229,6 +229,31 @@ export async function cancelClient(f: FormData) {
 
 // ───────────────────────── Zones: cap, span, pickup day ─────────────────────────
 
+const RESEND_LIMIT = 3, RESEND_GAP_SECONDS = 60;
+
+/**
+ * The waiting-for-payment page: the person who signed the customer up sends the sign-up link again (same email
+ * and text as the first one). At most 3 times per customer, a minute apart, and never once they have paid.
+ */
+export async function resendSignupLink(clientId: number): Promise<{ ok?: string; error?: string }> {
+  const me = await requireUser();
+  const sql = await db();
+  const [c] = await sql<{ signed_by: number | null; status: string; paid: boolean; resends: number; fresh: boolean }[]>`
+    select signed_by, status, exists (select 1 from payments p where p.client_id = c.id) as paid, welcome_resends as resends,
+      coalesce(welcome_sent_at > now() - make_interval(secs => ${RESEND_GAP_SECONDS}), false) as fresh
+    from clients c where id = ${clientId} and deleted_at is null`;
+  if (!c || (me.role !== "owner" && c.signed_by !== me.id)) return { error: "That isn't your customer." };
+  if (c.status === "cancelled") return { error: "This customer is cancelled." };
+  if (c.paid) return { error: "They already paid." };
+  if (c.fresh) return { error: "A link just went out. Give it a minute before sending another." };
+  if (c.resends >= RESEND_LIMIT) return { error: "The link has been sent again 3 times already. Ask an owner to help." };
+  const r = await sendWelcome(clientId);
+  if (!r || (!r.email && !r.sms)) return { error: "The link didn't send. Check their phone number and email with an owner." };
+  await sql`update clients set welcome_resends = welcome_resends + 1 where id = ${clientId}`;
+  revalidatePath("/", "layout");
+  return { ok: `Sent again by ${[r.sms ? "text" : null, r.email ? "email" : null].filter(Boolean).join(" and ")}.` };
+}
+
 /** Owner: sends a customer their account link again (email and text), and hands the link back to copy. */
 export async function sendPortalLink(clientId: number): Promise<{ email?: boolean; sms?: boolean; link?: string; error?: string }> {
   const me = await requireOwner();

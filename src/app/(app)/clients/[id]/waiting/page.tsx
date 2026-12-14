@@ -7,6 +7,7 @@ import { emailOn, smsOn } from "@/lib/notify";
 import { money } from "@/lib/util";
 import Icon from "@/components/Icon";
 import WaitingPoll from "./WaitingPoll";
+import ResendLink from "./ResendLink";
 
 export const metadata = { title: "Waiting for payment" };
 
@@ -59,7 +60,7 @@ export default async function WaitingPage({ params, searchParams }: { params: Pr
         </ol>
         {paid
           ? <Link href="/knock" className="btn-primary w-full text-center">Back to knocking</Link>
-          : <WaitingPoll />}
+          : <><WaitingPoll />{canSend && <ResendLink clientId={c.id} />}</>}
       </div>
       {!paid && <p className="text-center text-sm"><Link href="/knock" className="text-[var(--muted)] underline underline-offset-2">They&apos;ll pay later. Keep knocking</Link></p>}
     </div>
