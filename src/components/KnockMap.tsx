@@ -4,7 +4,7 @@ import type * as L from "leaflet";
 import { LEAD_STATUS, type LatLng, SERVICE_CENTER, SERVICE_ZOOM, drawKnockStreets } from "@/lib/util";
 import { dotSvg } from "@/lib/dotIcons";
 
-export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null; knocker?: string | null; knocked_on?: string | null; can_edit?: boolean };
+export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null; knocker?: string | null; knocked_on?: string | null; can_edit?: boolean; can_delete?: boolean; delete_expired?: boolean };
 type Zone = { id: number; name: string; color: string; polygon: LatLng[] };
 
 /** The 5 dots you can drop on a house, in the order they show when you tap the map. */
@@ -21,6 +21,7 @@ export default function KnockMap({
   onChoose,
   onSaveNote,
   onChangeStatus,
+  onDelete,
   streets,
 }: {
   knocks: KnockPin[];
@@ -29,6 +30,7 @@ export default function KnockMap({
   onChoose: (p: LatLng, status: string) => void;
   onSaveNote?: (id: number, notes: string) => Promise<{ ok?: boolean; error?: string }>;
   onChangeStatus?: (id: number, status: string) => void;
+  onDelete?: (id: number) => Promise<{ ok?: boolean; error?: string }>;
   streets?: { name: string; lines: [number, number][][] }[];
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -43,6 +45,8 @@ export default function KnockMap({
   useEffect(() => { onSaveNoteRef.current = onSaveNote; }, [onSaveNote]);
   const onChangeStatusRef = useRef(onChangeStatus);
   useEffect(() => { onChangeStatusRef.current = onChangeStatus; }, [onChangeStatus]);
+  const onDeleteRef = useRef(onDelete);
+  useEffect(() => { onDeleteRef.current = onDelete; }, [onDelete]);
   // A pin that's been picked but not confirmed yet: it waits for the ✓.
   const [pending, setPending] = useState<{ p: LatLng; st: string } | null>(null);
   const pendingLayer = useRef<L.LayerGroup | null>(null);
@@ -100,7 +104,7 @@ export default function KnockMap({
       const linkText = k.status === "client" && !k.client_id ? "Finish signup" : k.client_id ? "Open customer" : "Details";
       const title = k.address.startsWith("Pin at ") ? (k.name ? esc(k.name) : s?.label || "Knock") : esc(k.address);
       Lm.marker([k.lat, k.lng], { icon: Lm.divIcon({ className: "", html: dotSvg(k.status, 22), iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -10] }) })
-        .bindPopup(() => pinPopup(k, title, link, linkText, (id, text) => onSaveNoteRef.current?.(id, text) ?? Promise.resolve({ error: "Can't save here." }), (id, st) => onChangeStatusRef.current?.(id, st)), { maxWidth: 280, minWidth: 236 })
+        .bindPopup(() => pinPopup(k, title, link, linkText, (id, text) => onSaveNoteRef.current?.(id, text) ?? Promise.resolve({ error: "Can't save here." }), (id, st) => onChangeStatusRef.current?.(id, st), (id) => onDeleteRef.current?.(id) ?? Promise.resolve({ error: "Can't delete here." })), { maxWidth: 280, minWidth: 236 })
         .addTo(layer);
     });
   }, [ready, knocks]);
@@ -167,7 +171,7 @@ export default function KnockMap({
 }
 
 /** The preview for a placed pin: status, note (add or edit it right here), who and when. */
-function pinPopup(k: KnockPin, title: string, link: string, linkText: string, save: (id: number, notes: string) => Promise<{ ok?: boolean; error?: string }>, change: (id: number, status: string) => void) {
+function pinPopup(k: KnockPin, title: string, link: string, linkText: string, save: (id: number, notes: string) => Promise<{ ok?: boolean; error?: string }>, change: (id: number, status: string) => void, del: (id: number) => Promise<{ ok?: boolean; error?: string }>) {
   const s = LEAD_STATUS[k.status];
   const box = document.createElement("div");
   // Clicks inside the preview must not reach the map (that would open the dot picker).
@@ -197,6 +201,8 @@ function pinPopup(k: KnockPin, title: string, link: string, linkText: string, sa
              </div>`
           : locked ? "" : `<button type="button" data-edit style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:8px;padding:7px 10px;border:1px dashed #c4ccd7;border-radius:10px;background:#fafbfc;color:#374151;font-size:13px;font-weight:600;cursor:pointer">${noteIcon}Add a note</button>`) +
       (msg ? `<div style="color:#b91c1c;font-size:12px;margin-top:6px">${esc(msg)}</div>` : "") +
+      (k.can_delete ? `<button type="button" data-del style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:8px;padding:6px 10px;border:1px solid #fecaca;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:13px;font-weight:600;cursor:pointer">Delete pin</button>`
+        : k.delete_expired ? `<div style="color:#6b7686;font-size:11px;margin-top:8px">Pins can be deleted for 24 hours after placing; change the status instead.</div>` : "") +
       `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid #e5e9ef;font-size:12px">
          <span style="display:flex;align-items:center;gap:6px;min-width:0;color:#6b7686">${initial ? `<span style="display:grid;place-items:center;width:18px;height:18px;flex:none;border-radius:9999px;background:#e8f3ec;color:#166534;font-size:10px;font-weight:700">${initial}</span>` : ""}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${meta}</span></span>
          <a href="${link}" style="flex:none;color:#374151;font-weight:600;text-decoration:none">${linkText} ›</a>
@@ -210,6 +216,14 @@ function pinPopup(k: KnockPin, title: string, link: string, linkText: string, sa
       change(k.id, st);
     }));
     box.querySelector("[data-cancel]")?.addEventListener("click", () => render(false));
+    box.querySelector<HTMLButtonElement>("[data-del]")?.addEventListener("click", async (ev) => {
+      if (!window.confirm("Delete this pin? It can't be undone.")) return;
+      const b = ev.currentTarget as HTMLButtonElement;
+      b.disabled = true;
+      b.textContent = "Deleting…";
+      const r = await del(k.id);
+      if (!r.ok) render(false, r.error || "Couldn't delete.");
+    });
     const ta = box.querySelector<HTMLTextAreaElement>("[data-note]");
     if (ta) setTimeout(() => ta.focus(), 0);
     box.querySelector<HTMLButtonElement>("[data-save]")?.addEventListener("click", async (ev) => {

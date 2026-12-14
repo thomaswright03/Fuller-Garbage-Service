@@ -1006,3 +1006,27 @@ export async function saveMyPlans(_: FormState, f: FormData): Promise<FormState>
   revalidatePath("/", "layout");
   return { ok: "Saved. Work you do from Work as me is paid on these plans in Payouts." };
 }
+
+/**
+ * Delete a pin from the map. Door knockers: only pins they placed, within 24 hours, not customers,
+ * at most PIN_DELETE_LIMIT a day. Owners (also when working as a knocker): any pin, no limit.
+ */
+export async function deletePin(id: number): Promise<{ ok?: boolean; error?: string }> {
+  const me = await requireKnocking();
+  const sql = await db();
+  const [l] = await sql<{ knocked_by: number | null; client_id: number | null; fresh: boolean }[]>`
+    select knocked_by, client_id, created_at > now() - interval '24 hours' as fresh from leads where id = ${id}`;
+  if (!l) return { error: "That pin is already gone." };
+  if (me.role !== "owner") {
+    if (l.knocked_by !== me.id) return { error: "You can only delete pins you placed." };
+    if (l.client_id) return { error: "This house is a customer. Only an owner can remove it." };
+    if (!l.fresh) return { error: "Pins can be deleted for 24 hours after placing. Change the status instead." };
+    const [{ used }] = await sql<{ used: number }[]>`select count(*)::int as used from pin_deletions
+      where user_id = ${me.id} and (deleted_at at time zone ${TZ})::date = ${todayISO()}::date`;
+    if (used >= PIN_DELETE_LIMIT) return { error: `Daily limit of ${PIN_DELETE_LIMIT} deleted pins reached. Change the pin's status instead.` };
+  }
+  await sql`delete from leads where id = ${id}`;
+  if (me.role !== "owner") await sql`insert into pin_deletions (user_id, lead_id) values (${me.id}, ${id})`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

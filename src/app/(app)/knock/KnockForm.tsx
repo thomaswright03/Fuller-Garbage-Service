@@ -5,7 +5,7 @@ import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import ClientFields from "@/components/ClientFields";
 import Toast from "@/components/Toast";
 import { dotSvg } from "@/lib/dotIcons";
-import { changeKnockStatus, saveKnockNote, saveLead, undoKnock } from "../../actions";
+import { changeKnockStatus, deletePin, saveKnockNote, saveLead, undoKnock } from "../../actions";
 import { LEAD_STATUS, addDays, distKm, type LatLng } from "@/lib/util";
 
 const OPTIONS = [
@@ -139,7 +139,7 @@ export default function KnockForm({
 
   return (
     <div className="space-y-4">
-    {knocks && <KnockMap knocks={knocks} zones={zones || []} streets={streets} picked={picked} onChoose={choose} onSaveNote={saveKnockNote} onChangeStatus={changeStatus} />}
+    {knocks && <KnockMap knocks={knocks} zones={zones || []} streets={streets} picked={picked} onChoose={choose} onSaveNote={saveKnockNote} onChangeStatus={changeStatus} onDelete={deletePin} />}
     {warn && <div className="animate-slide-down flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 text-red-800 px-4 py-3 text-sm font-medium"><span className="inline-block h-2.5 w-2.5 rounded-full bg-gray-900" />{warn}</div>}
     {mapMode && pending && !picked && <Toast key="saving" message="Saving…" tone="info" ms={0} />}
     {mapMode && !picked && state?.error && <p className="animate-fade-in text-sm text-red-700">{state.error}</p>}

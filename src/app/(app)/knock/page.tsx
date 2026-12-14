@@ -13,7 +13,9 @@ export default async function KnockPage() {
   const knocks = await sql`
     select l.id, l.lat, l.lng, l.address, l.status, l.client_id, l.name, l.notes,
       u.name as knocker, to_char((l.created_at at time zone ${TZ})::date, 'Mon FMDD') as knocked_on,
-      (l.client_id is null and (${me.role === "owner"} or l.knocked_by = ${me.id} or l.owner_id = ${me.id})) as can_edit
+      (l.client_id is null and (${me.role === "owner"} or l.knocked_by = ${me.id} or l.owner_id = ${me.id})) as can_edit,
+      (${me.role === "owner"} or (l.knocked_by = ${me.id} and l.client_id is null and l.created_at > now() - interval '24 hours')) as can_delete,
+      (${me.role !== "owner"} and l.knocked_by = ${me.id} and l.client_id is null and l.created_at <= now() - interval '24 hours') as delete_expired
     from leads l left join users u on u.id = l.knocked_by
     where l.lat is not null order by l.created_at desc limit 3000`;
   // Knockers see their own turf outlined; owners see every turf.
