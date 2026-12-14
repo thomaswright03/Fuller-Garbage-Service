@@ -88,7 +88,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       <CansPhotoCard clientId={c.id} photo={c.cans_photo ?? null} canEdit={owner} />
 
-      {owner && c.status !== "cancelled" && <PortalCard clientId={c.id} hasAccount={!!acct} lastLogin={acct?.last_login_at ? prettyDate(acct.last_login_at) : null} sentAt={c.welcome_sent_at ? prettyDate(c.welcome_sent_at) : null} autopay={!!c.stripe_subscription_id} hasEmail={!!c.email} hasPhone={!!c.phone} />}
+      {owner && c.status !== "cancelled" && <PortalCard clientId={c.id} hasAccount={!!acct} lastLogin={acct?.last_login_at ? prettyDate(acct.last_login_at) : null} sentAt={c.welcome_sent_at ? prettyDate(c.welcome_sent_at) : null} autopay={!!c.stripe_subscription_id} hasEmail={!!c.email} hasPhone={!!c.phone} locked={!unlocked} />}
 
       {owner && c.status !== "cancelled" && <HoldsCard clientId={c.id} holds={holds} today={today} />}
 

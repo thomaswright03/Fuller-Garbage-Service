@@ -1269,7 +1269,9 @@ export async function unlockEditing(_: FormState, f: FormData): Promise<FormStat
 
 /** Owner: sends a customer their account link again (email and text), and hands the link back to copy. */
 export async function sendPortalLink(clientId: number): Promise<{ email?: boolean; sms?: boolean; link?: string; error?: string }> {
-  await requireOwner();
+  const me = await requireOwner();
+  // Sending a text or email from the owner side needs the owner PIN (Thomas, 2026-12-14).
+  if (!(await editUnlocked(me.id))) return { error: PIN_NEEDED };
   const r = await sendWelcome(clientId);
   if (!r) return { error: "That customer is gone." };
   revalidatePath("/", "layout");

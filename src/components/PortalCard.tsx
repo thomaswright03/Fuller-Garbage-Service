@@ -4,7 +4,7 @@ import Icon from "./Icon";
 import { sendPortalLink } from "@/app/actions";
 
 /** Owner's view of a customer's online account: whether they've set it up, autopay, and a way to send the link again. */
-export default function PortalCard({ clientId, hasAccount, lastLogin, sentAt, autopay, hasEmail, hasPhone }: { clientId: number; hasAccount: boolean; lastLogin: string | null; sentAt: string | null; autopay: boolean; hasEmail: boolean; hasPhone: boolean }) {
+export default function PortalCard({ clientId, hasAccount, lastLogin, sentAt, autopay, hasEmail, hasPhone, locked }: { clientId: number; hasAccount: boolean; lastLogin: string | null; sentAt: string | null; autopay: boolean; hasEmail: boolean; hasPhone: boolean; locked: boolean }) {
   const [res, setRes] = useState<{ email?: boolean; sms?: boolean; link?: string; error?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
@@ -17,7 +17,8 @@ export default function PortalCard({ clientId, hasAccount, lastLogin, sentAt, au
         <li className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${autopay ? "bg-emerald-500" : "bg-[var(--border-strong)]"}`} />{autopay ? "Card on autopay: charged each month" : "Not on autopay"}</li>
       </ul>
       <p className="text-xs text-[var(--muted)]">They sign in at /my/login with their email or phone number.{!hasEmail && !hasPhone ? " This customer has no email or phone on file, so add one first." : ""}</p>
-      <button type="button" disabled={pending} className="btn-secondary w-full py-2 text-sm"
+      {locked && <p className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-sm text-[var(--text-2)]">Enter the owner PIN at the bottom of this page to send them the link by text and email.</p>}
+      <button type="button" disabled={pending || locked} className="btn-secondary w-full py-2 text-sm disabled:opacity-50"
         onClick={() => start(async () => { setCopied(false); setRes(await sendPortalLink(clientId)); })}>
         {pending ? "Sending…" : hasAccount ? "Send a new sign-in link" : "Send the sign-up link again"}
       </button>
