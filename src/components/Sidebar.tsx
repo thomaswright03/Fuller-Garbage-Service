@@ -67,7 +67,7 @@ function groupsFor(role: string, payType: string, portal: string, ownerView = fa
 }
 
 /** Left sidebar (computer screens). On a phone the bottom bar is used instead. */
-export default function Sidebar({ role, name, avatar, payType = "none", portal = "main", ownerView = false, unstaffed = 0 }: { role: string; name: string; avatar: string | null; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number }) {
+export default function Sidebar({ role, name, avatar, payType = "none", portal = "main", ownerView = false, unstaffed = 0, blocked = 0 }: { role: string; name: string; avatar: string | null; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number; blocked?: number }) {
   const path = usePathname();
   const groups = groupsFor(role, payType, portal, ownerView);
   const all = groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
@@ -85,12 +85,13 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
       <nav className="flex-1 mt-1 space-y-5">
         {groups.map((g, gi) => (
           <div key={gi} className="space-y-0.5">
-            {g.title && <div className="px-2.5 pb-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">{g.title}</div>}
+            {g.title && <div className="flex items-center gap-1.5 px-2.5 pb-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">{g.title}{g.title === "Operations" && blocked > 0 && <span className="grid h-4 w-4 place-items-center rounded-full bg-amber-400 text-[10px] font-black text-amber-950" aria-label={`${blocked} bottlenecks`}>!</span>}</div>}
             {g.items.map((it) => {
               const on = current === it;
               const inside = !!it.children && (on || it.children.includes(current!));
               // Status page turns yellow while any zone has no can crew.
-              const warn = it.href === "/owner/crew/status" && unstaffed > 0;
+              const warnN = it.href === "/owner/crew/status" ? unstaffed : it.href === "/owner/bottleneck" ? blocked : 0;
+              const warn = warnN > 0;
               return (
                 <div key={it.href + it.label}>
                   {it.href.startsWith("/owner/go/") ? (
@@ -99,10 +100,10 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
                       {it.label}
                       <Icon name="chevronRight" size={14} className="ml-auto opacity-50" />
                     </a>
-                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""} ${warn ? "is-warn" : ""}`} title={warn ? `${unstaffed} to fix: zones with no can crew or houses with no zone` : undefined}>
+                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""} ${warn ? "is-warn" : ""}`} title={warn ? (it.href === "/owner/bottleneck" ? `${blocked} things holding the business back` : `${unstaffed} to fix: zones with no can crew or houses with no zone`) : undefined}>
                     <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
                     {it.label}
-                    {warn && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-amber-950">{unstaffed}</span>}
+                    {warn && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-amber-950">{warnN}</span>}
                     {it.children && <span className={`side-chev ${inside ? "is-open" : ""}`} aria-hidden />}
                   </Link>}
                   {it.children && (
