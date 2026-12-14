@@ -5,11 +5,17 @@ import { PAYMENT_METHODS } from "@/lib/util";
 
 export default function JoinForm({ owner = false, token, name, phone, email }: { owner?: boolean; token: string; name: string; phone: string; email: string }) {
   const [state, action, pending] = useActionState(acceptInvite, undefined);
+  // The owner typed one name on the invite: the first word is the first name, the rest the last name.
+  const parts = name.trim().split(/\s+/);
+  const first = parts[0] || "", last = parts.slice(1).join(" ");
   // Submit by hand so a mistake (like mismatched passwords) doesn't wipe what they typed.
   return (
     <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }} className="space-y-3">
       <input type="hidden" name="token" value={token} />
-      <div><label className="label" htmlFor="j-name">Full name</label><input id="j-name" name="name" className="input" defaultValue={name} required autoComplete="name" /></div>
+      <div className="grid grid-cols-2 gap-3">
+        <div><label className="label" htmlFor="j-first">First name</label><input id="j-first" name="first_name" className="input" defaultValue={first} required maxLength={40} autoComplete="given-name" /></div>
+        <div><label className="label" htmlFor="j-last">Last name</label><input id="j-last" name="last_name" className="input" defaultValue={last} required maxLength={40} autoComplete="family-name" /></div>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className="label" htmlFor="j-phone">Phone</label><input id="j-phone" name="phone" inputMode="tel" className="input" defaultValue={phone} required autoComplete="tel" /></div>
         <div><label className="label" htmlFor="j-email">Email</label><input id="j-email" name="email" type="email" className="input" defaultValue={email} autoComplete="email" /></div>

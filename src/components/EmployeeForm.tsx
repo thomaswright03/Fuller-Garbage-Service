@@ -3,7 +3,7 @@ import { useActionState, useState } from "react";
 import { saveEmployee } from "@/app/actions";
 import { PAYMENT_METHODS } from "@/lib/util";
 
-type Emp = { id?: number; name?: string; username?: string; phone?: string | null; email?: string | null; payout_method?: string | null; payout_handle?: string | null; hired_on?: string | null; role?: string; pay_type?: string; hourly_rate?: number; per_can_rate?: number; royalty_monthly?: number; knock_first?: number | null; knock_goal?: number };
+type Emp = { id?: number; name?: string; first_name?: string | null; last_name?: string | null; username?: string; phone?: string | null; email?: string | null; payout_method?: string | null; payout_handle?: string | null; hired_on?: string | null; role?: string; pay_type?: string; hourly_rate?: number; per_can_rate?: number; royalty_monthly?: number; knock_first?: number | null; knock_goal?: number };
 type Zone = { id: number; name: string; color: string; flat_rate: number; assigned: boolean; override: number | null };
 
 const PAY = [
@@ -31,8 +31,12 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
         <h2 className="h2">Profile</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="label">Name</label>
-            <input name="name" className="input" required defaultValue={emp.name} />
+            <label className="label">First name</label>
+            <input name="first_name" className="input" required maxLength={40} defaultValue={emp.first_name ?? emp.name ?? ""} />
+          </div>
+          <div>
+            <label className="label">Last name</label>
+            <input name="last_name" className="input" required={!emp.id} maxLength={40} defaultValue={emp.last_name ?? ""} />
           </div>
           <div>
             <label className="label">Started</label>

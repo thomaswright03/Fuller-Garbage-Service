@@ -265,6 +265,11 @@ create index if not exists expenses_spent_on on expenses (spent_on);
 -- One person, two jobs (2026-12-14): a door knocker profile and a can crew profile can share a username and
 -- password, one profile per login page. twin_id links the two; changes to the login are copied to both.
 alter table users add column if not exists twin_id int references users(id) on delete set null;
+-- First and last name are kept apart; name stays the full name shown everywhere. People from before this
+-- have what they typed as their first name and an empty last name.
+alter table users add column if not exists first_name text;
+alter table users add column if not exists last_name text not null default '';
+update users set first_name = name where first_name is null;
 alter table users drop constraint if exists users_username_key;
 create unique index if not exists users_username_side on users (username, (role = 'employee'));
 -- Payments by month, payouts by pay period (2026-12-14)

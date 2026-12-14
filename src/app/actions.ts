@@ -42,7 +42,7 @@ export async function setupOwner(_: FormState, f: FormData): Promise<FormState> 
   if (!name || !username || !password) return { error: "Fill in every field." };
   if (password.length < 6) return { error: "Password needs at least 6 characters." };
   const hash = await bcrypt.hash(password, 10);
-  const [u] = await sql<{ id: number }[]>`insert into users (name, username, password_hash, role, pay_type) values (${name}, ${username}, ${hash}, 'owner', 'none') returning id`;
+  const [u] = await sql<{ id: number }[]>`insert into users (name, first_name, username, password_hash, role, pay_type) values (${name}, ${name}, ${username}, ${hash}, 'owner', 'none') returning id`;
   await startSession(u.id);
   redirect("/");
 }
@@ -363,8 +363,11 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
   const sql = await db();
   const id = n(f, "id");
   if (id && !(await editUnlocked(me.id))) return { error: PIN_NEEDED };
-  const name = s(f, "name"), username = s(f, "username")?.toLowerCase(), password = s(f, "password");
-  if (!name || !username) return { error: "Name and username are required." };
+  const first = (s(f, "first_name") ?? "").trim().slice(0, 40), last = (s(f, "last_name") ?? "").trim().slice(0, 40);
+  const name = `${first} ${last}`.trim(), username = s(f, "username")?.toLowerCase(), password = s(f, "password");
+  if (!first || !username) return { error: "First name and username are required." };
+  // New people need both names. People from before may still have an empty last name.
+  if (!id && !last) return { error: "Add their last name too." };
   if (!id && (!password || password.length < 6)) return { error: "Give them a password with at least 6 characters." };
   const [was] = id ? await sql<{ role: string; twin_id: number | null }[]>`select role, twin_id from users where id = ${id}` : [];
   const [dupe] = await sql`select id from users where username=${username} and id <> ${id ?? 0} and id <> ${was?.twin_id ?? 0}`;
@@ -372,7 +375,7 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
   // The job is fixed once a profile exists (it decides which login page and portal they use).
   const role = was?.role ?? (["owner", "knocker"].includes(s(f, "role") ?? "") ? s(f, "role")! : "employee");
   const row = {
-    name, username, phone: s(f, "phone"),
+    name, first_name: first, last_name: last, username, phone: s(f, "phone"),
     email: s(f, "email"), payout_method: s(f, "payout_method"), payout_handle: s(f, "payout_handle"),
     ...(/^\d{4}-\d{2}-\d{2}$/.test(s(f, "hired_on") ?? "") ? { hired_on: s(f, "hired_on") } : {}),
     role,
@@ -391,7 +394,7 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
       await sql`update users set password_hash=${await bcrypt.hash(password, 10)} where id=${id} or twin_id=${id}`;
     }
     // Their other job's profile keeps the same name, username and phone.
-    await sql`update users set name = ${name}, username = ${username}, phone = ${s(f, "phone")}, email = ${s(f, "email")},
+    await sql`update users set name = ${name}, first_name = ${first}, last_name = ${last}, username = ${username}, phone = ${s(f, "phone")}, email = ${s(f, "email")},
       payout_method = ${s(f, "payout_method")}, payout_handle = ${s(f, "payout_handle")} where twin_id = ${id}`;
   } else {
     const [u] = await sql<{ id: number }[]>`insert into users ${sql({ ...row, password_hash: await bcrypt.hash(password!, 10) })} returning id`;
@@ -1051,7 +1054,9 @@ export async function acceptInvite(_: FormState, f: FormData): Promise<FormState
     select id, role, pay_type, hourly_rate, per_can_rate, royalty_monthly, knock_first, zone_ids, turf_ids, equity_pct from invites
     where token = ${token} and used_at is null and revoked_at is null and expires_at > now()`;
   if (!inv) return { error: "This link has expired or was already used. Ask for a new one." };
-  const name = s(f, "name"), username = s(f, "username")?.toLowerCase().replace(/\s+/g, ""), password = s(f, "password");
+  const first = (s(f, "first_name") ?? "").trim().slice(0, 40), last = (s(f, "last_name") ?? "").trim().slice(0, 40);
+  const name = `${first} ${last}`.trim(), username = s(f, "username")?.toLowerCase().replace(/\s+/g, ""), password = s(f, "password");
+  if (!first || !last) return { error: "Add your first and last name." };
   const phone = s(f, "phone"), email = s(f, "email"), method = s(f, "payout_method"), handle = s(f, "payout_handle");
   const owner = inv.role === "owner";
   if (!name || !username || !password || !phone || (!owner && (!method || !handle))) return { error: "Fill in every field." };
@@ -1066,8 +1071,8 @@ export async function acceptInvite(_: FormState, f: FormData): Promise<FormState
     await sql.begin(async (tx) => {
       const [used] = await tx`update invites set used_at = now() where id = ${inv.id} and used_at is null returning id`;
       if (!used) throw new Error("used");
-      const [u] = await tx<{ id: number }[]>`insert into users (name, username, password_hash, role, phone, email, pay_type, hourly_rate, per_can_rate, royalty_monthly, knock_first, payout_method, payout_handle, hired_on)
-        values (${name}, ${username}, ${hash}, ${inv.role}, ${phone}, ${email}, ${inv.pay_type}, ${inv.hourly_rate}, ${inv.per_can_rate}, ${inv.royalty_monthly}, ${inv.role === "knocker" ? inv.knock_first : null}, ${method}, ${handle}, ${todayISO()}) returning id`;
+      const [u] = await tx<{ id: number }[]>`insert into users (name, first_name, last_name, username, password_hash, role, phone, email, pay_type, hourly_rate, per_can_rate, royalty_monthly, knock_first, payout_method, payout_handle, hired_on)
+        values (${name}, ${first}, ${last}, ${username}, ${hash}, ${inv.role}, ${phone}, ${email}, ${inv.pay_type}, ${inv.hourly_rate}, ${inv.per_can_rate}, ${inv.royalty_monthly}, ${inv.role === "knocker" ? inv.knock_first : null}, ${method}, ${handle}, ${todayISO()}) returning id`;
       uid = u.id;
       await tx`update invites set user_id = ${u.id} where id = ${inv.id}`;
       for (const z of inv.zone_ids || []) await tx`insert into employee_zones (user_id, zone_id) values (${u.id}, ${z}) on conflict do nothing`;
@@ -1129,7 +1134,9 @@ export async function saveMyInfo(_: FormState, f: FormData): Promise<FormState> 
   const sql = await db();
   const name = s(f, "name");
   if (!name) return { error: "Name can't be empty." };
-  await sql`update users set name = ${name.slice(0, 80)}, phone = ${s(f, "phone")}, email = ${s(f, "email")},
+  await sql`update users set first_name = case when name is distinct from ${name.slice(0, 80)} then ${name.slice(0, 80)} else first_name end,
+    last_name = case when name is distinct from ${name.slice(0, 80)} then '' else last_name end,
+    name = ${name.slice(0, 80)}, phone = ${s(f, "phone")}, email = ${s(f, "email")},
     payout_method = ${s(f, "payout_method")}, payout_handle = ${s(f, "payout_handle")} where id = ${me.id}`;
   revalidatePath("/", "layout");
   return { ok: "Saved." };
@@ -1250,8 +1257,8 @@ export async function addOtherJob(f: FormData) {
   if (clash) redirect(`/owner/people/${clash.id}`);
   const twin = await sql.begin(async (tx) => {
     const [n] = await tx<{ id: number }[]>`
-      insert into users (name, username, password_hash, role, phone, email, payout_method, payout_handle, avatar, hired_on, pay_type, knock_first, royalty_monthly, twin_id)
-      select name, username, password_hash, ${other}, phone, email, payout_method, payout_handle, avatar, current_date,
+      insert into users (name, first_name, last_name, username, password_hash, role, phone, email, payout_method, payout_handle, avatar, hired_on, pay_type, knock_first, royalty_monthly, twin_id)
+      select name, first_name, last_name, username, password_hash, ${other}, phone, email, payout_method, payout_handle, avatar, current_date,
         ${other === "employee" ? "per_zone" : "none"}, ${other === "knocker" ? 10 : null}, 0, id from users where id = ${u.id} returning id`;
     await tx`update users set twin_id = ${n.id} where id = ${u.id}`;
     return n.id;
