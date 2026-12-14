@@ -198,6 +198,8 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
       };
       const [c] = await sql<{ id: number }[]>`insert into clients ${sql(row)} returning id`;
       await sql`update leads set client_id=${c.id} where id=${leadId}`;
+      // Same welcome email + text as the full sign-up form sends.
+      { const newId = c.id; after(async () => { try { await sendWelcome(newId); } catch (e) { console.error("Welcome message failed:", e); } }); }
       revalidatePath("/", "layout");
       redirect(`/clients/${c.id}?welcome=1${lat == null ? "&nogeo=1" : ""}`);
     }
