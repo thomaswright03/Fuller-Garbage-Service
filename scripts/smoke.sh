@@ -14,7 +14,8 @@ check() { # path, expected status, text the page must contain
   code=$out
   if [ "$code" != "$2" ] || ! grep -q "$3" /tmp/smoke-body.html; then echo "FAIL $1: got $code, wanted $2 containing '$3'"; fail=1; else echo "ok   $1 ($code)"; fi
 }
-check /login 200 "Sign in"
+# With no accounts yet, /login shows the first-owner setup form instead of the sign-in form.
+check /login 200 "Garbage Service"
 check /crew/login 200 "Sign in"
 check /owner/login 200 "Owner sign in"
 check /my/login 200 "Sign in"
