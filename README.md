@@ -31,7 +31,7 @@ Where things live:
 | `src/app/(app)/` | Staff pages for all three staff portals |
 | `src/app/my/` | Customer portal |
 | `src/app/admin/` | Status page and its sign-in |
-| `src/app/actions.ts` | Every staff action (sign-ups, stops, payments, payouts) |
+| `src/app/actions/` | Every staff action, one file per area: account, customers, crew, knocking, zones, people, money, settings. `index.ts` re-exports them all |
 | `src/lib/stripe.ts` | Card payments, autopay, Stripe messages |
 | `src/lib/payouts.ts`, `src/lib/pay.ts` | Pay rules and paydays (10th, 20th, last day of the month) |
 | `src/lib/switches.ts`, `src/lib/failures.ts` | Stop switches and the list of things that failed |
@@ -153,3 +153,11 @@ Deleting a customer or an employee removes the row for good. Cancel or deactivat
 - A deleted payment, payout or cost is copied into `deleted_items` first. Owner Settings, Deleted box: "Put back" restores the row exactly, "Erase" wipes it.
 - Crew photos of a stop are deleted 24 hours after they were taken; a cancelled customer's photos go a day after the cancel (`src/lib/photos.ts`).
 - Owner Settings, Backup box: `/owner/backup` downloads every table as one JSON file, without photos (owner PIN).
+
+## Browser walk
+
+`npm run e2e` (after `npm run build`, with `DATABASE_URL` on a local throwaway database) starts the app, creates the first owner through the setup form and walks the owner screens in a real browser: sign-in, every main page at phone width, the PIN lock, a stop switch, the backup download and the closed doors. CI runs it on every change. It empties the database it is pointed at, and refuses anything that isn't on localhost.
+
+## Database limits (Neon)
+
+The status page tracks the database against Neon's free plan: storage (measured directly), and compute hours and data sent this month (read from Neon when `NEON_API_KEY` and `NEON_PROJECT_ID` are set in Vercel). Rows warn from 70% of a limit, or when the month's pace would pass it. On a paid plan set `NEON_PLAN=paid` and the rows only report the numbers.

@@ -17,7 +17,7 @@ export type Tier = "important" | "key" | "basic";
 export type Fn = { tier: Tier; name: string; status: Status; last_checked: string; last_success: string | null; next_expected_run: string | null; detail: string };
 export type Report = { product: string; checked_at: string; overall: Status; functions: Fn[] };
 
-type Result = { status: Status; detail?: string; lastSuccess?: string | Date | null; next?: string | null };
+type Result = { status: Status; label?: string; detail?: string; lastSuccess?: string | Date | null; next?: string | null };
 type Check = { id: string; tier: Tier; name: string; run: () => Promise<Result> };
 
 const TIMEOUT = 6000;
@@ -45,6 +45,56 @@ async function isStopped(k: Switch): Promise<boolean> {
   const sql = await db();
   const [r] = await sql<{ value: string }[]>`select value from settings where key = ${"stop_" + k}`;
   return r?.value === "1";
+}
+
+const GB = 1024 ** 3;
+const BACKUP_STALE_DAYS = 8;
+/**
+ * Neon free plan limits, per project (neon.com/docs/introduction/plans, read 2026-12-14): 100 compute hours and
+ * 5 GB of data sent a month, 1 GB of storage. Over the compute or data limit, Neon suspends the database until
+ * the next month. On a paid plan set NEON_PLAN=paid in Vercel and these rows only report the numbers.
+ */
+export const NEON_LIMITS = { computeHours: 100, transferGb: 5, storageGb: 1 };
+const paidPlan = () => (process.env.NEON_PLAN || "").toLowerCase() === "paid";
+const round1 = (n: number) => (n >= 10 ? String(Math.round(n)) : n >= 1 ? n.toFixed(1) : n.toFixed(2));
+
+type NeonUsage = { computeHours: number | null; transferGb: number | null; start: string | null; end: string | null };
+let neonCache: { at: number; value: Promise<NeonUsage | { skip: string }> } | null = null;
+/** This month's usage for the Neon project, read from Neon's API (read-only). Both rows share one call. */
+function neonUsage(): Promise<NeonUsage | { skip: string }> {
+  const key = process.env.NEON_API_KEY, project = process.env.NEON_PROJECT_ID;
+  if (!key || !project) return Promise.resolve({ skip: "Add NEON_API_KEY and NEON_PROJECT_ID in Vercel and this row tracks it. Until then, check Usage in the Neon dashboard." });
+  if (neonCache && Date.now() - neonCache.at < 5000) return neonCache.value;
+  const value = (async (): Promise<NeonUsage | { skip: string }> => {
+    const r = await fetch(`https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}`, { headers: { Authorization: `Bearer ${key}`, Accept: "application/json", "User-Agent": "GarbageServiceStatus/1.0" }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
+    if (!r.ok) return { skip: `Neon refused the usage request (${r.status}). Check NEON_API_KEY and NEON_PROJECT_ID in Vercel.` };
+    const p = ((await r.json()) as { project?: Record<string, unknown> }).project ?? {};
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    const secs = num(p.compute_time_seconds), bytes = num(p.data_transfer_bytes);
+    return { computeHours: secs == null ? null : secs / 3600, transferGb: bytes == null ? null : bytes / GB, start: typeof p.consumption_period_start === "string" ? p.consumption_period_start : null, end: typeof p.consumption_period_end === "string" ? p.consumption_period_end : null };
+  })();
+  neonCache = { at: Date.now(), value };
+  return value;
+}
+
+/**
+ * One usage row: how much is used, of how much, and whether the month is on course to run out.
+ * OK under 70%; Warning from 70%, or when the pace so far would pass the limit before the month ends; Down from 95%.
+ */
+export function meter(used: number, limit: number, unit: string, what: string, monthly: boolean, period?: { start: string | null; end: string | null }, now = Date.now()): Result {
+  const label = paidPlan() ? `${round1(used)} ${unit}` : `${round1(used)} of ${limit} ${unit} (${Math.round((used / limit) * 100)}%)`;
+  if (paidPlan()) return { status: "ok", label };
+  const share = used / limit;
+  let projected: number | null = null;
+  if (monthly && period?.start && period.end) {
+    const a = new Date(period.start).getTime(), b = new Date(period.end).getTime();
+    // Too early in the month to judge a pace from (under two days in).
+    if (b > a && now - a > 2 * 86400000 && now < b) projected = (used / (now - a)) * (b - a);
+  }
+  if (share >= 0.95) return { status: "down", label, detail: `Nearly all of this month's ${limit} ${unit} ${what}. Upgrade the Neon plan now.` };
+  if (share >= 0.7) return { status: "warning", label, detail: `Over 70% of the ${limit} ${unit} ${what}. Upgrade the Neon plan before it runs out.` };
+  if (projected != null && projected > limit) return { status: "warning", label, detail: `At this pace the month ends at about ${round1(projected)} ${unit}, past the ${limit} ${unit} ${what}. Upgrade the Neon plan.` };
+  return { status: "ok", label };
 }
 
 const CHECKS: Check[] = [
@@ -214,8 +264,55 @@ const CHECKS: Check[] = [
   },
   {
     id: "backup", tier: "basic", name: "Latest backup",
-    // Honest: this app can't see Neon's backups, so it never claims they are fine.
-    run: async () => ({ status: "unknown", detail: "This page can't see the database's backups. Neon keeps its own restore history; check it in the Neon dashboard, and see the README for how to restore." }),
+    // What this app can see for itself: when an owner last used "Download a backup" in Settings. Neon's own rewind history isn't visible from here.
+    run: async () => {
+      const sql = await db();
+      const [r] = await sql<{ value: string }[]>`select value from settings where key = 'last_backup'`;
+      let at: string | null = null;
+      try { at = r ? JSON.parse(r.value).at ?? null : null; } catch { at = null; }
+      if (!at) return { status: "unknown", detail: "No backup has been downloaded yet. Use Download a backup in owner Settings. Neon also keeps a short rewind history of its own (6 hours on the free plan)." };
+      const days = Math.floor((Date.now() - new Date(at).getTime()) / 86400000);
+      if (days > BACKUP_STALE_DAYS) return { status: "warning", detail: `The last backup was downloaded ${days} days ago. Download a fresh one in owner Settings.`, lastSuccess: at };
+      return { status: "ok", lastSuccess: at };
+    },
+  },
+  {
+    id: "alerts", tier: "key", name: "Owners are told when something fails",
+    run: async () => {
+      const sql = await db();
+      const owners = await sql<{ name: string; has: boolean }[]>`select name, (nullif(trim(coalesce(email, '')), '') is not null) as has from users where role = 'owner' and active order by id`;
+      const without = owners.filter((o) => !o.has).map((o) => o.name);
+      if (!emailOn()) return { status: "warning", detail: "Email isn't set up, so owners can't be emailed when a payment, email or text fails." };
+      if (owners.length && without.length === owners.length) return { status: "down", detail: "No owner has an email on their profile, so nobody is told when something fails. Add one on each owner's Employees page." };
+      if (without.length) return { status: "warning", detail: `${without.join(" and ")} ${without.length === 1 ? "has" : "have"} no email on their profile and won't get failure alerts. Add one on their Employees page.` };
+      return { status: "ok" };
+    },
+  },
+  {
+    id: "db_storage", tier: "basic", name: "Database storage",
+    run: async () => {
+      const sql = await db();
+      const [r] = await sql<{ bytes: number }[]>`select pg_database_size(current_database())::float as bytes`;
+      return meter(r.bytes / GB, NEON_LIMITS.storageGb, "GB", "of storage", false);
+    },
+  },
+  {
+    id: "db_compute", tier: "basic", name: "Database hours this month",
+    run: async () => {
+      const u = await neonUsage();
+      if ("skip" in u) return { status: "unknown", detail: u.skip };
+      if (u.computeHours == null) return { status: "unknown", detail: "Neon answered, but without this month's compute hours. Check Usage in the Neon dashboard." };
+      return meter(u.computeHours, NEON_LIMITS.computeHours, "hours", "compute hours. When they run out, Neon switches the database off until next month", true, u);
+    },
+  },
+  {
+    id: "db_transfer", tier: "basic", name: "Database data sent this month",
+    run: async () => {
+      const u = await neonUsage();
+      if ("skip" in u) return { status: "unknown", detail: u.skip };
+      if (u.transferGb == null) return { status: "unknown", detail: "Neon answered, but without this month's data transfer. Check Usage in the Neon dashboard." };
+      return meter(u.transferGb, NEON_LIMITS.transferGb, "GB", "of data sent. Past the limit, Neon switches the database off until next month", true, u);
+    },
   },
   ...SWITCHES.map((k): Check => ({
     id: `switch_${k}`, tier: "basic", name: `Stop switch: ${SWITCH_LABEL[k].name.toLowerCase()}`,
@@ -252,7 +349,7 @@ export async function runChecks(): Promise<Report> {
   } catch { /* the database is down: last-success times are simply not known */ }
   const functions: Fn[] = CHECKS.map((c, i) => {
     const r = results[i];
-    return { tier: c.tier, name: c.name, status: r.status, last_checked: now, last_success: iso(r.lastSuccess) ?? seen[c.id] ?? null, next_expected_run: r.next ?? null, detail: r.detail ?? "" };
+    return { tier: c.tier, name: r.label ? `${c.name}: ${r.label}` : c.name, status: r.status, last_checked: now, last_success: iso(r.lastSuccess) ?? seen[c.id] ?? null, next_expected_run: r.next ?? null, detail: r.detail ?? "" };
   });
   // The top line is the worst status of any Important function.
   return { product: BRAND, checked_at: now, overall: worst(functions.filter((f) => f.tier === "important").map((f) => f.status)), functions };

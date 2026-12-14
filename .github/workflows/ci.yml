@@ -36,6 +36,7 @@ jobs:
       AUTH_SECRET: ci-secret-not-real
       APP_TIMEZONE: America/Phoenix
       PIN: "4321"
+      SETUP_CODE: ci-setup-code
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -53,3 +54,7 @@ jobs:
         run: npm run build
       - name: Every front door answers
         run: ./scripts/smoke.sh
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+      - name: A real browser walks the owner screens
+        run: ./scripts/e2e.sh

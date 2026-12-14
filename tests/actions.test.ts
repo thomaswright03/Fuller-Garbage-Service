@@ -343,6 +343,15 @@ describe("delete hides, and only erase wipes", () => {
     expect(await row(c)).toEqual({ status: "active", deleted: false, phone: "6025550100" });
   });
 
+  it("brought back as cancelled when the same house was signed up again meanwhile", async () => {
+    await as("owner", "thomas");
+    const c = await addCustomer({ address: "5240 E Lafayette Blvd, Phoenix, AZ 85018" });
+    await went(deleteClient(form({ id: c })));
+    await addCustomer({ address: "5240 E. Lafayette Blvd, Phoenix, AZ 85018", name: "New Owner" });
+    expect(await went(restoreClient(form({ id: c })))).toBe(`/owner/customers/${c}?twin=1`);
+    expect(await row(c)).toMatchObject({ status: "cancelled", deleted: false });
+  });
+
   it("erase for good only works on a customer already deleted, and needs the PIN", async () => {
     await as("owner", "thomas");
     const c = await addCustomer();

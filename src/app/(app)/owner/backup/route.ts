@@ -6,8 +6,8 @@ import { todayISO } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
-/** Too big to carry, or pointless in a copy: photos and pictures, and short-lived sign-in links. */
-const SKIP_COLUMNS = new Set(["photo", "cans_photo", "avatar"]);
+/** Left out: photos and pictures (too big), short-lived sign-in links, and sign-in passwords (even scrambled, they don't belong in a file on a phone; after a restore people set a new password). */
+const SKIP_COLUMNS = new Set(["photo", "cans_photo", "avatar", "password_hash", "token_hash"]);
 const SKIP_TABLES = new Set(["customer_tokens"]);
 
 /**
@@ -27,6 +27,6 @@ export async function GET() {
   }
   const at = new Date().toISOString();
   await sql`insert into settings (key, value) values ('last_backup', ${JSON.stringify({ at, by: me.name })}) on conflict (key) do update set value = excluded.value`;
-  const body = JSON.stringify({ app: "The Garbage Service", made_at: at, made_by: me.name, note: "Every table, without photos. Sign-in passwords are stored scrambled. Keep this file private.", tables });
+  const body = JSON.stringify({ app: "The Garbage Service", made_at: at, made_by: me.name, note: "Every table, without photos and without sign-in passwords. It holds customer contact details: keep this file private.", tables });
   return new NextResponse(body, { headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="garbage-service-backup-${todayISO()}.json"`, "Cache-Control": "no-store" } });
 }

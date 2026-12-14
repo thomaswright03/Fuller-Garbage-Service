@@ -73,7 +73,7 @@ export default async function OwnerCustomers({ searchParams }: { searchParams: P
                 <td className="px-3 py-2.5">{r.garbage_day || "—"}{r.zone_day && r.garbage_day && r.zone_day !== r.garbage_day && <span className="ml-1.5 pill bg-amber-100 text-amber-800 text-xs">Runs {r.zone_day.slice(0, 3)}, city pickup {r.garbage_day.slice(0, 3)}</span>}</td>
                 <td className="px-3 py-2.5">{r.signer || "—"}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap">{prettyDate(r.start_date)}</td>
-                <td className="px-3 py-2.5"><StatusPill status={r.status} hold={r.hold_until} /></td>
+                <td className="px-3 py-2.5"><StatusPill status={sp.status === "deleted" ? "deleted" : r.status} hold={r.hold_until} /></td>
                 <td className="px-3 py-2.5 text-right num">{money(r.monthly_price)}</td>
               </tr>
             ))}
@@ -87,7 +87,7 @@ export default async function OwnerCustomers({ searchParams }: { searchParams: P
         {rows.map((r) => (
           <li key={r.id}>
             <Link href={`/owner/customers/${r.id}`} className="card block p-3.5">
-              <div className="flex items-start justify-between gap-2"><span className="font-semibold">{r.name}</span><StatusPill status={r.status} hold={r.hold_until} /></div>
+              <div className="flex items-start justify-between gap-2"><span className="font-semibold">{r.name}</span><StatusPill status={sp.status === "deleted" ? "deleted" : r.status} hold={r.hold_until} /></div>
               <div className="text-sm text-[var(--muted)] truncate">{r.address}</div>
               <div className="mt-1 text-xs text-[var(--muted)]">{r.garbage_day || "No day"} · {r.zone_name || "No zone"}{r.signer ? ` · by ${r.signer}` : ""}</div>
             </Link>

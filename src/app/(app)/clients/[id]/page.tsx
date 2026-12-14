@@ -17,12 +17,12 @@ import { cancelClient, deletePayment, restoreClient, recordPayment, resolveProbl
 
 export const metadata = { title: "Customer" };
 
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string; autopay_stuck?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string; autopay_stuck?: string; twin?: string }> }) {
   const me = await requireUser();
   if (me.role === "employee") redirect("/crew");
   const owner = me.role === "owner";
   const { id } = await params;
-  const { nogeo, welcome, autopay_stuck } = await searchParams;
+  const { nogeo, welcome, autopay_stuck, twin } = await searchParams;
   const sql = await db();
   const [c] = await sql`select c.*, z.name as zone_name, z.color as zone_color, su.name as signer from clients c left join zones z on z.id=c.zone_id left join users su on su.id=c.signed_by where c.id=${Number(id)}`;
   if (!c) notFound();
@@ -54,6 +54,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       <Link href={portal ? "/owner/customers" : owner ? "/clients" : "/customers"} className="back-link"><Icon name="arrowLeft" size={15} />{owner && !portal ? "Clients" : "Customers"}</Link>
       {welcome && <div className="animate-slide-down rounded-xl border border-green-200 bg-green-50 text-green-800 px-4 py-3 text-sm font-medium">New customer signed up. <Link href="/knock" className="underline underline-offset-2">Back to knocking</Link></div>}
       {c.deleted_at && <p role="status" className="rounded-xl border border-amber-500/60 bg-amber-500/10 px-3 py-2.5 text-sm font-medium">Deleted {prettyDate(c.deleted_at)}. Hidden from your lists and routes. Their details are kept until you erase them for good.</p>}
+      {twin && <p role="status" className="rounded-xl border border-amber-500/60 bg-amber-500/10 px-3 py-2.5 text-sm font-medium">Brought back as cancelled, because this house was signed up again while they were deleted. Only one customer per house can be active.</p>}
       {autopay_stuck && <p role="alert" className="rounded-xl border border-red-500/50 bg-red-500/10 px-3 py-2.5 text-sm font-medium">Not deleted. Stripe wouldn&apos;t turn this customer&apos;s autopay off, and deleting them now would leave their card being charged. Try again in a minute, or cancel the subscription in Stripe first.</p>}
       {nogeo && <div className="rounded-xl bg-amber-100 text-amber-900 p-3 text-sm">Saved, but I couldn&apos;t find that address on the map. Edit the address (add city and state) or tap the pin button while standing there.</div>}
       <div className="card p-0 overflow-hidden">
