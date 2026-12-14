@@ -9,9 +9,10 @@ import ClientForm from "@/components/ClientForm";
 import CansPhotoCard from "@/components/CansPhotoCard";
 import HoldsCard from "@/components/HoldsCard";
 import PortalCard from "@/components/PortalCard";
+import DeleteCustomer from "@/components/DeleteCustomer";
 import PinUnlock from "@/components/PinUnlock";
 import { editUnlocked } from "@/lib/pin";
-import { cancelClient, deleteClient, deletePayment, recordPayment, resolveProblem, setSignedBy } from "../../../actions";
+import { cancelClient, deletePayment, recordPayment, resolveProblem, setSignedBy } from "../../../actions";
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string }> }) {
   const me = await requireUser();
@@ -180,10 +181,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               {c.status === "cancelled" && <input type="hidden" name="undo" value="1" />}
               <button className="btn-secondary w-full">{c.status === "cancelled" ? "Reactivate customer" : "Cancel service (keeps their history)"}</button>
             </form>
-            <form action={deleteClient} className="mt-2">
-              <input type="hidden" name="id" value={c.id} />
-              <button className="btn-danger w-full">Delete customer forever</button>
-            </form>
+            <DeleteCustomer id={c.id} name={c.name} />
           </div>
         </details>
       )}
