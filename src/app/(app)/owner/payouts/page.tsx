@@ -49,19 +49,21 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
   const runPay = rp && rp.value !== "" ? Number(rp.value) : 20;
 
   // Can crew
-  const crewUsers = await sql<{ id: number; name: string; avatar: string | null; payout_method: string | null; payout_handle: string | null; pay_type: string; hourly_rate: number; per_can_rate: number }[]>`
-    select id, name, avatar, payout_method, payout_handle, pay_type, hourly_rate, per_can_rate from users where active and role = 'employee' order by name`;
+  // Owners show up too when they did crew work ("Work as me"); they're paid on their own plan.
+  const crewUsers = await sql<{ id: number; name: string; role: string; avatar: string | null; payout_method: string | null; payout_handle: string | null; pay_type: string; hourly_rate: number; per_can_rate: number }[]>`
+    select id, name, role, avatar, payout_method, payout_handle, pay_type, hourly_rate, per_can_rate from users where active and role in ('employee', 'owner') order by role = 'owner', name`;
   const lines = await payroll(per.from, per.to < today ? per.to : today);
   const stops = await sql<{ user_id: number; done: number; skipped: number; days: number }[]>`
     select user_id, count(*) filter (where status = 'done')::int as done, count(*) filter (where status = 'skipped')::int as skipped,
       count(distinct service_date)::int as days
     from services where service_date between ${per.from} and ${per.to} and user_id is not null group by user_id`;
-  const paidFor = await sql<{ user_id: number; amt: number; on: string }[]>`
-    select user_id, sum(amount)::float as amt, max(paid_on)::text as on from payouts where note like ${"%" + per.tag} group by user_id`;
+  // Crew pay and door knocking pay are tracked apart (an owner can have both).
+  const paidFor = await sql<{ user_id: number; kind: string; amt: number; on: string }[]>`
+    select user_id, kind, sum(amount)::float as amt, max(paid_on)::text as on from payouts where note like ${"%" + per.tag} group by user_id, kind`;
 
   // Door knockers: new customers they signed in the period (their own signups, or their pins that became customers).
-  const knockers = await sql<{ id: number; name: string; avatar: string | null; payout_method: string | null; payout_handle: string | null; royalty_monthly: number; knock_first: number | null }[]>`
-    select id, name, avatar, payout_method, payout_handle, royalty_monthly, knock_first from users where active and role = 'knocker' order by name`;
+  const knockers = await sql<{ id: number; name: string; role: string; avatar: string | null; payout_method: string | null; payout_handle: string | null; royalty_monthly: number; knock_first: number | null }[]>`
+    select id, name, role, avatar, payout_method, payout_handle, royalty_monthly, knock_first from users where active and role in ('knocker', 'owner') order by role = 'owner', name`;
   // Every customer each knocker ever signed (their own signups, or their pins that became customers).
   const signups = await sql<{ user_id: number; id: string; address: string; status: string; start: string; ended: string | null }[]>`
     select distinct on (x.user_id, c.id) x.user_id, 'c' || c.id as id, c.address, c.status, coalesce(c.start_date, c.created_at::date)::text as start, c.ended_on::text as ended
@@ -76,7 +78,7 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
   const crew = crewUsers.map((u) => {
     const l = lines.find((x) => x.user_id === u.id);
     const s = stops.find((x) => x.user_id === u.id);
-    const paid = paidFor.find((x) => x.user_id === u.id);
+    const paid = paidFor.find((x) => x.user_id === u.id && x.kind === "pay");
     const rate = u.pay_type === "per_zone" ? `${money(runPay)} / zone run` : u.pay_type === "per_can" ? `${money(u.per_can_rate)} / house` : u.pay_type === "hourly" ? `${money(u.hourly_rate)} / hour` : u.pay_type === "flat_zone" ? `${money(l?.zoneWeekly)} / week` : "Not paid";
     const stats = [
       u.pay_type === "per_zone" ? { n: l?.runs || 0, t: "zone runs" } : u.pay_type === "hourly" ? { n: l?.hours || 0, t: "hours" } : { n: l?.houses || 0, t: "houses" },
@@ -93,9 +95,12 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
     const mine = all.filter((x) => x.start >= per.from);
     const kept = mine.filter((x) => x.status !== "cancelled");
     const staying = all.filter((x) => x.start < per.from && (!x.ended || x.ended >= per.from) && !(x.status === "cancelled" && !x.ended));
-    const paid = paidFor.find((x) => x.user_id === k.id);
+    const paid = paidFor.find((x) => x.user_id === k.id && x.kind === "royalty");
     return { k, plan, mine, staying: staying.length, earned: kept.length * plan.first + staying.length * plan.monthly, paid: paid?.amt || 0, paidOn: paid?.on };
   });
+  // Owners only appear for periods they actually worked.
+  const crewShown = crew.filter((c) => c.u.role !== "owner" || c.earned > 0 || c.paid > 0 || c.stats[1].n > 0);
+  const knShown = kn.filter((c) => c.k.role !== "owner" || c.earned > 0 || c.paid > 0 || c.mine.length > 0);
   const crewTotal = crew.reduce((a, c) => a + c.earned, 0);
   const knTotal = kn.reduce((a, c) => a + c.earned, 0);
   const left = crew.reduce((a, c) => a + Math.max(0, c.earned - c.paid), 0) + kn.reduce((a, c) => a + Math.max(0, c.earned - c.paid), 0);
@@ -126,9 +131,9 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <section className="space-y-3">
-          <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="truck" size={18} className="text-[var(--muted)]" />Can crew</h2><span className="text-sm text-[var(--muted)]">{crew.length} people</span></div>
-          {crew.map(({ u, earned, paid, paidOn, rate, stats }) => (
-            <PayCard key={u.id} id={u.id} name={u.name} avatar={u.avatar} method={u.payout_method} handle={u.payout_handle}
+          <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="truck" size={18} className="text-[var(--muted)]" />Can crew</h2><span className="text-sm text-[var(--muted)]">{crewShown.length} people</span></div>
+          {crewShown.map(({ u, earned, paid, paidOn, rate, stats }) => (
+            <PayCard key={u.id} owner={u.role === "owner"} id={u.id} name={u.name} avatar={u.avatar} method={u.payout_method} handle={u.payout_handle}
               badge={PAY_STYLE[u.pay_type] || { label: "No pay set", tone: "bg-[var(--surface-2)] text-[var(--muted)] ring-[var(--border)]" }} rate={rate}
               earned={earned} paid={paid} paidOn={paidOn} kind="pay" note={`${short(per.from)} – ${short(per.to)} pay ${per.tag}`} inProgress={inProgress}>
               <div className="grid grid-cols-4 gap-1.5">
@@ -141,13 +146,13 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
               </div>
             </PayCard>
           ))}
-          {crew.length === 0 && <p className="card muted">No can crew yet.</p>}
+          {crewShown.length === 0 && <p className="card muted">No can crew yet.</p>}
         </section>
 
         <section className="space-y-3">
-          <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="door" size={18} className="text-[var(--muted)]" />Door knockers</h2><span className="text-sm text-[var(--muted)]">{kn.length} people</span></div>
-          {kn.map(({ k, plan, mine, staying, earned, paid, paidOn }) => (
-            <PayCard key={k.id} id={k.id} name={k.name} avatar={k.avatar} method={k.payout_method} handle={k.payout_handle}
+          <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="door" size={18} className="text-[var(--muted)]" />Door knockers</h2><span className="text-sm text-[var(--muted)]">{knShown.length} people</span></div>
+          {knShown.map(({ k, plan, mine, staying, earned, paid, paidOn }) => (
+            <PayCard key={k.id} owner={k.role === "owner"} id={k.id} name={k.name} avatar={k.avatar} method={k.payout_method} handle={k.payout_handle}
               badge={plan.monthly ? PAY_STYLE.royalty : PAY_STYLE.signup} rate={plan.label}
               earned={earned} paid={paid} paidOn={paidOn} kind="royalty" note={`${short(per.from)} – ${short(per.to)} new customers ${per.tag}`} inProgress={inProgress}>
               <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.04))] px-3 py-2">
@@ -162,7 +167,7 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
               </div>
             </PayCard>
           ))}
-          {kn.length === 0 && <p className="card muted">No door knockers yet.</p>}
+          {knShown.length === 0 && <p className="card muted">No door knockers yet.</p>}
         </section>
       </div>
     </div>
@@ -173,8 +178,8 @@ function Big({ n, t, accent }: { n: string; t: string; accent?: boolean }) {
   return <div><div className={`text-2xl font-bold num ${accent ? "text-[var(--accent-text)]" : ""}`}>{n}</div><div className="text-xs text-[var(--muted)]">{t}</div></div>;
 }
 
-function PayCard({ id, name, avatar, method, handle, badge, rate, earned, paid, paidOn, kind, note, inProgress, children }: {
-  id: number; name: string; avatar: string | null; method: string | null; handle: string | null; badge: { label: string; tone: string }; rate: string;
+function PayCard({ owner = false, id, name, avatar, method, handle, badge, rate, earned, paid, paidOn, kind, note, inProgress, children }: {
+  owner?: boolean; id: number; name: string; avatar: string | null; method: string | null; handle: string | null; badge: { label: string; tone: string }; rate: string;
   earned: number; paid: number; paidOn?: string; kind: "pay" | "royalty"; note: string; inProgress: boolean; children: React.ReactNode;
 }) {
   const owed = Math.max(0, Math.round((earned - paid) * 100) / 100);
@@ -186,6 +191,7 @@ function PayCard({ id, name, avatar, method, handle, badge, rate, earned, paid, 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <Link href={`/owner/people/${id}`} className="truncate font-semibold hover:underline">{name}</Link>
+            {owner && <span className="rounded-full bg-[var(--text)] px-2 py-0.5 text-[11px] font-semibold text-[var(--surface)]">Owner</span>}
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${badge.tone}`}>{badge.label}</span>
           </div>
           <div className="text-sm font-medium text-[var(--text-2)]">{rate}</div>

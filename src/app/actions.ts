@@ -991,3 +991,18 @@ export async function saveMyInfo(_: FormState, f: FormData): Promise<FormState> 
   revalidatePath("/", "layout");
   return { ok: "Saved." };
 }
+
+/** Owner portal Profile: an owner's own pay for crew work and door knocking they do themselves ("Work as me"). */
+export async function saveMyPlans(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireOwner();
+  const sql = await db();
+  const pay = s(f, "pay_type") || "none";
+  if (!["none", "per_zone", "per_can", "hourly"].includes(pay)) return { error: "Pick how you're paid for crew work." };
+  const nums = ["hourly_rate", "per_can_rate", "knock_first", "royalty_monthly"].map((k) => n(f, k) ?? 0);
+  if (nums.some((x) => x < 0)) return { error: "Pay can't be negative." };
+  const [hourly, perHouse, first, monthly] = nums;
+  await sql`update users set pay_type = ${pay}, hourly_rate = ${pay === "hourly" ? hourly : 0}, per_can_rate = ${pay === "per_can" ? perHouse : 0},
+    knock_first = ${first}, royalty_monthly = ${monthly} where id = ${me.id}`;
+  revalidatePath("/", "layout");
+  return { ok: "Saved. Work you do from Work as me is paid on these plans in Payouts." };
+}

@@ -21,12 +21,15 @@ export default async function EmployeeHistory({ userId }: { userId: number }) {
   const [u] = await sql<U[]>`select id, name, username, phone, email, role, pay_type, hourly_rate, per_can_rate, royalty_monthly, knock_first, payout_method, payout_handle, avatar,
     hired_on::text, (created_at at time zone ${TZ})::date::text as since, active from users where id = ${userId}`;
   if (!u) return null;
-  const crew = u.role === "employee";
+  // Owners can do both jobs ("Work as me"): show each history they have.
+  const [did] = await sql<{ stops: number; doors: number }[]>`select (select count(*)::int from services where user_id = ${userId}) as stops, (select count(*)::int from leads where knocked_by = ${userId}) as doors`;
+  const isOwner = u.role === "owner";
+  const crew = u.role === "employee" || (isOwner && did.stops > 0);
+  const knocks = u.role === "knocker" || (isOwner && did.doors > 0);
   const [rp] = await sql<{ value: string }[]>`select value from settings where key = 'zone_run_pay'`;
   const runPay = rp && rp.value !== "" ? Number(rp.value) : 20;
-  const rate = crew
-    ? u.pay_type === "per_zone" ? `${money(runPay)} per zone run` : u.pay_type === "per_can" ? `${money(u.per_can_rate)} per house` : u.pay_type === "hourly" ? `${money(u.hourly_rate)} per hour` : PAY_TYPE_LABEL[u.pay_type] || "No pay set"
-    : u.role === "knocker" ? knockPlan(u).label : "Owner";
+  const crewRate = u.pay_type === "per_zone" ? `${money(runPay)} per zone run` : u.pay_type === "per_can" ? `${money(u.per_can_rate)} per house` : u.pay_type === "hourly" ? `${money(u.hourly_rate)} per hour` : PAY_TYPE_LABEL[u.pay_type] || "No pay set";
+  const rate = isOwner ? `Can crew: ${u.pay_type === "none" ? "not paid" : crewRate} · Knocking: ${knockPlan(u).label}` : crew ? crewRate : knockPlan(u).label;
   const zones = await sql<{ name: string; color: string }[]>`select z.name, z.color from employee_zones ez join zones z on z.id = ez.zone_id where ez.user_id = ${u.id} order by z.name`;
   const turfs = await sql<{ name: string; color: string }[]>`select t.name, t.color from knocker_turfs kt join turfs t on t.id = kt.turf_id where kt.user_id = ${u.id} order by t.name`;
   const payouts = await sql<{ id: number; amount: number; paid_on: string; note: string | null }[]>`select id, amount::float, paid_on::text, note from payouts where user_id = ${u.id} order by paid_on desc, id desc`;
@@ -46,19 +49,19 @@ export default async function EmployeeHistory({ userId }: { userId: number }) {
     select count(*) filter (where status = 'done')::int as done, count(*) filter (where status = 'skipped')::int as skipped, count(distinct service_date)::int as days, min(service_date)::text as first
     from services where user_id = ${u.id}` : [null];
 
-  const knock = !crew ? await sql<{ month: string; doors: number; signed: number }[]>`
+  const knock = knocks ? await sql<{ month: string; doors: number; signed: number }[]>`
     select to_char(created_at at time zone ${TZ}, 'YYYY-MM') as month, count(*)::int as doors, count(*) filter (where status = 'client')::int as signed
     from leads where knocked_by = ${u.id} group by 1 order by 1 desc limit 6` : [];
-  const signed = !crew ? await sql<{ id: number; address: string; status: string; start: string }[]>`
+  const signed = knocks ? await sql<{ id: number; address: string; status: string; start: string }[]>`
     select c.id, c.address, c.status, coalesce(c.start_date, c.created_at::date)::text as start from clients c
     where c.signed_by = ${u.id} or c.id in (select client_id from leads where knocked_by = ${u.id} and client_id is not null)
     union all select -l.id, l.address, 'active', (l.created_at at time zone ${TZ})::date::text from leads l where l.knocked_by = ${u.id} and l.status = 'client' and l.client_id is null
     order by start desc` : [];
-  const pins = !crew ? await sql<{ id: number; address: string; status: string; at: string }[]>`
+  const pins = knocks ? await sql<{ id: number; address: string; status: string; at: string }[]>`
     select id, address, status, (created_at at time zone ${TZ})::date::text as at from leads where knocked_by = ${u.id} order by created_at desc limit 30` : [];
 
   const info: [string, React.ReactNode][] = [
-    ["Job", crew ? "Can crew" : u.role === "knocker" ? "Door knocker" : "Owner"],
+    ["Job", isOwner ? "Owner" : crew ? "Can crew" : "Door knocker"],
     ["Pay", rate],
     ["Paid by", u.payout_method ? `${u.payout_method}${u.payout_handle ? ` · ${u.payout_handle}` : ""}` : <span key="m" className="text-amber-600">Not set</span>],
     ["Phone", u.phone ? <a key="p" href={`tel:${u.phone}`} className="underline underline-offset-2">{u.phone}</a> : "—"],
@@ -109,7 +112,7 @@ export default async function EmployeeHistory({ userId }: { userId: number }) {
         </section>
       )}
 
-      {!crew && u.role === "knocker" && (
+      {knocks && (
         <section className="grid gap-4 lg:grid-cols-2">
           <div className="card space-y-2">
             <h2 className="h2">Door knocking by month</h2>

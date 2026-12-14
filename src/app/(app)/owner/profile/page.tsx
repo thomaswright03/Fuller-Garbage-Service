@@ -5,6 +5,7 @@ import AvatarForm from "@/components/AvatarForm";
 import PasswordForm from "@/components/PasswordForm";
 import { CardTitle } from "@/components/ProfileHeader";
 import MyInfoForm from "./MyInfoForm";
+import PlansForm from "./PlansForm";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +13,14 @@ export const dynamic = "force-dynamic";
 export default async function OwnerProfile() {
   const me = await requireOwner();
   const sql = await db();
-  const [x] = await sql<{ email: string | null; equity_pct: number | null }[]>`select email, equity_pct::float from users where id = ${me.id}`;
+  const [x] = await sql<{ email: string | null; equity_pct: number | null; knock_first: number | null }[]>`select email, equity_pct::float, knock_first::float from users where id = ${me.id}`;
+  const [rp] = await sql<{ value: string }[]>`select value from settings where key = 'zone_run_pay'`;
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div><h1 className="h1">Profile</h1><p className="muted">Your picture, contact info and sign-in.</p></div>
       <AvatarForm name={me.name} current={me.avatar ?? null} />
       <MyInfoForm name={me.name} phone={me.phone ?? ""} email={x?.email ?? ""} method={me.payout_method ?? ""} handle={me.payout_handle ?? ""} />
+      <PlansForm pay_type={me.pay_type} hourly_rate={Number(me.hourly_rate) || 0} per_can_rate={Number(me.per_can_rate) || 0} knock_first={x?.knock_first ?? null} royalty_monthly={Number(me.royalty_monthly) || 0} runPay={rp && rp.value !== "" ? Number(rp.value) : 20} />
       <div className="card space-y-3">
         <CardTitle icon="users">Sign-in and ownership</CardTitle>
         <div className="grid gap-2 sm:grid-cols-2">
