@@ -11,10 +11,9 @@ const OWNER = [
   { href: "/more", label: "More", icon: "more" },
 ];
 const OWNER_PORTAL = [
-  { href: "/owner", label: "Dashboard", icon: "home" },
-  { href: "/owner/customers", label: "Customers", icon: "customers" },
-  { href: "/owner/crew", label: "Crew", icon: "truck" },
-  { href: "/owner/people", label: "People", icon: "users" },
+  { href: "/owner/zones", label: "Zones", icon: "map" },
+  { href: "/owner/knocking", label: "Pins", icon: "pin" },
+  { href: "/owner/leaderboard", label: "Leaders", icon: "trophy" },
   { href: "/owner/more", label: "More", icon: "more" },
 ];
 function employee(payType: string) {
