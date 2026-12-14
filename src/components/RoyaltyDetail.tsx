@@ -25,8 +25,8 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
     select id, amount::float as amount, paid_on::text, note from payouts where user_id = ${who.id} and kind = 'royalty' order by paid_on desc, id desc limit 20`;
   const paidAll = payouts.reduce((a, p) => a + Number(p.amount), 0);
   const days = Math.max(0, Math.round((new Date(s.payDate + "T12:00:00").getTime() - new Date(todayISO() + "T12:00:00").getTime()) / 86400000));
-  const billMonth = new Date(s.billMonth + "-15T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-  const first = new Set(s.firsts.map((c) => c.id)), again = new Set(s.staying.map((c) => c.id)), waiting = new Set(s.waiting.map((c) => c.id));
+  const base = (id: string) => id.split("-")[0];
+  const first = new Set(s.firsts.map((c) => base(c.id))), again = new Set(s.staying.map((c) => base(c.id))), waiting = new Set(s.waiting.map((c) => c.id));
 
   const schedule = (
     <div className="card hero-card relative overflow-hidden">
@@ -40,7 +40,7 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
           <span className="text-white/75">{days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}</span>
         </div>
         {s.owed > 0 && <p className="mt-3 text-sm font-medium text-white">Plus {money(s.owed)} still owed from earlier paydays.</p>}
-        <p className="mt-3 text-xs text-white/70">A customer counts once they have paid their {billMonth} bill and are still with us on payday.{s.waiting.length > 0 ? ` ${s.waiting.length} of ${self ? "yours" : "theirs"} ${s.waiting.length === 1 ? "hasn't" : "haven't"} paid yet.` : ""}</p>
+        <p className="mt-3 text-xs text-white/70">A sale counts as soon as the customer&apos;s card is charged, and it&apos;s paid on the next payday.{s.waiting.length > 0 ? ` ${s.waiting.length} of ${self ? "yours" : "theirs"} ${s.waiting.length === 1 ? "hasn't" : "haven't"} added a card yet.` : ""}</p>
       </div>
     </div>
   );
@@ -55,15 +55,15 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
       <CardTitle icon="dollar">How {self ? "you get" : "they get"} paid</CardTitle>
       <p className="text-sm font-medium">{plan.label}</p>
       <div className="grid grid-cols-3 gap-2">
-        {tile(s.firsts.length, `new, paid × ${money(plan.first)}`)}
-        {tile(s.staying.length, `staying, paid × ${money(plan.monthly)}`)}
-        {tile(s.waiting.length, "waiting on payment")}
+        {tile(s.firsts.length, `new, card charged × ${money(plan.first)}`)}
+        {tile(s.staying.length, `monthly payments × ${money(plan.monthly)}`)}
+        {tile(s.waiting.length, "no card yet")}
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3 py-2"><span className="text-xs text-[var(--muted)]">Paid out so far</span><span className="font-semibold num">{money(paidAll)}</span></div>
         <div className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3 py-2"><span className="text-xs text-[var(--muted)]">Owed from earlier</span><span className="font-semibold num">{money(s.owed)}</span></div>
       </div>
-      <p className="text-xs text-[var(--muted)]">Customers pay on the 1st and door knockers are paid on the {new Date(s.payDate + "T12:00:00Z").getUTCDate()}th. A customer who cancels or hasn&apos;t paid by payday isn&apos;t counted that month.</p>
+      <p className="text-xs text-[var(--muted)]">Paydays are the 10th, the 20th and the last day of the month. Each one covers the customers charged since the payday before. A customer who cancels before payday isn&apos;t counted.</p>
     </div>
   );
   const cancelled = clients.filter((c) => c.status === "cancelled").length;
@@ -77,7 +77,7 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
         {clients.map((c) => {
           const gone = c.status === "cancelled";
           const key = "c" + c.id;
-          const amount = first.has(key) ? plan.first : again.has(key) ? plan.monthly : 0;
+          const amount = (first.has(key) ? plan.first : 0) + (again.has(key) ? plan.monthly : 0);
           return (
             <li key={c.id} className="flex items-center gap-3 rounded-xl px-2.5 py-2">
               <Avatar name={c.name} className={`h-9 w-9 text-xs font-semibold ${gone ? "bg-[var(--surface-2)] text-[var(--muted)]" : "bg-[var(--accent-soft)] text-[var(--accent-text)]"}`} />
@@ -87,8 +87,9 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
               </div>
               <div className="text-right shrink-0">
                 {gone ? <span className="pill bg-red-100 text-red-800 text-[11px] py-0.5">Canceled</span>
-                  : waiting.has(key) ? <span className="pill bg-amber-100 text-amber-800 text-[11px] py-0.5">Hasn&apos;t paid {billMonth}</span>
-                  : <><div className="font-semibold num">{money(amount)}</div><div className="text-xs text-[var(--muted)]">this payday</div></>}
+                  : waiting.has(key) ? <span className="pill bg-amber-100 text-amber-800 text-[11px] py-0.5">No card yet</span>
+                  : amount > 0 ? <><div className="font-semibold num">{money(amount)}</div><div className="text-xs text-[var(--muted)]">this payday</div></>
+                  : <span className="pill bg-emerald-100 text-emerald-800 text-[11px] py-0.5">Paying</span>}
               </div>
             </li>
           );

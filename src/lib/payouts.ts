@@ -2,44 +2,69 @@ import "server-only";
 import { db } from "./db";
 import { knockPlan, payroll, type Run } from "./pay";
 import { ownerSettings } from "./owner";
-import { TZ, money, todayISO } from "./util";
+import { TZ, addDays, money, todayISO } from "./util";
 
-/** Pay period that is paid on the payout day of month `pay` (YYYY-MM): the 10th of the month before .. the 9th. */
-export function period(pay: string, day: number) {
-  const [y, m] = pay.split("-").map(Number);
-  const iso = (yy: number, mm: number, dd: number) => new Date(Date.UTC(yy, mm - 1, dd)).toISOString().slice(0, 10);
-  const from = iso(y, m - 1, day), to = iso(y, m, day - 1), payDate = iso(y, m, day);
-  const shift = (n: number) => new Date(Date.UTC(y, m - 1 + n, 15)).toISOString().slice(0, 7);
-  return { pay, from, to, payDate, prev: shift(-1), next: shift(1), tag: `(period:${from})` };
-}
-export const shortDay = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+/**
+ * Paydays are the 10th, the 20th and the last day of every month. Each payday pays for the sales and work
+ * since the payday before it, so nobody waits more than about ten days. A period is named by its payday (YYYY-MM-DD).
+ */
+const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+const lastDay = (y: number, m: number) => iso(y, m + 1, 0);
 
-/** The latest pay month whose period has ended (its payout day has arrived). */
-export function latestPay(today: string, day: number): string {
-  return Number(today.slice(8, 10)) >= day ? today.slice(0, 7) : new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 15)).toISOString().slice(0, 7);
+/** The payday on or after a date. */
+function paydayOnOrAfter(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const last = lastDay(y, m);
+  return d <= 10 ? iso(y, m, 10) : d <= 20 ? iso(y, m, 20) : last;
 }
-/** The pay month whose period is running today. */
-export function currentPay(today: string, day: number): string {
-  return period(latestPay(today, day), day).next;
+/** The payday before a payday. */
+function paydayBefore(payDate: string): string {
+  const [y, m, d] = payDate.split("-").map(Number);
+  return d > 20 ? iso(y, m, 20) : d > 10 ? iso(y, m, 10) : lastDay(m === 1 ? y - 1 : y, m === 1 ? 12 : m - 1);
+}
+
+/** Is this a real payday key? Older links used the month (YYYY-MM), which meant its 10th. */
+export function asPayday(p: string | null | undefined): string | null {
+  if (!p) return null;
+  if (/^\d{4}-\d{2}$/.test(p)) return `${p}-10`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(p) || Number.isNaN(Date.parse(p + "T12:00:00Z"))) return null;
+  return paydayOnOrAfter(p);
+}
+
+/** The period paid on `payDate`: from the payday before it up to the day before it. */
+export function period(payDate: string) {
+  const from = paydayBefore(payDate), to = addDays(payDate, -1);
+  return { pay: payDate, from, to, payDate, prev: from, next: paydayOnOrAfter(addDays(payDate, 1)), tag: `(period:${from})` };
+}
+export const shortDay = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** The latest payday that has arrived (its period has ended). */
+export function latestPay(today: string): string {
+  const next = paydayOnOrAfter(today);
+  return next === today ? today : paydayBefore(next);
+}
+/** The payday whose period is running today. */
+export function currentPay(today: string): string {
+  return paydayOnOrAfter(addDays(today, 1));
 }
 
 type Person = { id: number; name: string; role: string; active: boolean; twin_id: number | null; avatar: string | null; payout_method: string | null; payout_handle: string | null };
-export type Cust = { id: string; address: string; start: string };
+export type Cust = { id: string; address: string; start: string; on?: string };
 export type CrewLine = { u: Person & { pay_type: string }; earned: number; paid: number; paidOn?: string; frozen: boolean; rate: string; stats: { n: number; t: string; warn?: boolean }[]; runs: Run[] };
 export type KnockLine = { k: Person; plan: ReturnType<typeof knockPlan>; firsts: Cust[]; staying: Cust[]; waiting: Cust[]; earned: number; paid: number; paidOn?: string; frozen: boolean };
 
 /**
- * Everything owed for one pay period.
- * Can crew: their pay plan over the period's work. Door knockers: each of their customers who has paid
- * the bill for the payout month and is still with us on the payout day earns the first-month amount
- * the first month they pay and the monthly amount after that. Once a payment is recorded for a period,
- * the amount earned is frozen at what it was then, so later rate changes don't rewrite the past.
+ * Everything owed on one payday.
+ * Can crew: their pay plan over the period's work.
+ * Door knockers: every payment a customer of theirs made in the period earns them money, as long as the customer
+ * is still with us on payday. A customer's first payment ever earns the first-month amount; each later monthly
+ * payment earns the monthly amount. Customers pay by card (at sign-up, then autopay on the 1st), so nothing has to be checked by hand.
+ * Once a payment to the employee is recorded for a period, the amount earned is frozen at what it was then.
  */
-export async function periodPay(pay: string) {
+export async function periodPay(payDate: string) {
   const sql = await db();
   const st = await ownerSettings();
-  const day = st.payout_day || 10;
-  const per = period(pay, day);
+  const per = period(payDate);
   const today = todayISO();
   const inProgress = per.to >= today;
 
@@ -54,16 +79,19 @@ export async function periodPay(pay: string) {
     select user_id, kind, sum(amount)::float as amt, max(paid_on)::text as on, (array_agg(earned::float order by created_at desc) filter (where earned is not null))[1] as frozen
     from payouts where period_from = ${per.from} or (period_from is null and note like ${"%" + per.tag}) group by user_id, kind`;
 
-  // Every customer each knocker signed (their own signups, or their pins that became customers), and the months each has paid for.
-  const signups = await sql<{ user_id: number; id: string; address: string; status: string; start: string; ended: string | null; months: string[] | null }[]>`
-    select distinct on (x.user_id, c.id) x.user_id, 'c' || c.id as id, c.address, c.status, coalesce(c.start_date, c.created_at::date)::text as start, c.ended_on::text as ended,
-      (select array_agg(distinct p.for_month) from payments p where p.client_id = c.id) as months
+  // Every customer each knocker signed (their own signups, or their pins that became customers).
+  const signups = await sql<{ user_id: number; id: string; cid: number | null; address: string; status: string; start: string; ended: string | null }[]>`
+    select distinct on (x.user_id, c.id) x.user_id, 'c' || c.id as id, c.id as cid, c.address, c.status, coalesce(c.start_date, c.created_at::date)::text as start, c.ended_on::text as ended
     from (select signed_by as user_id, id as client_id from clients where signed_by is not null
           union select knocked_by, client_id from leads where knocked_by is not null and client_id is not null) x
     join clients c on c.id = x.client_id
     union all
-    select l.knocked_by, 'l' || l.id, l.address, 'active', (l.created_at at time zone ${TZ})::date::text, null, null
+    select l.knocked_by, 'l' || l.id, null, l.address, 'active', (l.created_at at time zone ${TZ})::date::text, null
     from leads l where l.status = 'client' and l.client_id is null and l.knocked_by is not null`;
+  // Each customer's payments, oldest first: the first one ever is the "first month".
+  const pays = await sql<{ client_id: number; paid_on: string; nth: number }[]>`
+    select client_id, paid_on::text, row_number() over (partition by client_id order by paid_on, id)::int as nth
+    from payments where client_id is not null and paid_on <= ${per.to}`;
 
   const crew: CrewLine[] = people.filter((u) => u.role !== "knocker").map((u) => {
     const l = lines.find((x) => x.user_id === u.id);
@@ -85,15 +113,13 @@ export async function periodPay(pay: string) {
     const plan = knockPlan(k);
     const firsts: Cust[] = [], staying: Cust[] = [], waiting: Cust[] = [];
     for (const x of signups.filter((s) => s.user_id === k.id && s.start <= per.payDate)) {
-      // Gone by the payout day: not paid for.
+      // Gone by payday: not paid for.
       const gone = x.status === "cancelled" && (!x.ended || x.ended <= per.payDate);
       if (gone) continue;
-      const months = x.months || [];
+      const mine = x.cid == null ? [] : pays.filter((p) => p.client_id === x.cid);
       const c = { id: x.id, address: x.address, start: x.start };
-      if (!months.includes(pay)) waiting.push(c);
-      // First-month amount: the first payday on or after they signed up that finds them paid.
-      else if (!months.some((m) => m < pay && period(m, day).payDate >= x.start)) firsts.push(c);
-      else staying.push(c);
+      if (mine.length === 0) { waiting.push(c); continue; }
+      for (const p of mine.filter((p) => p.paid_on >= per.from)) (p.nth === 1 ? firsts : staying).push({ ...c, id: `${x.id}-${p.nth}`, on: p.paid_on });
     }
     const paid = paidFor.find((x) => x.user_id === k.id && x.kind === "royalty");
     const frozen = paid?.frozen != null;
@@ -115,18 +141,16 @@ export async function periodPay(pay: string) {
   };
 }
 
-/** Finished periods before `pay` (up to `back` of them) where someone is still owed money. */
-export async function earlierOwed(pay: string, back = 6) {
-  const st = await ownerSettings();
-  const day = st.payout_day || 10;
+/** Finished periods before `payDate` (up to `back` of them) where someone is still owed money. */
+export async function earlierOwed(payDate: string, back = 9) {
   const sql = await db();
   // Nothing can be owed from before the business had any work or customers.
   const [first] = await sql<{ d: string | null }[]>`select least((select min(service_date) from services), (select min(coalesce(start_date, created_at::date)) from clients))::text as d`;
   if (!first?.d) return [];
   const out: { pay: string; from: string; to: string; owed: number; people: number }[] = [];
-  let p = period(pay, day).prev;
+  let p = period(payDate).prev;
   for (let i = 0; i < back; i++) {
-    const per = period(p, day);
+    const per = period(p);
     if (per.payDate < first.d) break;
     const r = await periodPay(p);
     if (!r.inProgress && r.owed > 0) out.push({ pay: p, from: per.from, to: per.to, owed: r.owed, people: r.unpaid.length });
@@ -137,21 +161,19 @@ export async function earlierOwed(pay: string, back = 6) {
 
 /** A door knocker's own view: what is owed from finished periods, and what the next payday looks like so far. */
 export async function knockerSummary(userId: number) {
-  const st = await ownerSettings();
-  const day = st.payout_day || 10;
   const today = todayISO();
-  const next = await periodPay(currentPay(today, day));
+  const next = await periodPay(currentPay(today));
   const line = next.kn.find((c) => c.k.id === userId);
   let owed = 0;
-  let p = latestPay(today, day);
-  for (let i = 0; i < 6; i++) {
+  let p = latestPay(today);
+  for (let i = 0; i < 9; i++) {
     const r = await periodPay(p);
     const mine = r.kn.find((c) => c.k.id === userId);
     if (mine) owed += r.owedOf(mine);
     p = r.per.prev;
   }
   return {
-    owed, payDate: next.per.payDate, billMonth: next.per.pay,
+    owed, payDate: next.per.payDate, from: next.per.from,
     plan: line?.plan ?? null, firsts: line?.firsts ?? [], staying: line?.staying ?? [], waiting: line?.waiting ?? [], onTrack: line?.earned ?? 0,
   };
 }

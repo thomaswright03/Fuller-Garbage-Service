@@ -10,7 +10,7 @@ export default function OwnerSettingsForm({ s }: { s: OwnerSettings }) {
       <div><label className="label" htmlFor="bn">Business name</label><input id="bn" name="business_name" className="input" defaultValue={s.business_name} maxLength={80} required /></div>
       <div className="grid grid-cols-2 gap-3">
         <div><label className="label" htmlFor="mp">Price per customer ($/month)</label><input id="mp" name="monthly_price" inputMode="decimal" className="input" defaultValue={s.monthly_price} required /></div>
-        <div><label className="label" htmlFor="pd">Knocker payout day</label><input id="pd" name="payout_day" type="number" min={1} max={28} className="input" defaultValue={s.payout_day} required /></div>
+        <div><div className="label">Paydays</div><div className="input bg-[var(--surface-2)] text-[var(--text-2)]">10th, 20th and last day</div><input type="hidden" name="payout_day" value={s.payout_day} /></div>
       </div>
       <div>
         <div className="label">Missed-stop alerts</div>

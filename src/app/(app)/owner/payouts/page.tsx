@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ownerSettings } from "@/lib/owner";
-import { currentPay, earlierOwed, latestPay, periodPay, shortDay as short, type Cust } from "@/lib/payouts";
+import { asPayday, currentPay, earlierOwed, latestPay, periodPay, shortDay as short, type Cust } from "@/lib/payouts";
 import { editUnlocked } from "@/lib/pin";
 import { money, prettyDate, todayISO } from "@/lib/util";
 import Avatar from "@/components/Avatar";
@@ -15,24 +15,18 @@ import { removePayout } from "../../../actions";
 
 export const dynamic = "force-dynamic";
 
-function ordinal(n: number) {
-  const s = ["th", "st", "nd", "rd"], v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
-
 /**
- * Payouts by pay period: work from the 10th to the 9th is paid on the 10th. Can crew on the left,
+ * Payouts by pay period: three paydays a month (10th, 20th, last day). Can crew on the left,
  * door knockers on the right. The pay rules live in lib/payouts.ts.
  */
 export default async function Payouts({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   const me = await requireOwner();
   const sql = await db();
   const st = await ownerSettings();
-  const day = st.payout_day || 10;
   const today = todayISO();
   const { p } = await searchParams;
-  const running = currentPay(today, day);
-  const asked = /^\d{4}-\d{2}$/.test(p || "") ? p! : latestPay(today, day);
+  const running = currentPay(today);
+  const asked = asPayday(p) ?? latestPay(today);
   const pay = asked > running ? running : asked;
   const r = await periodPay(pay);
   const { per, inProgress, crew, kn, owedOf } = r;
@@ -55,7 +49,7 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
 
   return (
     <div className="space-y-5">
-      <div className="text-center"><h1 className="h1">Payouts</h1><p className="muted">Work from the {ordinal(day)} to the {ordinal(day === 1 ? 28 : day - 1)} is paid on the {ordinal(day)}.</p></div>
+      <div className="text-center"><h1 className="h1">Payouts</h1><p className="muted">Paydays are the 10th, the 20th and the last day of the month. Each one pays for the sales and work since the payday before.</p></div>
       {/* The pay period: big and centered, arrows on each side. */}
       <div className="flex items-center justify-center gap-3 sm:gap-6">
         <Link href={`?p=${per.prev}`} className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-2xl font-bold hover:bg-[var(--surface-2)]" aria-label="Earlier period">‹</Link>
@@ -120,9 +114,9 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
             <PayCard key={c.k.id} u={c.k} rate={c.plan.label} earned={c.earned} paid={c.paid} paidOn={c.paidOn} frozen={c.frozen} owed={owedOf(c)} kind="royalty" pay={pay} note={`${note} door knocking pay`}
               inProgress={inProgress} unlocked={unlocked} yearPaid={yearPaid(c.k.id, "royalty")} year={year} combined={both(c.k.id, c.k.twin_id, c.earned)} otherJob="can crew">
               <div className="space-y-1.5 rounded-xl bg-[var(--surface-2,rgba(0,0,0,.04))] px-3 py-2 text-sm">
-                <CustList n={c.firsts.length} label={`new ${c.firsts.length === 1 ? "customer" : "customers"} who paid × ${money(c.plan.first)}`} list={c.firsts} />
-                {c.plan.monthly > 0 && <CustList n={c.staying.length} label={`earlier ${c.staying.length === 1 ? "customer" : "customers"} who paid again × ${money(c.plan.monthly)}`} list={c.staying} />}
-                <CustList n={c.waiting.length} label={`${c.waiting.length === 1 ? "hasn't" : "haven't"} paid this month's bill yet (not counted)`} list={c.waiting} warn />
+                <CustList n={c.firsts.length} label={`new ${c.firsts.length === 1 ? "customer" : "customers"} whose card was charged × ${money(c.plan.first)}`} list={c.firsts} />
+                {c.plan.monthly > 0 && <CustList n={c.staying.length} label={`monthly ${c.staying.length === 1 ? "payment" : "payments"} from earlier customers × ${money(c.plan.monthly)}`} list={c.staying} />}
+                <CustList n={c.waiting.length} label={`${c.waiting.length === 1 ? "hasn't" : "haven't"} added a card yet (not counted)`} list={c.waiting} warn />
               </div>
             </PayCard>
           ))}
@@ -163,7 +157,7 @@ function CustList({ n, label, list, warn }: { n: number; label: string; list: Cu
     <details>
       <summary className={`cursor-pointer ${warn ? "text-amber-700" : ""}`}><b className="text-lg num">{n}</b> {label}</summary>
       <ul className="mt-1 space-y-0.5 text-xs text-[var(--text-2)]">
-        {list.map((m) => <li key={m.id} className="flex justify-between gap-2"><span className="truncate">{m.address.split(",")[0]}</span><span className="shrink-0 text-[var(--muted)]">since {short(m.start)}</span></li>)}
+        {list.map((m) => <li key={m.id} className="flex justify-between gap-2"><span className="truncate">{m.address.split(",")[0]}</span><span className="shrink-0 text-[var(--muted)]">{m.on ? `paid ${short(m.on)}` : `signed ${short(m.start)}`}</span></li>)}
       </ul>
     </details>
   );

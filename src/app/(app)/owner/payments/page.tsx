@@ -49,7 +49,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-5">
-      <div className="text-center"><h1 className="h1">Payments</h1><p className="muted">Customers pay on the 1st. Tick each one off here as their money comes in.</p></div>
+      <div className="text-center"><h1 className="h1">Payments</h1><p className="muted">Card payments tick themselves off here. Mark anyone who paid another way by hand.</p></div>
       <div className="flex items-center justify-center gap-3 sm:gap-6">
         <Link href={`?m=${prev}`} className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-2xl font-bold hover:bg-[var(--surface-2)]" aria-label="Earlier month">‹</Link>
         <div className="min-w-0 text-center">

@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { periodPay, shortDay } from "@/lib/payouts";
+import { asPayday, periodPay, shortDay } from "@/lib/payouts";
 import { PIN_NEEDED, editUnlocked, unlockWithPin } from "@/lib/pin";
 import { currentUser, endSession, isOwnerSide, portalPaths, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules, pinsInPolygon } from "@/lib/zones";
@@ -1089,8 +1089,8 @@ export async function markPaid(f: FormData): Promise<{ id?: number; error?: stri
   if (!amount || amount <= 0) return {};
   const kind = s(f, "kind") === "royalty" ? "royalty" : "pay";
   const userId = n(f, "user_id");
-  const pay = s(f, "p") ?? "";
-  if (!/^\d{4}-\d{2}$/.test(pay) || !userId) return { error: "Pick a pay period." };
+  const pay = asPayday(s(f, "p"));
+  if (!pay || !userId) return { error: "Pick a pay period." };
   // What they earned is worked out here, not sent by the page, and kept with the payment so the period stays as it was.
   const r = await periodPay(pay);
   if (r.inProgress) return { error: "That pay period hasn't ended yet." };
