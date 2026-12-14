@@ -18,14 +18,21 @@ export default async function KnockingMap({ searchParams }: { searchParams: Prom
   const days = RANGES.some(([v]) => v === sp.days) ? sp.days! : "30";
   const from = days === "all" ? "2000-01-01" : addDays(todayISO(), -(Number(days) - 1));
   const knockers = await sql<{ id: number; name: string }[]>`select distinct u.id, u.name from users u join leads l on l.knocked_by = u.id order by u.name`;
-  const pins = await sql<{ id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string }[]>`
-    select l.id, l.lat, l.lng, l.status, l.address, u.name as who, to_char(l.created_at at time zone ${TZ}, 'Mon DD') as at
+  const pins = await sql<{ id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string; client_id: number | null }[]>`
+    select l.id, l.lat, l.lng, l.status, l.address, l.client_id, u.name as who, to_char(l.created_at at time zone ${TZ}, 'Mon DD') as at
     from leads l left join users u on u.id = l.knocked_by
     where l.lat is not null and (l.created_at at time zone ${TZ})::date >= ${from}
       and (${sp.who || ""} = '' or l.knocked_by::text = ${sp.who || ""})
       and (${sp.status || ""} = '' or l.status = ${sp.status || ""})
     order by l.created_at desc limit 5000`;
   if (sp.draw) redirect("/owner/knocking/areas");
+  // Answer rate and close rate for the chosen knocker and dates (every result, whatever the result filter says).
+  const [st] = await sql<{ doors: number; answered: number; signups: number }[]>`
+    select count(*)::int as doors, count(*) filter (where l.status not in ('not_home', 'no_knock'))::int as answered, count(*) filter (where l.status = 'client')::int as signups
+    from leads l where (l.created_at at time zone ${TZ})::date >= ${from} and (${sp.who || ""} = '' or l.knocked_by::text = ${sp.who || ""})`;
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
+  const whoName = knockers.find((k) => String(k.id) === sp.who)?.name;
+  const rangeLabel = days === "1" ? "today" : days === "all" ? "all time" : `last ${days} days`;
   const turfs = await sql<{ id: number; name: string; color: string; polygon: [number, number][] }[]>`
     select t.id, t.name || coalesce(' · ' || (select string_agg(split_part(u.name, ' ', 1), ', ') from knocker_turfs k join users u on u.id = k.user_id where k.turf_id = t.id), ' · nobody') as name, t.color, t.polygon
     from turfs t`;
@@ -44,6 +51,18 @@ export default async function KnockingMap({ searchParams }: { searchParams: Prom
         <button className="btn-secondary py-2 text-sm">Show</button>
         <span className="ml-auto text-sm text-[var(--muted)]">{pins.length} doors</span>
       </form>
+      <div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {[
+            { n: st.doors, t: "doors knocked" },
+            { n: st.answered, t: "answered" },
+            { n: pct(st.answered, st.doors), t: "answer rate", tip: "Answered ÷ doors knocked. Not home and Do not knock count as no answer." },
+            { n: st.signups, t: st.signups === 1 ? "new customer" : "new customers" },
+            { n: pct(st.signups, st.answered), t: "close rate", tip: "New customers ÷ doors that answered." },
+          ].map((x) => <div key={x.t} title={x.tip} className="stat-tile px-3 py-2.5"><div className="text-2xl font-bold num">{x.n}</div><div className="text-xs text-[var(--muted)]">{x.t}</div></div>)}
+        </div>
+        <p className="mt-1.5 text-xs text-[var(--muted)]">{whoName ? `${whoName} only` : "Whole company"}, {rangeLabel}. Pick a knocker or a date range above to narrow it. Answer rate is answered ÷ knocked; close rate is new customers ÷ answered.</p>
+      </div>
       <PinsMap pins={pins} turfs={turfs} streets={await knockStreets()} />
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[var(--text-2)]">
         {Object.entries(LEAD_STATUS).map(([k, v]) => <span key={k} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border border-white/60" style={{ background: v.color }} />{v.label} <span className="text-[var(--muted)] num">{counts[k]}</span></span>)}

@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import type * as L from "leaflet";
 import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM, drawKnockStreets } from "@/lib/util";
 
-type Pin = { id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string };
+type Pin = { id: number; lat: number; lng: number; status: string; address: string; who: string | null; at: string; client_id?: number | null };
 type Turf = { id: number; name: string; color: string; polygon: [number, number][] };
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -25,7 +25,7 @@ export default function PinsMap({ pins, turfs, streets }: { pins: Pin[]; turfs: 
       pins.forEach((p) => {
         pts.push([p.lat, p.lng]);
         Lm.circleMarker([p.lat, p.lng], { radius: 6, color: "#fff", weight: 1.5, fillColor: LEAD_STATUS[p.status]?.color || "#6b7280", fillOpacity: 0.95 })
-          .bindPopup(`<div style="min-width:180px"><b>${esc(p.address)}</b><br/><span style="color:${LEAD_STATUS[p.status]?.color}">${esc(LEAD_STATUS[p.status]?.label || p.status)}</span><br/><small>${esc(p.who || "Unknown")} · ${esc(p.at)}</small></div>`)
+          .bindPopup(`<div style="min-width:180px"><b>${esc(p.address)}</b><br/><span style="color:${LEAD_STATUS[p.status]?.color}">${esc(LEAD_STATUS[p.status]?.label || p.status)}</span><br/><small>${esc(p.who || "Unknown")} · ${esc(p.at)}</small>${p.client_id ? `<br/><a href="/owner/customers/${p.client_id}" style="font-weight:600">Open customer ›</a>` : ""}</div>`)
           .addTo(map!);
       });
       if (pts.length) map.fitBounds(Lm.latLngBounds(pts).pad(0.1), { maxZoom: 17 });
