@@ -17,7 +17,7 @@ export default function InviteRow({ invite }: { invite: { id: number; token: str
   const url = () => `${location.origin}/join/${invite.token}`;
   return (
     <li className="flex flex-wrap items-center gap-2 py-2 text-sm">
-      <span className="min-w-0 flex-1"><b>{invite.name || "New hire"}</b> <span className="text-[var(--muted)]">· {invite.role === "employee" ? "can crew" : "door knocker"} · {new Date(invite.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></span>
+      <span className="min-w-0 flex-1"><b>{invite.name || "New hire"}</b> <span className="text-[var(--muted)]">· {invite.role === "employee" ? "can crew" : invite.role === "owner" ? "owner" : "door knocker"} · {new Date(invite.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></span>
       <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${LOOK[invite.state]}`}>{WORD[invite.state]}</span>
       {invite.state === "pending" && (
         <>

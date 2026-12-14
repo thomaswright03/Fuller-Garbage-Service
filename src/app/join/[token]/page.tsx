@@ -18,12 +18,12 @@ export default async function Join({ params }: { params: Promise<{ token: string
         <div className="mb-6 text-center">
           <BrandLogo size={64} className="mx-auto" />
           <h1 className="h1 mt-3">{bad ? "The Garbage Service" : `Welcome${inv?.name ? `, ${inv.name.split(" ")[0]}` : ""}!`}</h1>
-          {!bad && <p className="muted mt-1">You&apos;re joining as <b className="text-[var(--text)]">{crew ? "can crew" : "a door knocker"}</b>. Fill this in once and you&apos;re signed up.</p>}
+          {!bad && <p className="muted mt-1">You&apos;re joining as <b className="text-[var(--text)]">{crew ? "can crew" : inv?.role === "owner" ? "an owner" : "a door knocker"}</b>. Fill this in once and you&apos;re signed up.</p>}
         </div>
         <div className="card p-6 shadow-[var(--shadow-lg)]">
           {bad ? (
-            <div className="space-y-3 text-center"><p className="font-medium">{bad}</p><a className="btn-primary inline-flex" href={crew ? "/crew/login" : "/login"}>Go to sign in</a></div>
-          ) : <JoinForm token={token} name={inv!.name || ""} phone={inv!.phone || ""} email={inv!.email || ""} />}
+            <div className="space-y-3 text-center"><p className="font-medium">{bad}</p><a className="btn-primary inline-flex" href={crew ? "/crew/login" : inv?.role === "owner" ? "/owner/login" : "/login"}>Go to sign in</a></div>
+          ) : <JoinForm owner={inv!.role === "owner"} token={token} name={inv!.name || ""} phone={inv!.phone || ""} email={inv!.email || ""} />}
         </div>
       </div>
     </main>

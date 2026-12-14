@@ -246,6 +246,7 @@ create table if not exists invites (
   revoked_at timestamptz,
   user_id int references users(id) on delete set null
 );
+alter table invites add column if not exists equity_pct numeric;
 update clients c set signed_by = l.knocked_by from leads l where c.signed_by is null and l.client_id = c.id and l.knocked_by is not null;
 update leads set owner_id = knocked_by where owner_id is null and status = 'come_back' and knocked_by is not null;
 update clients set monthly_price = 25 where monthly_price is distinct from 25;
