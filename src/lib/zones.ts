@@ -1,3 +1,4 @@
+import { inPoly } from "./geo";
 import "server-only";
 import DEFAULT_BOUNDARY from "@/data/knock-boundary.json";
 import { db } from "./db";
@@ -134,4 +135,14 @@ export async function knockBoundary(): Promise<[number, number][] | null> {
   if (!r) return DEFAULT_BOUNDARY as [number, number][];
   // An emptied boundary (from before it was locked) falls back to Thomas's drawn boundary too.
   try { const p = JSON.parse(r.value); return Array.isArray(p) && p.length >= 3 ? p : (DEFAULT_BOUNDARY as [number, number][]); } catch { return DEFAULT_BOUNDARY as [number, number][]; }
+}
+
+/** How many door-knocking pins sit inside a knocking area (an area with pins is locked). */
+export async function pinsInPolygon(polygon: [number, number][]): Promise<number> {
+  if (!Array.isArray(polygon) || polygon.length < 3) return 0;
+  const sql = await db();
+  const lats = polygon.map((p) => p[0]), lngs = polygon.map((p) => p[1]);
+  const pts = await sql<{ lat: number; lng: number }[]>`select lat::float, lng::float from leads
+    where lat between ${Math.min(...lats)} and ${Math.max(...lats)} and lng between ${Math.min(...lngs)} and ${Math.max(...lngs)}`;
+  return pts.filter((p) => inPoly([p.lat, p.lng], polygon)).length;
 }

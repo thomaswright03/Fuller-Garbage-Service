@@ -5,7 +5,7 @@ import { deleteTurf, deleteZone, saveTurf, saveZone } from "@/app/actions";
 import { MIN_CORNERS, inPoly, polyInside } from "@/lib/geo";
 import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM, ZONE_PALETTE, drawKnockStreets } from "@/lib/util";
 
-type Zone = { id: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[]; clients: number };
+type Zone = { id: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[]; clients: number; pins?: number };
 type Pin = { id: number; name: string; address: string; lat: number; lng: number; zone_color: string | null; status?: string };
 type Emp = { id: number; name: string };
 
@@ -26,6 +26,9 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
   const [showLeads, setShowLeads] = useState(mode === "turf");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Locked knocking area (has pins): the owner's password, asked in a popup before saving or deleting.
+  const [ask, setAsk] = useState<null | { act: "save" | "delete"; pins: number }>(null);
+  const [pw, setPw] = useState("");
   // Turf map: "boundary" draws the general boundary (thick line); "area" draws a knocking area inside it.
   const [kind, setKind] = useState<"area" | "boundary">("area");
   const minCorners = turf ? MIN_CORNERS : 3;
@@ -171,10 +174,12 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
     setEditing(null);
     setErr("");
   }
-  async function save() {
+  async function save(password?: string) {
     if (!editing) return;
+    if (turf && editing.pins && !password) return setAsk({ act: "save", pins: editing.pins });
     setBusy(true);
     const r = await (turf ? saveTurf : saveZone)({
+      password,
       id: editing.id,
       name: editing.name || "",
       color: editing.color || "#16a34a",
@@ -183,16 +188,26 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
       employees: editing.employees || [],
     });
     setBusy(false);
-    if (r && "error" in r && r.error) return setErr(r.error);
+    if (r && "error" in r && r.error) {
+      if (r.error.startsWith("locked:")) return setAsk({ act: "save", pins: Number(r.error.slice(7)) });
+      return setErr(r.error);
+    }
     if (r && "warning" in r && r.warning) window.alert(r.warning);
+    setAsk(null); setPw("");
     cancel();
   }
-  async function remove() {
+  async function remove(password?: string) {
     if (!editing?.id) return;
-    if (!window.confirm(turf ? `Delete knocking area "${editing.name}"?` : `Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
+    if (turf && editing.pins && !password) return setAsk({ act: "delete", pins: editing.pins });
+    if (!password && !window.confirm(turf ? `Delete knocking area "${editing.name}"?` : `Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
     setBusy(true);
-    await (turf ? deleteTurf : deleteZone)(editing.id);
+    const r = turf ? await deleteTurf(editing.id, password) : await deleteZone(editing.id);
     setBusy(false);
+    if (r && "error" in r && r.error) {
+      if (r.error.startsWith("locked:")) return setAsk({ act: "delete", pins: Number(r.error.slice(7)) });
+      return setErr(r.error);
+    }
+    setAsk(null); setPw("");
     cancel();
   }
   function locate() {
@@ -275,8 +290,8 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-secondary" onClick={redraw}>Redraw shape</button>
             <button className="btn-secondary" onClick={cancel}>Cancel</button>
-            {editing.id && <button className="btn-danger" onClick={remove} disabled={busy}>Delete</button>}
-            <button className={`btn-primary ${editing.id ? "" : "col-span-2"}`} onClick={save} disabled={busy}>{busy ? "Saving…" : `Save ${word}`}</button>
+            {editing.id && <button className="btn-danger" onClick={() => remove()} disabled={busy}>Delete</button>}
+            <button className={`btn-primary ${editing.id ? "" : "col-span-2"}`} onClick={() => save()} disabled={busy}>{busy ? "Saving…" : `Save ${word}`}</button>
           </div>
         </div>
       )}
@@ -289,12 +304,29 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
             {zones.map((z) => (
               <li key={z.id}>
                 <button className="w-full flex justify-between items-center py-3 text-left" onClick={() => { setEditing({ ...z }); mapRef.current?.fitBounds(LRef.current!.latLngBounds(z.polygon), { padding: [30, 30] }); }}>
-                  <span className="flex items-center gap-2"><span className="h-4 w-4 rounded-full" style={{ background: z.color }} />{z.name}{outside(z) && <span title="Outside the general boundary" className="grid h-5 w-5 place-items-center rounded-full bg-amber-400 text-xs font-black text-amber-950">!</span>}{outside(z) && <span className="text-xs font-medium text-amber-600">outside boundary</span>}</span>
+                  <span className="flex items-center gap-2"><span className="h-4 w-4 rounded-full" style={{ background: z.color }} />{z.name}{turf && !!z.pins && <span title="Has pins: changing it needs your password" className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>Locked: has {z.pins} pins</span>}{outside(z) && <span title="Outside the general boundary" className="grid h-5 w-5 place-items-center rounded-full bg-amber-400 text-xs font-black text-amber-950">!</span>}{outside(z) && <span className="text-xs font-medium text-amber-600">outside boundary</span>}</span>
                   <span className="muted">{turf ? "" : `${z.clients} clients • `}{employees.filter((e) => z.employees.includes(e.id)).map((e) => e.name.split(" ")[0]).join(", ") || "nobody assigned"}</span>
                 </button>
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {ask && (
+        <div className="fixed inset-0 z-[2000] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" onClick={() => { setAsk(null); setPw(""); }}>
+          <form className="card w-full max-w-sm space-y-3 shadow-[var(--shadow-lg)]" onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => { e.preventDefault(); if (ask.act === "save") save(pw); else remove(pw); }}>
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-400/25 text-amber-700"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></span>
+              <div><div className="font-bold">This area is locked</div><div className="text-sm text-[var(--muted)]">It has {ask.pins} {ask.pins === 1 ? "pin" : "pins"} in it. Enter your password to {ask.act === "save" ? "save the change" : "delete it"}.</div></div>
+            </div>
+            <input type="password" autoFocus className="input" placeholder="Your password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" aria-label="Your password" />
+            {err && <p className="text-sm font-medium text-red-600">{err}</p>}
+            <div className="flex gap-2">
+              <button type="button" className="btn-secondary flex-1" onClick={() => { setAsk(null); setPw(""); setErr(""); }}>Cancel</button>
+              <button className={`${ask.act === "delete" ? "bg-red-600 text-white rounded-xl font-semibold" : "btn-primary"} flex-1 py-2`} disabled={busy || !pw}>{busy ? "Checking…" : ask.act === "save" ? "Unlock and save" : "Unlock and delete"}</button>
+            </div>
+          </form>
         </div>
       )}
     </div>

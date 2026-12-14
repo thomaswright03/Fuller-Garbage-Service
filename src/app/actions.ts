@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { currentUser, endSession, isOwnerSide, portalPaths, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
-import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules } from "@/lib/zones";
+import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules, pinsInPolygon } from "@/lib/zones";
 import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, todayISO } from "@/lib/util";
 
 /** Most pins a door knocker can delete in one business day. Owners have no limit. */
@@ -594,8 +594,27 @@ export async function setSignedBy(f: FormData) {
 }
 
 
-export async function saveTurf(payload: { id?: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[] }) {
-  await requireOwner();
+/**
+ * A knocking area with pins in it is locked: changing or deleting it needs the owner's own password again.
+ * Returns an error to show, or null when the change may go ahead.
+ */
+async function lockedTurfCheck(ownerId: number, turfId: number | undefined, password: string | undefined): Promise<string | null> {
+  if (!turfId) return null;
+  const sql = await db();
+  const [t] = await sql<{ polygon: [number, number][] }[]>`select polygon from turfs where id = ${turfId}`;
+  if (!t) return null;
+  const pins = await pinsInPolygon(t.polygon);
+  if (!pins) return null;
+  if (!password) return `locked:${pins}`;
+  const [me] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${ownerId}`;
+  if (!me || !(await bcrypt.compare(password, me.password_hash))) return "Wrong password. The area wasn't changed.";
+  return null;
+}
+
+export async function saveTurf(payload: { id?: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[]; password?: string }) {
+  const me = await requireOwner();
+  const lock = await lockedTurfCheck(me.id, payload.id, payload.password);
+  if (lock) return { error: lock };
   const sql = await db();
   if (!payload.name?.trim()) return { error: "Give the turf a name." };
   if (!Array.isArray(payload.polygon) || payload.polygon.length < MIN_CORNERS) return { error: `A knocking area needs at least ${MIN_CORNERS} corners.` };
@@ -624,8 +643,10 @@ export async function deleteKnockBoundary(): Promise<{ ok?: boolean; error?: str
   return { error: "The general boundary is locked and can't be deleted." };
 }
 
-export async function deleteTurf(id: number) {
-  await requireOwner();
+export async function deleteTurf(id: number, password?: string) {
+  const me = await requireOwner();
+  const lock = await lockedTurfCheck(me.id, id, password);
+  if (lock) return { error: lock };
   const sql = await db();
   await sql`delete from turfs where id=${id}`;
   revalidatePath("/", "layout");
