@@ -4,6 +4,8 @@ import { isOwnerSide, requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import EmployeeForm from "@/components/EmployeeForm";
 
+export const metadata = { title: "Add employee" };
+
 export default async function NewEmployee() {
   await requireOwner();
   const sql = await db();

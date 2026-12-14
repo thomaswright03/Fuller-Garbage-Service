@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ownerSettings } from "@/lib/owner";
@@ -6,6 +7,7 @@ import Avatar from "@/components/Avatar";
 import FinanceHeader from "@/components/FinanceHeader";
 import { activeCount, costsFor } from "@/lib/finance";
 
+export const metadata = { title: "Financial status" };
 export const dynamic = "force-dynamic";
 
 /** The month's money: revenue minus payouts, and each owner's share. */
@@ -23,13 +25,17 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
   const prev = new Date(Date.UTC(y, mo - 2, 15)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(y, mo, 15)).toISOString().slice(0, 7);
 
-  const [r] = await sql<{ active: number; collected: number }[]>`
+  const [r] = await sql<{ active: number; collected: number; expected: number; paid_n: number }[]>`
     select
       (select count(*)::int from clients where coalesce(start_date, created_at::date) <= ${to} and (ended_on is null or ended_on >= ${from}) and status <> 'paused') as active,
+      (select coalesce(sum(coalesce(monthly_price, ${st.monthly_price})),0)::float from clients where coalesce(start_date, created_at::date) <= ${to} and (ended_on is null or ended_on >= ${from}) and status <> 'paused') as expected,
+      (select count(distinct client_id)::int from payments where for_month = ${month} and client_id is not null) as paid_n,
       (select coalesce(sum(amount),0)::float from payments where paid_on between ${from} and ${to}) as collected`;
   const cost = await costsFor(from, to);
   const owners = await sql<{ id: number; name: string; avatar: string | null; equity_pct: number | null }[]>`select id, name, avatar, equity_pct from users where role = 'owner' and active order by id`;
-  const revenue = r.active * st.monthly_price;
+  // The headline is money that actually came in. What customers owe for the month sits beside it.
+  const revenue = r.collected;
+  const gap = Math.max(0, Math.round((r.expected - r.collected) * 100) / 100);
   // Customers and the last 6 months.
   const [c] = await sql<{ active: number; started: number; cancelled: number }[]>`select
       (select count(*)::int from clients where status = 'active') as active,
@@ -53,14 +59,17 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
       <FinanceHeader tab="overview" title="Financial status" sub="What came in, what went out, and your share." month={month} label={label} prev={prev} next={next} />
 
       <div className="card space-y-1">
-        <Line l={`Revenue · ${r.active} customers × ${money(st.monthly_price)}`} v={money(revenue)} />
+        <Line l={`Collected from customers · ${r.paid_n} of ${r.active} paid`} v={money(revenue)} />
         <Line l="Can crew pay" v={`− ${money(cost.crew)}`} muted />
         <Line l="Door knocker pay" v={`− ${money(cost.royalties)}`} muted />
         {cost.owners > 0 && <Line l="Owner pay (crew / knocking work)" v={`− ${money(cost.owners)}`} muted />}
         <Line l="Expenses (gas, bags, flyers…)" v={`− ${money(cost.expenses)}`} muted />
         <div className="border-t border-[var(--border)] my-2" />
         <Line l="Left over" v={money(profit)} big />
-        <p className="text-xs text-[var(--muted)] pt-1">Payments you recorded from customers this month: {money(r.collected)}. Revenue above is what active customers owe for the month.</p>
+        <p className="text-xs text-[var(--muted)] pt-1">
+          Active customers owe {money(r.expected)} for the month.{" "}
+          {gap > 0 ? <><Link href="/owner/payments" className="font-semibold text-[var(--accent-text)]">{money(gap)} not collected yet</Link>, so Left over will rise as they pay.</> : "All of it is in."}
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
@@ -83,7 +92,7 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
             </li>
           ))}
         </ul>
-        <p className="text-xs text-[var(--muted)]">Revenue is an estimate: active customers that month × {money(st.monthly_price)}. Costs are pay marked paid on Payouts plus expenses on the Costs page.</p>
+        <p className="text-xs text-[var(--muted)]">These six bars are an estimate: active customers that month × {money(st.monthly_price)}. The numbers at the top are money actually collected. Costs are pay marked paid on Payouts plus expenses on the Costs page.</p>
       </section>
 
       <section className="space-y-3">

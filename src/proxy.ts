@@ -23,7 +23,8 @@ export function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
   // New-hire sign-up links are public: the token in the link is the key.
   // The customer portal (/my) has its own sign-in, and Stripe's webhook signs its own requests.
-  if (path.startsWith("/join/") || path === "/to-owner" || path === "/my" || path.startsWith("/my/") || path === "/api/stripe/webhook") {
+  // The status page (/admin) has its own admin sign-in too.
+  if (path === "/admin" || path.startsWith("/admin/") || path.startsWith("/join/") || path === "/to-owner" || path === "/my" || path.startsWith("/my/") || path === "/api/stripe/webhook") {
     const h = new Headers(req.headers);
     h.delete("x-crm-side");
     h.delete("x-owner-view");

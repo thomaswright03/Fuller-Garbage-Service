@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef } from "react";
 import { addExpense, deleteExpense, updateExpense } from "@/app/actions";
+import { confirmSubmit } from "@/components/Ask";
 
 type Expense = { id: number; name: string; amount: number; spent_on: string; category: string | null; note: string | null };
 
@@ -34,7 +35,7 @@ export default function ExpenseForm({ e, categories, defaultDate, onDone }: { e?
 
 export function DeleteExpense({ id, name }: { id: number; name: string }) {
   return (
-    <form action={deleteExpense} onSubmit={(ev) => { if (!window.confirm(`Delete "${name}"?`)) ev.preventDefault(); }}>
+    <form action={deleteExpense} onSubmit={confirmSubmit(`Delete "${name}"?`, { yes: "Delete", danger: true })}>
       <input type="hidden" name="id" value={id} />
       <button className="text-xs font-semibold text-red-600 hover:underline">Delete</button>
     </form>

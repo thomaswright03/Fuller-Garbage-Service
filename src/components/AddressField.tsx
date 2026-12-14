@@ -55,6 +55,8 @@ export default function AddressField({
     if (!pin) return;
     setLat(String(pin.lat));
     setLng(String(pin.lng));
+    // A pin dropped on the map fills the form.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setFromGps(true);
     if (pin.address !== undefined) {
       setAddress(pin.address);

@@ -74,7 +74,7 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
   // The most specific link wins, so /clients/new doesn't also light up Clients.
   const current = all.filter((i) => i.href === "/" ? path === "/" : path === i.href || path.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
   return (
-    <aside className="sidebar hidden md:flex fixed inset-y-0 left-0 w-60 z-[1000] flex-col border-r px-3 pb-3 overflow-y-auto">
+    <aside className="sidebar hidden md:flex fixed inset-y-0 left-0 w-60 z-[1000] flex-col border-r px-3 pb-3">
       <Link href={portal === "owner" ? "/owner" : ownerView ? (portal === "crew" ? "/crew" : "/knock") : role === "employee" ? "/crew" : "/"} className="flex items-center gap-2.5 px-2 h-16 shrink-0">
         <BrandLogo size={34} className="drop-shadow-sm" />
         <span className="leading-tight">
@@ -82,10 +82,10 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
           <span className="block text-[0.72rem] text-[var(--muted)]">{portal === "owner" ? "Owner portal" : ownerView ? (portal === "crew" ? "Can crew" : "Door knocking") : roleLabel[role] || role}</span>
         </span>
       </Link>
-      <nav className="flex-1 mt-1 space-y-5">
+      <nav className="flex-1 min-h-0 mt-1 space-y-5 overflow-y-auto">
         {groups.map((g, gi) => (
           <div key={gi} className="space-y-0.5">
-            {g.title && <div className="flex items-center gap-1.5 px-2.5 pb-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">{g.title}{g.title === "Operations" && blocked > 0 && <span className="grid h-4 w-4 place-items-center rounded-full bg-amber-400 text-[10px] font-black text-amber-950" aria-label={`${blocked} bottlenecks`}>!</span>}</div>}
+            {g.title && <div className="flex items-center gap-1.5 px-2.5 pb-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">{g.title}{g.title === "Operations" && blocked > 0 && <span className="grid h-4 w-4 place-items-center rounded-full bg-amber-400 text-xs font-black text-amber-950" aria-label={`${blocked} bottlenecks`}>!</span>}</div>}
             {g.items.map((it) => {
               const on = current === it;
               const inside = !!it.children && (on || it.children.includes(current!));
@@ -103,7 +103,7 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
                   ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""} ${warn ? "is-warn" : ""}`} title={warn ? (it.href === "/owner/bottleneck" ? `${blocked} things holding the business back` : it.href === "/owner/zones" ? `${stragglers} ${stragglers === 1 ? "house needs" : "houses need"} a zone` : `${unstaffed} to look at: runs with nobody on them, late runs, skips or open problems`) : undefined}>
                     <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
                     {it.label}
-                    {warn && <span className={`ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-amber-950`}>{warnN}</span>}
+                    {warn && <span className={`ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-xs font-bold text-amber-950`}>{warnN}</span>}
                     {it.children && <span className={`side-chev ${inside ? "is-open" : ""}`} style={warn ? { marginLeft: 10 } : undefined} aria-hidden />}
                   </Link>}
                   {it.children && (
@@ -124,9 +124,9 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
         ))}
       </nav>
       {ownerView && (
-        <a href="/owner" className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-[var(--text)] text-[var(--surface)] h-10 text-sm font-semibold hover:opacity-90 transition-opacity"><Icon name="arrowLeft" size={15} />Back to owner</a>
+        <a href="/owner" className="mt-4 flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--text)] text-[var(--surface)] h-10 text-sm font-semibold hover:opacity-90 transition-opacity"><Icon name="arrowLeft" size={15} />Back to owner</a>
       )}
-      <div className={`${ownerView ? "mt-2" : "mt-4"} rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 flex items-center gap-2.5`}>
+      <div className={`${ownerView ? "mt-2" : "mt-4"} shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 flex items-center gap-2.5`}>
         <Link href={portal === "owner" ? "/owner/profile" : role === "employee" || portal === "crew" ? "/crew/profile" : "/profile"} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:opacity-80" title="Profile">
           <Avatar name={name} src={avatar} className="h-8 w-8 bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold" />
           <span className="min-w-0 flex-1">

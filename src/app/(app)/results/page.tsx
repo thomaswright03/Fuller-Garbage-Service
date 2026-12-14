@@ -6,6 +6,8 @@ import { LEAD_STATUS, TZ, addDays, money, startOfMonth, startOfWeek, todayISO } 
 
 const PERIODS = { week: "This week", month: "This month", d30: "Last 30 days", all: "All time" } as const;
 
+export const metadata = { title: "Results" };
+
 export default async function Results({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   await requireOwner();
   const sp = await searchParams;
@@ -67,7 +69,7 @@ export default async function Results({ searchParams }: { searchParams: Promise<
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Tile label="Doors knocked" value={String(total)} />
           <Tile label="Talked to someone" value={String(answered)} />
-          <Tile label="New clients" value={String(count("client"))} accent />
+          <Tile label="New customers" value={String(count("client"))} accent />
           <Tile label="Close rate" value={answered ? `${Math.round((count("client") / answered) * 100)}%` : "—"} sub="of people who answered" />
         </div>
         <div className="card space-y-2">
@@ -90,15 +92,15 @@ export default async function Results({ searchParams }: { searchParams: Promise<
           <div className="font-semibold">Knocks per day (last 14 days)</div>
           <div className="flex items-end gap-[2px] h-32 mt-3 border-b border-gray-300">
             {perDay.map((d) => (
-              <div key={d.day} className="flex-1 h-full flex flex-col justify-end group relative" title={`${d.day}: ${d.n} knocks, ${d.c} new clients`}>
-                {d.n > 0 && <div className="text-[10px] text-center text-gray-600 tabular-nums">{d.n}</div>}
+              <div key={d.day} className="flex-1 h-full flex flex-col justify-end group relative" title={`${d.day}: ${d.n} knocks, ${d.c} new customers`}>
+                {d.n > 0 && <div className="text-xs text-center text-gray-600 tabular-nums">{d.n}</div>}
                 <div className="bg-green-700 rounded-t" style={{ height: `${(d.n / maxDay) * 85}%` }} />
               </div>
             ))}
           </div>
           <div className="flex gap-[2px] mt-1">
             {perDay.map((d, i) => (
-              <div key={d.day} className="flex-1 text-[10px] text-center text-gray-500">{i % 2 === 1 ? Number(d.day.slice(8)) : ""}</div>
+              <div key={d.day} className="flex-1 text-xs text-center text-gray-500">{i % 2 === 1 ? Number(d.day.slice(8)) : ""}</div>
             ))}
           </div>
         </div>
@@ -106,7 +108,7 @@ export default async function Results({ searchParams }: { searchParams: Promise<
           <div className="card">
             <div className="font-semibold mb-2">Leaderboard</div>
             <table className="w-full text-sm">
-              <thead><tr className="text-left muted"><th className="font-normal">Who</th><th className="font-normal text-right">Knocks</th><th className="font-normal text-right">Clients</th><th className="font-normal text-right">Rate</th></tr></thead>
+              <thead><tr className="text-left muted"><th className="font-normal">Who</th><th className="font-normal text-right">Knocks</th><th className="font-normal text-right">Customers</th><th className="font-normal text-right">Rate</th></tr></thead>
               <tbody>
                 {byPerson.map((r) => (
                   <tr key={r.name} className="border-t"><td className="py-2">{r.name}</td><td className="text-right tabular-nums">{r.n}</td><td className="text-right tabular-nums">{r.c}</td><td className="text-right tabular-nums">{r.n ? Math.round((r.c / r.n) * 100) : 0}%</td></tr>
@@ -120,10 +122,10 @@ export default async function Results({ searchParams }: { searchParams: Promise<
       <section className="space-y-3">
         <h2 className="h2">Money</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <Tile label="Active clients" value={String(cl.active)} sub={`${cl.cans} cans${cl.paused ? ` • ${cl.paused} paused` : ""}`} />
+          <Tile label="Active customers" value={String(cl.active)} sub={`${cl.cans} cans${cl.paused ? ` • ${cl.paused} paused` : ""}`} />
           <Tile label="Monthly revenue" value={money(cl.monthly)} sub={`≈ ${money(cl.monthly * 12)}/year`} accent />
           <Tile label={`Collected (${PERIODS[p].toLowerCase()})`} value={money(pay.amt)} sub={`${pay.n} payments`} />
-          <Tile label="Avg price" value={cl.active ? money(cl.monthly / cl.active) : "—"} sub="per client per month" />
+          <Tile label="Avg price" value={cl.active ? money(cl.monthly / cl.active) : "—"} sub="per customer per month" />
         </div>
         <div className="card">
           <div className="font-semibold mb-2">{PERIODS[p]}</div>
@@ -147,7 +149,7 @@ export default async function Results({ searchParams }: { searchParams: Promise<
               <div key={z.name} className="flex items-center gap-2 text-sm">
                 <span className="w-28 shrink-0 truncate">{z.name}</span>
                 <div className="flex-1 h-5 bg-gray-100 rounded">
-                  <div className="h-5 rounded-r" style={{ width: `${(z.monthly / maxZone) * 100}%`, background: z.color }} title={`${z.name}: ${money(z.monthly)}/mo, ${z.n} clients`} />
+                  <div className="h-5 rounded-r" style={{ width: `${(z.monthly / maxZone) * 100}%`, background: z.color }} title={`${z.name}: ${money(z.monthly)}/mo, ${z.n} customers`} />
                 </div>
                 <span className="w-24 text-right tabular-nums">{money(z.monthly)} <span className="muted">({z.n})</span></span>
               </div>

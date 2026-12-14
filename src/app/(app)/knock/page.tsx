@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { ownerSettings } from "@/lib/owner";
 import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { TZ, todayISO } from "@/lib/util";
 import KnockForm from "./KnockForm";
 import { knockStreets } from "@/lib/knockStreets";
 import Icon from "@/components/Icon";
+
+export const metadata = { title: "Knock" };
 
 export default async function KnockPage() {
   const me = await requireKnocking();
@@ -25,7 +28,8 @@ export default async function KnockPage() {
     ? await sql`select id, name, color, polygon from turfs`
     : await sql`select t.id, t.name, t.color, t.polygon from turfs t join knocker_turfs k on k.turf_id = t.id where k.user_id = ${me.id}`;
   const [{ n: doorsToday }] = await sql<{ n: number }[]>`select count(*)::int as n from leads where knocked_by = ${me.id} and (created_at at time zone ${TZ})::date = ${today}`;
-  const [lastPrice] = await sql<{ monthly_price: number }[]>`select monthly_price from clients order by id desc limit 1`;
+  // New sign-ups get the price in owner Settings.
+  const lastPrice = { monthly_price: (await ownerSettings()).monthly_price };
   return (
     <div className="knock-full space-y-2">
       <Link href="/profile/stats" className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] pl-2.5 pr-3 py-1 text-[13px] font-medium text-[var(--text-2)] shadow-sm hover:bg-[var(--surface-2)]">

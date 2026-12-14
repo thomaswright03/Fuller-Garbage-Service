@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { moveClients } from "@/app/actions";
 import { ZonePicker } from "./ZoneTools";
+import { ask } from "@/components/Ask";
 
 type House = { id: number; name: string; address: string; lat: number | null; lng: number | null; garbage_day: string | null; zone_id: number | null };
 type Zone = { id: number; name: string; color: string; day: string | null; n: number; center: [number, number] | null };
@@ -54,9 +55,9 @@ export default function MoveHouses({ houses, zones, cap, minSize = 5 }: { houses
     const moves = picked.map((h) => ({ id: h.id, zoneId }));
     // Warn if this leaves a zone under the smallest size.
     const left = zones.map((z) => ({ z, n: z.n - picked.filter((h) => h.zone_id === z.id && z.id !== zoneId).length })).filter((x) => x.n < minSize && x.n < x.z.n);
-    if (left.length && !window.confirm(`This leaves ${left.map((x) => `${x.z.name} with ${x.n}`).join(" and ")} ${left.length === 1 ? "house" : "houses"} (smallest zone is ${minSize}). Move anyway?`)) return;
+    if (left.length && !(await ask(`This leaves ${left.map((x) => `${x.z.name} with ${x.n}`).join(" and ")} ${left.length === 1 ? "house" : "houses"} (smallest zone is ${minSize}). Move anyway?`, { yes: "Move anyway" }))) return;
     let r = await moveClients(moves, true);
-    if (r.error && r.dayConflict && window.confirm(`${r.error}\n\nPut ${moves.length === 1 ? "it" : "them"} in anyway? They'll be picked up on the zone's day with the rest of the run.`)) r = await moveClients(moves.slice(r.moved || 0), "day").then((x) => ({ ...x, moved: (r.moved || 0) + (x.moved || 0) }));
+    if (r.error && r.dayConflict && (await ask(`${r.error}\n\nPut ${moves.length === 1 ? "it" : "them"} in anyway? They'll be picked up on the zone's day with the rest of the run.`, { yes: "Put in anyway" }))) r = await moveClients(moves.slice(r.moved || 0), "day").then((x) => ({ ...x, moved: (r.moved || 0) + (x.moved || 0) }));
     const z = zoneById.get(zoneId);
     if (r.error) setMsg({ text: r.error, error: true, undo: r.moved ? undo.slice(0, r.moved) : undefined });
     else setMsg({ text: `Moved ${moves.length} ${moves.length === 1 ? "house" : "houses"} to ${z?.name}.`, undo });
@@ -118,7 +119,7 @@ export default function MoveHouses({ houses, zones, cap, minSize = 5 }: { houses
                   onMouseEnter={() => z && window.dispatchEvent(new CustomEvent("zone-hover", { detail: { id: z.id, house: null } }))} onMouseLeave={() => z && window.dispatchEvent(new CustomEvent("zone-hover", { detail: null }))}>
                   <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: color }} />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold">{z?.name || "Needs a zone"}</span>
-                  {z && <span className="pill hidden text-[11px] font-semibold bg-[var(--surface)] sm:inline">{z.day ? z.day.slice(0, 3) : "Any"}</span>}
+                  {z && <span className="pill hidden text-xs font-semibold bg-[var(--surface)] sm:inline">{z.day ? z.day.slice(0, 3) : "Any"}</span>}
                   {z && <span className="flex items-center gap-1.5"><span className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--border)] sm:block"><span className={`block h-full rounded-full ${z.n > cap ? "bg-red-500" : full ? "bg-amber-500" : "bg-[var(--accent)]"}`} style={{ width: `${Math.min(100, (z.n / cap) * 100)}%` }} /></span><span className={`text-xs num ${z.n > cap ? "font-semibold text-red-600" : "text-[var(--muted)]"}`}>{z.n}/{cap}</span></span>}
                   {!z && <span className="text-xs font-semibold text-red-600">{hs.length}</span>}
                   <svg viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 text-[var(--muted)] transition-transform ${isClosed ? "-rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>

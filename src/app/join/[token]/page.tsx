@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import BrandLogo from "@/components/BrandLogo";
 import JoinForm from "./JoinForm";
 
+export const metadata = { title: "Join the team" };
 export const dynamic = "force-dynamic";
 
 /** Public sign-up page for a new hire (the link the owner texted them). */

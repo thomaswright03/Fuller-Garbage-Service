@@ -152,11 +152,11 @@ export default async function ZonesStep({ step }: { step: 0 | 1 | 2 | 3 }) {
                         <span className={day ? "" : "font-semibold text-red-600"}>{day || "No pickup day"}</span>
                         <span>·</span>
                         <span className={names.length ? "" : "font-semibold text-amber-600"}>{names.join(", ") || "No crew"}</span>
-                        {c.n === 0 && <span className="pill bg-red-100 text-[11px] text-red-700">Empty</span>}
-                        {c.n > 0 && c.n < minSize && <span className="pill bg-red-100 text-[11px] text-red-700">Under {minSize}</span>}
-                        {c.n > cap && <span className="pill bg-red-100 text-[11px] text-red-700">Over by {c.n - cap}</span>}
-                        {c.span > maxMiles && <span className="pill bg-amber-100 text-[11px] text-amber-800">{c.span.toFixed(2)} mi across</span>}
-                        {c.days.length > 1 && <span className="pill bg-amber-100 text-[11px] text-amber-800">Mixed pickup days</span>}
+                        {c.n === 0 && <span className="pill bg-red-100 text-xs text-red-700">Empty</span>}
+                        {c.n > 0 && c.n < minSize && <span className="pill bg-red-100 text-xs text-red-700">Under {minSize}</span>}
+                        {c.n > cap && <span className="pill bg-red-100 text-xs text-red-700">Over by {c.n - cap}</span>}
+                        {c.span > maxMiles && <span className="pill bg-amber-100 text-xs text-amber-800">{c.span.toFixed(2)} mi across</span>}
+                        {c.days.length > 1 && <span className="pill bg-amber-100 text-xs text-amber-800">Mixed pickup days</span>}
                       </div>
                       {target && <div className="mt-1"><MergeInto zone={{ id: c.z.id, name: c.z.name, n: c.n }} target={target} /></div>}
                     </div>
@@ -255,8 +255,8 @@ export default async function ZonesStep({ step }: { step: 0 | 1 | 2 | 3 }) {
                 </div>
                 <div className="text-right">
                   <div className={`text-2xl font-bold num ${c.n > cap ? "text-red-600" : ""}`}>{c.n} <span className="text-base text-[var(--muted)] font-medium">/ {cap}</span></div>
-                  {c.n < minSize && <span className="pill bg-red-100 text-red-700 text-[11px]">{c.n === 0 ? "Empty" : `Under ${minSize}`}</span>}
-                  {c.n > cap ? <span className="pill bg-red-100 text-red-700 text-[11px]">Over by {c.n - cap}</span> : c.n === cap && <span className="pill bg-red-100 text-red-700 text-[11px]">Full</span>}
+                  {c.n < minSize && <span className="pill bg-red-100 text-red-700 text-xs">{c.n === 0 ? "Empty" : `Under ${minSize}`}</span>}
+                  {c.n > cap ? <span className="pill bg-red-100 text-red-700 text-xs">Over by {c.n - cap}</span> : c.n === cap && <span className="pill bg-red-100 text-red-700 text-xs">Full</span>}
                 </div>
               </div>
               <ZoneMiniMap name={c.z.name} color={c.z.color} lines={c.z.lines} polygon={c.z.polygon} houses={c.mine.filter((m) => m.lat != null).map((m) => [m.lat!, m.lng!] as LatLng)} />
@@ -271,7 +271,7 @@ export default async function ZonesStep({ step }: { step: 0 | 1 | 2 | 3 }) {
                 ? <p className="text-xs font-medium text-amber-600">{c.mine.filter((m) => m.garbage_day && m.garbage_day !== c.z.pickup_day).map((m) => `${m.address.split(",")[0]} (city pickup ${m.garbage_day!.slice(0, 3)})`).join(", ")}: {c.mine.filter((m) => m.garbage_day && m.garbage_day !== c.z.pickup_day).length === 1 ? "runs" : "run"} {c.z.pickup_day.slice(0, 3)} with this zone.</p>
                 : <p className="text-xs font-medium text-red-600">Mixed pickup days here ({c.days.join(", ")}). Set the zone&apos;s day so they all run together.</p>)}
               {mergeTarget(c) && <MergeInto zone={{ id: c.z.id, name: c.z.name, n: c.n }} target={mergeTarget(c)!} />}
-              <div><div className="text-xs font-semibold text-[var(--muted)] mb-1 flex items-center gap-2">Crew{c.crewIds.length === 0 && <span className="pill bg-amber-100 text-amber-800 text-[11px]">Nobody assigned</span>}</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
+              <div><div className="text-xs font-semibold text-[var(--muted)] mb-1 flex items-center gap-2">Crew{c.crewIds.length === 0 && <span className="pill bg-amber-100 text-amber-800 text-xs">Nobody assigned</span>}</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
               {c.crewIds.length > 1 && <p className="text-xs font-medium text-amber-700">{c.crewIds.length} people on this zone. Either one can do a run, and each person who marks stops done on it is paid for that run. Keep one main person and use the other as backup.</p>}
               <p className="text-xs text-[var(--muted)]">Crew pay: <b className="text-[var(--text)]">${runPay}</b> per run (curb run and back-up run each). Change it in Settings.</p>
               <div className="flex items-center gap-4 text-sm">

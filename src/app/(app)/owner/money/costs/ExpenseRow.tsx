@@ -13,7 +13,7 @@ export default function ExpenseRow({ e, categories }: { e: Expense; categories: 
       <span className="w-14 shrink-0 text-xs text-[var(--muted)]">{e.day}</span>
       <span className="min-w-0 flex-1">
         <span className="font-semibold">{e.name}</span>
-        {e.category && <span className="ml-2 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]">{e.category}</span>}
+        {e.category && <span className="ml-2 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-semibold text-[var(--muted)]">{e.category}</span>}
         {e.note && <span className="block truncate text-xs text-[var(--muted)]">{e.note}</span>}
       </span>
       <span className="num font-semibold">{(Number(e.amount) || 0).toLocaleString("en-US", { style: "currency", currency: "USD" })}</span>

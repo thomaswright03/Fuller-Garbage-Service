@@ -4,6 +4,7 @@ import { knockStreets } from "@/lib/knockStreets";
 import ZoneMap from "@/components/ZoneMap";
 import { knockBoundary, pinsInPolygon } from "@/lib/zones";
 
+export const metadata = { title: "Knocking areas" };
 export const dynamic = "force-dynamic";
 
 /** Door knocking: one map. Draw an area, name it and pick the door knockers; they see it on their Knock map. */
@@ -21,7 +22,7 @@ export default async function AssignArea() {
   const knockers = await sql`select id, name from users where active and role in ('knocker', 'owner') order by role desc, name`;
   return (
     <div className="space-y-3">
-      <div><h1 className="h1">Assign an area</h1><p className="muted">Draw knocking areas inside the general boundary (the thick line), name them and pick the door knocker. Once an area has pins in it, it's locked: changing it asks for your password. Every shape needs at least 4 corners.</p></div>
+      <div><h1 className="h1">Assign an area</h1><p className="muted">Draw knocking areas inside the general boundary (the thick line), name them and pick the door knocker. Once an area has pins in it, it&apos;s locked: changing it asks for your password. Every shape needs at least 4 corners.</p></div>
       <ZoneMap mode="turf" zones={turfs as never} clients={clients as never} leads={leads as never} employees={knockers as never} streets={await knockStreets()} boundary={await knockBoundary()} />
     </div>
   );

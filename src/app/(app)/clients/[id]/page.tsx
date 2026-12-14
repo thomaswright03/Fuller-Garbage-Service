@@ -14,6 +14,8 @@ import PinUnlock from "@/components/PinUnlock";
 import { editUnlocked } from "@/lib/pin";
 import { cancelClient, deletePayment, recordPayment, resolveProblem, setSignedBy } from "../../../actions";
 
+export const metadata = { title: "Customer" };
+
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ nogeo?: string; welcome?: string }> }) {
   const me = await requireUser();
   if (me.role === "employee") redirect("/crew");
@@ -57,7 +59,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl sm:text-2xl font-semibold tracking-tight truncate">{c.name}</h1>
-              <span className={`pill text-[11px] capitalize ${c.status === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>{c.status}</span>
+              <span className={`pill text-xs capitalize ${c.status === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>{c.status}</span>
             </div>
             <p className="mt-0.5 flex items-center gap-1.5 text-sm text-[var(--text-2)]"><Icon name="pin" size={14} className="shrink-0 text-[var(--muted)]" /><span className="truncate">{c.address}</span></p>
           </div>

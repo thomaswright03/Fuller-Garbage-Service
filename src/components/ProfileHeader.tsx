@@ -17,7 +17,7 @@ export default function ProfileHeader({ me, icon, title, sub, crew }: { me: Me; 
         <div className="min-w-0">
           <div className="font-semibold truncate">{me.name}{me.use_nickname && me.nickname ? <span className="text-[var(--muted)] font-normal"> · “{me.nickname}”</span> : null}</div>
           <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <span className="pill bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] py-0.5">{ROLE[me.role] || me.role}</span>
+            <span className="pill bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs py-0.5">{ROLE[me.role] || me.role}</span>
             {since && <span>Member since {since}</span>}
           </div>
         </div>

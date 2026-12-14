@@ -5,6 +5,7 @@ import { TZ, addDays, prettyDate, todayISO } from "@/lib/util";
 import { resolveProblem } from "@/app/actions";
 import Icon from "@/components/Icon";
 
+export const metadata = { title: "Problems" };
 export const dynamic = "force-dynamic";
 
 type P = { id: number; client_id: number; address: string; name: string; kind: string; note: string | null; photo: string | null; status: string; resolution: string | null; who: string | null; resolver: string | null; created_at: Date; resolved_at: Date | null };

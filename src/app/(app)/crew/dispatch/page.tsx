@@ -9,6 +9,8 @@ import MoveStop from "@/components/MoveStop";
 
 type Crew = { id: number; name: string; avatar: string | null; zones: string | null; on_clock: boolean; last_at: Date | null };
 
+export const metadata = { title: "Dispatch" };
+
 export default async function Dispatch() {
   const me = await requireOwner();
   const sql = await db();

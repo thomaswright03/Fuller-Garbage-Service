@@ -3,6 +3,8 @@ import { isCrewSide, isOwnerView, requireUser } from "@/lib/auth";
 import KnockStatsSection from "@/components/KnockStatsSection";
 import CrewStatsSection from "@/components/CrewStatsSection";
 
+export const metadata = { title: "My stats" };
+
 export default async function PersonalStats({ searchParams }: { searchParams: Promise<{ u?: string }> }) {
   const me = await requireUser();
   const crewSide = me.role === "employee" || (await isCrewSide());

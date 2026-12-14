@@ -3,20 +3,20 @@ import { Inter } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import Splash from "@/components/Splash";
+import AskHost from "@/components/Ask";
 import { cookies } from "next/headers";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "The Garbage Service",
-  description: "Leads, clients, routes and pay for a trash can curb service",
+  title: { default: "The Garbage Service", template: "%s · The Garbage Service" },
+  description: "Sign-ups, routes, payments and pay for a trash can curb service",
   appleWebApp: { capable: true, title: "The Garbage Service", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   themeColor: "#15803d",
 };
 
@@ -29,7 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="min-h-dvh"><Splash play={(await cookies()).has("splash")} />{children}</body>
+      <body className="min-h-dvh"><Splash play={(await cookies()).has("splash")} />{children}<AskHost /></body>
     </html>
   );
 }

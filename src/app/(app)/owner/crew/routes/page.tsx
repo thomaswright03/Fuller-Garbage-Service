@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { streetOrder } from "@/lib/util";
 import RouteOrder from "@/components/RouteOrder";
 
+export const metadata = { title: "Routes" };
 export const dynamic = "force-dynamic";
 
 /** Per-zone walking order the crew follows. */

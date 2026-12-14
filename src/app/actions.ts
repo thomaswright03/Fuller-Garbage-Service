@@ -6,13 +6,18 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { asPayday, periodPay, shortDay } from "@/lib/payouts";
-import { PIN_NEEDED, editUnlocked, unlockWithPin } from "@/lib/pin";
+import { PIN_NEEDED, editUnlocked, ownerControlsOpen, unlockWithPin } from "@/lib/pin";
 import { currentUser, endSession, isOwnerSide, portalPaths, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules, pinsInPolygon } from "@/lib/zones";
 import { after } from "next/server";
 import { customerById, notifyStop, sendWelcome } from "@/lib/customer";
 import { cancelAutopay } from "@/lib/stripe";
+import { recordFailure, resolveFailure } from "@/lib/failures";
+import { SWITCHES, setSwitch, type Switch } from "@/lib/switches";
 import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, todayISO } from "@/lib/util";
+
+/** How long a customer update waits after the crew's tap, so an Undo sends nothing. */
+const NOTIFY_DELAY_MS = 20_000;
 
 /** Most pins a door knocker can delete in one business day. Owners have no limit. */
 const PIN_DELETE_LIMIT = 15;
@@ -53,7 +58,8 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
   if (!username || !password) return { error: "Enter your username and password." };
   const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username} order by role = 'employee' limit 1`;
   if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
-  if (u.role === "employee") return { error: "Can crew sign in on the crew page: /crew/login" };
+  // Right password on the other job's page: sign them in where they belong instead of sending them away.
+  if (u.role === "employee") { await startSession(u.id, "crew"); redirect("/crew"); }
   if (u.role === "owner") { await startSession(u.id, "owner"); redirect("/owner"); }
   await startSession(u.id);
   redirect("/");
@@ -78,7 +84,7 @@ export async function crewLogin(_: FormState, f: FormData): Promise<FormState> {
   if (!username || !password) return { error: "Enter your username and password." };
   const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username} order by role = 'knocker' limit 1`;
   if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
-  if (u.role === "knocker") return { error: "This login is for the can crew. Door knockers sign in at /login." };
+  if (u.role === "knocker") { await startSession(u.id); redirect("/"); }
   if (u.role === "owner") { await startSession(u.id, "owner"); redirect("/owner"); }
   await startSession(u.id, "crew");
   redirect("/crew");
@@ -166,45 +172,65 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
     if (g) { lat = g.lat; lng = g.lng; }
   }
   const id = n(f, "id");
-  let leadId: number;
   if (id && me.role !== "owner") {
     const [cur] = await sql<{ client_id: number | null }[]>`select client_id from leads where id=${id}`;
     if (cur?.client_id) return { error: "This house is a customer now. Only an owner can change it." };
   }
-  if (id) {
-    await sql`update leads set address=${address}, lat=${lat}, lng=${lng}, name=${s(f, "name")}, phone=${s(f, "phone")}, email=${s(f, "email")},
-      status=${status}, follow_up_date=${status === "come_back" ? s(f, "follow_up_date") : null}, notes=${s(f, "notes")},
-      owner_id=${status === "come_back" ? (me.role === "owner" ? sql`coalesce(owner_id, ${me.id})` : me.id) : null} where id=${id}`;
-    leadId = id;
-  } else {
-    const [l] = await sql<{ id: number }[]>`insert into leads (address, lat, lng, name, phone, email, status, follow_up_date, notes, knocked_by, owner_id)
-      values (${address}, ${lat}, ${lng}, ${s(f, "name")}, ${s(f, "phone")}, ${s(f, "email")}, ${status},
-      ${status === "come_back" ? s(f, "follow_up_date") : null}, ${s(f, "notes")}, ${me.id}, ${status === "come_back" ? me.id : null}) returning id`;
-    leadId = l.id;
-  }
-  revalidatePath("/", "layout");
-  if (status === "client") {
-    const [l] = await sql<{ client_id: number | null }[]>`select client_id from leads where id=${leadId}`;
-    if (!l.client_id && s(f, "garbage_day")) {
-      // Full signup was filled in on the knock form: create the client now.
+  const signup = status === "client" && !!s(f, "garbage_day");
+  const price = signup ? await signupPrice() : null;
+  const zoneId = signup ? await zoneFor(lat, lng, { day: s(f, "garbage_day") }) : null;
+  const photo = signup ? cansPhoto(f) : null;
+  // The door record and the new customer are saved together or not at all. The lock makes two people
+  // signing the same house at the same moment take turns, so the second one is told it's already a customer.
+  const saved = await sql.begin(async (tx) => {
+    if (signup) {
+      await tx`select pg_advisory_xact_lock(hashtext(${houseKey(address!)}))`;
+      const dupe = await sameHouse(address!, lat, lng, tx as never);
+      if (dupe) return { dupe };
+    }
+    let leadId: number;
+    if (id) {
+      await tx`update leads set address=${address}, lat=${lat}, lng=${lng}, name=${s(f, "name")}, phone=${s(f, "phone")}, email=${s(f, "email")},
+        status=${status}, follow_up_date=${status === "come_back" ? s(f, "follow_up_date") : null}, notes=${s(f, "notes")},
+        owner_id=${status === "come_back" ? (me.role === "owner" ? tx`coalesce(owner_id, ${me.id})` : me.id) : null} where id=${id}`;
+      leadId = id;
+    } else {
+      const [l] = await tx<{ id: number }[]>`insert into leads (address, lat, lng, name, phone, email, status, follow_up_date, notes, knocked_by, owner_id)
+        values (${address}, ${lat}, ${lng}, ${s(f, "name")}, ${s(f, "phone")}, ${s(f, "email")}, ${status},
+        ${status === "come_back" ? s(f, "follow_up_date") : null}, ${s(f, "notes")}, ${me.id}, ${status === "come_back" ? me.id : null}) returning id`;
+      leadId = l.id;
+    }
+    const [l] = await tx<{ client_id: number | null }[]>`select client_id from leads where id=${leadId}`;
+    let newClient: number | null = null;
+    if (signup && !l.client_id) {
+      // Full signup was filled in on the knock form: create the customer now.
       const row = {
         name: s(f, "name") ?? address, address, lat, lng,
         garbage_day: s(f, "garbage_day"), recycling_day: s(f, "recycling_day"),
         phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"), payment_handle: s(f, "payment_handle"),
-        ...prices(), cans: n(f, "cans") ?? 1,
+        ...price!, cans: n(f, "cans") ?? 1,
         access_notes: s(f, "access_notes"), notes: s(f, "notes"),
         start_date: s(f, "start_date") ?? todayISO(), status: "active",
-        zone_id: await zoneFor(lat, lng, { day: s(f, "garbage_day") }), lead_id: leadId, signed_by: me.id,
-        ...(() => { const p = cansPhoto(f); return p.ok && p.url ? { cans_photo: p.url, cans_photo_at: new Date() } : {}; })(),
+        zone_id: zoneId, lead_id: leadId, signed_by: me.id,
+        ...(photo?.ok && photo.url ? { cans_photo: photo.url, cans_photo_at: new Date() } : {}),
       };
-      const [c] = await sql<{ id: number }[]>`insert into clients ${sql(row)} returning id`;
-      await sql`update leads set client_id=${c.id} where id=${leadId}`;
-      // Same welcome email + text as the full sign-up form sends.
-      { const newId = c.id; after(async () => { try { await sendWelcome(newId); } catch (e) { console.error("Welcome message failed:", e); } }); }
-      revalidatePath("/", "layout");
-      redirect(`/clients/${c.id}?welcome=1${lat == null ? "&nogeo=1" : ""}`);
+      const [c] = await tx<{ id: number }[]>`insert into clients ${tx(row)} returning id`;
+      await tx`update leads set client_id=${c.id} where id=${leadId}`;
+      newClient = c.id;
     }
-    if (!l.client_id) redirect(`/clients/new?lead=${leadId}`);
+    return { leadId, newClient, hasClient: !!l.client_id || newClient != null };
+  });
+  if ("dupe" in saved) return { error: saved.dupe };
+  const leadId = saved.leadId;
+  revalidatePath("/", "layout");
+  if (status === "client") {
+    if (saved.newClient) {
+      // Same welcome email + text as the full sign-up form sends.
+      const newId = saved.newClient;
+      after(async () => { try { await sendWelcome(newId); } catch (e) { console.error("Welcome message failed:", e); } });
+      redirect(`/clients/${newId}?welcome=1${lat == null ? "&nogeo=1" : ""}`);
+    }
+    if (!saved.hasClient) redirect(`/clients/new?lead=${leadId}`);
   }
   if (id) redirect(me.role === "knocker" ? "/knock" : "/leads");
   return { ok: "Saved! On to the next door.", leadId };
@@ -220,17 +246,26 @@ export async function deleteLead(f: FormData) {
 
 /* ---------- clients ---------- */
 
-/** Every customer is $30 a month (whatever the form sent); weekly_price is kept in step for older code. */
-function prices() {
-  return { monthly_price: MONTHLY_PRICE, weekly_price: Math.round((MONTHLY_PRICE * 12 / 52) * 100) / 100 };
+/**
+ * The price a new customer is signed up at: the one in owner Settings at that moment ($30 if none is saved).
+ * It is written once, at sign-up. Editing a customer never changes their price; weekly_price is kept in step for older code.
+ */
+async function signupPrice() {
+  const sql = await db();
+  const [r] = await sql<{ value: string }[]>`select value from settings where key = 'monthly_price'`;
+  const p = r && Number(r.value) > 0 ? Number(r.value) : MONTHLY_PRICE;
+  return { monthly_price: p, weekly_price: Math.round((p * 12 / 52) * 100) / 100 };
 }
+
+/** One key per house for the sign-up lock: the street line with spacing, punctuation and case removed. */
+const houseKey = (address: string) => "house:" + address.split(",")[0].replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 
 /**
  * Is this house already a customer? Matches the same address (ignoring spacing, punctuation and case), or a pin
  * within a few yards with the same house number. Returns the message to show, or null.
  */
-async function sameHouse(address: string, lat: number | null, lng: number | null): Promise<string | null> {
-  const sql = await db();
+async function sameHouse(address: string, lat: number | null, lng: number | null, within?: Awaited<ReturnType<typeof db>>): Promise<string | null> {
+  const sql = within ?? (await db());
   const num = address.trim().match(/^\d+/)?.[0] ?? "";
   const [c] = await sql<{ name: string; signer: string | null }[]>`
     select c.name, u.name as signer from clients c left join users u on u.id = c.signed_by
@@ -284,7 +319,8 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
     name, address, lat, lng,
     garbage_day: s(f, "garbage_day"), recycling_day: s(f, "recycling_day"),
     phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"), payment_handle: s(f, "payment_handle"),
-    ...prices(), cans: n(f, "cans") ?? 1,
+    // The price is set once, at sign-up. An edit leaves it alone.
+    ...(id ? {} : await signupPrice()), cans: n(f, "cans") ?? 1,
     access_notes: s(f, "access_notes"), notes: s(f, "notes"),
     start_date: s(f, "start_date") ?? todayISO(), status: s(f, "status") ?? "active",
     zone_id: zone,
@@ -295,18 +331,24 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
     const [old] = await sql<{ status: string; ended_on: string | null }[]>`select status, ended_on::text from clients where id=${id}`;
     const endedOn = row.status === "cancelled" ? (old?.status === "cancelled" && old.ended_on ? old.ended_on : todayISO()) : null;
     Object.assign(row, { ended_on: endedOn });
-  }
-  if (id) {
     await sql`update clients set ${sql(row)} where id=${id}`;
   } else {
     const leadId = n(f, "lead_id");
-    const [lk] = leadId ? await sql<{ knocked_by: number | null }[]>`select knocked_by from leads where id=${leadId}` : [];
-    const [c] = await sql<{ id: number }[]>`insert into clients ${sql({ ...row, lead_id: leadId, signed_by: lk?.knocked_by ?? me.id })} returning id`;
-    clientId = c.id;
-    if (leadId) await sql`update leads set client_id=${c.id}, status='client' where id=${leadId}`;
-    else
-      await sql`insert into leads (address, lat, lng, name, phone, email, status, knocked_by, client_id)
-        values (${address}, ${lat}, ${lng}, ${name}, ${row.phone}, ${row.email}, 'client', ${me.id}, ${c.id})`;
+    // The customer and their door record are saved together or not at all, one sign-up per house at a time.
+    const made = await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext(${houseKey(address)}))`;
+      const dupe = await sameHouse(address, lat, lng, tx as never);
+      if (dupe) return { dupe };
+      const [lk] = leadId ? await tx<{ knocked_by: number | null }[]>`select knocked_by from leads where id=${leadId}` : [];
+      const [c] = await tx<{ id: number }[]>`insert into clients ${tx({ ...row, lead_id: leadId, signed_by: lk?.knocked_by ?? me.id })} returning id`;
+      if (leadId) await tx`update leads set client_id=${c.id}, status='client' where id=${leadId}`;
+      else
+        await tx`insert into leads (address, lat, lng, name, phone, email, status, knocked_by, client_id)
+          values (${address}, ${lat}, ${lng}, ${name}, ${row.phone}, ${row.email}, 'client', ${me.id}, ${c.id})`;
+      return { id: c.id };
+    });
+    if ("dupe" in made) return { error: made.dupe };
+    clientId = made.id;
   }
   // New customer: one email and one text with the link that opens their account. Never holds up the sign-up.
   if (!id && clientId) { const newId = clientId; after(async () => { try { await sendWelcome(newId); } catch (e) { console.error("Welcome message failed:", e); } }); }
@@ -323,6 +365,7 @@ async function stopCard(clientId: number) {
     if (c?.stripe_subscription_id) await cancelAutopay(c);
   } catch (e) {
     console.error("Could not turn autopay off for customer", clientId, e);
+    await recordFailure({ kind: "autopay", clientId, what: "A customer left but their autopay could not be turned off. Cancel their subscription in Stripe so they are not charged again.", error: e });
   }
 }
 
@@ -344,6 +387,9 @@ export async function recordPayment(f: FormData) {
   const on = s(f, "paid_on") ?? todayISO();
   // Which month's bill this pays. Left out, it's the month it was paid in.
   const month = /^\d{4}-\d{2}$/.test(s(f, "for_month") ?? "") ? s(f, "for_month")! : on.slice(0, 7);
+  // A double tap on the button must not record the same payment twice.
+  const [again] = await sql`select 1 from payments where client_id = ${n(f, "client_id")} and amount = ${amount} and for_month = ${month} and stripe_ref is null and created_at > now() - interval '15 seconds'`;
+  if (again) return;
   await sql`insert into payments (client_id, amount, paid_on, method, note, for_month) values (${n(f, "client_id")}, ${amount}, ${on}, ${s(f, "method")}, ${s(f, "note")}, ${month})`;
   revalidatePath("/", "layout");
 }
@@ -506,22 +552,6 @@ export async function deleteZone(id: number) {
 
 /* ---------- service ---------- */
 
-export async function toggleService(clientId: number, date: string, kind: "out" | "in", done: boolean, forUser?: number | null) {
-  const me = await currentUser();
-  if (!me) return { error: "Logged out" };
-  const sql = await db();
-  if (done) {
-    const [c] = await sql<{ cans: number }[]>`select cans from clients where id=${clientId}`;
-    const uid = me.role === "owner" && forUser ? forUser : me.id;
-    await sql`insert into services (client_id, user_id, service_date, kind, cans) values (${clientId}, ${uid}, ${date}, ${kind}, ${c?.cans ?? 1})
-      on conflict (client_id, service_date, kind) do update set user_id = excluded.user_id, status = 'done', skip_reason = null, created_at = now()`;
-  } else {
-    await sql`delete from services where client_id=${clientId} and service_date=${date} and kind=${kind}`;
-  }
-  revalidatePath("/", "layout");
-  return { ok: true };
-}
-
 /** Owner: add or replace the photo of where a customer's cans are kept. */
 export async function saveCansPhoto(clientId: number, dataUrl: string): Promise<{ ok?: boolean; error?: string }> {
   await requireOwner();
@@ -577,7 +607,9 @@ export async function markStop(clientId: number, date: string, kind: "out" | "in
         photo_at = case when excluded.photo is not null then now() when excluded.status = services.status then services.photo_at end, created_at = now()
     returning created_at`;
   // Tell the customer (email, once per stop). Runs after the crew's tap has been answered.
-  after(() => notifyStop(clientId, date, kind));
+  // It waits out the Undo window first, and sends nothing if the stop was undone or changed in the meantime.
+  const stamp = new Date(row.created_at).toISOString();
+  after(async () => { await new Promise((r) => setTimeout(r, NOTIFY_DELAY_MS)); await notifyStop(clientId, date, kind, stamp); });
   revalidatePath("/", "layout");
   return { ok: true, at: new Date(row.created_at).toISOString() };
 }
@@ -732,18 +764,6 @@ export async function saveTurf(payload: { id?: number; name: string; color: stri
   for (const uid of payload.employees || []) await sql`insert into knocker_turfs (user_id, turf_id) values (${uid}, ${id!})`;
   revalidatePath("/", "layout");
   return { ok: true, id };
-}
-
-/** Save the general door-knocking boundary (areas already outside it get a "!" on the map, not deleted). */
-/** The general knocking boundary is locked (Thomas, 2026-12-14): it can't be redrawn or deleted. */
-export async function saveKnockBoundary(): Promise<{ ok?: boolean; error?: string }> {
-  await requireOwner();
-  return { error: "The general boundary is locked and can't be changed." };
-}
-
-export async function deleteKnockBoundary(): Promise<{ ok?: boolean; error?: string }> {
-  await requireOwner();
-  return { error: "The general boundary is locked and can't be deleted." };
 }
 
 export async function deleteTurf(id: number, password?: string) {
@@ -1285,4 +1305,37 @@ export async function sendPortalLink(clientId: number): Promise<{ email?: boolea
   if (!r) return { error: "That customer is gone." };
   revalidatePath("/", "layout");
   return r;
+}
+
+/* ---------- stop switches and things that failed (owner Settings) ---------- */
+
+/** Owner: stop or restart card payments, customer emails or the sign-up text. Needs the owner PIN. Works at once. */
+export async function flipSwitch(which: string, stop: boolean): Promise<{ ok?: boolean; error?: string }> {
+  const me = await requireOwner();
+  // Thomas, 2026-12-14: these controls are for the PIN holder only, so with no PIN set they stay locked.
+  if (!(await ownerControlsOpen(me.id))) return { error: PIN_NEEDED };
+  if (!(SWITCHES as readonly string[]).includes(which)) return { error: "Something went wrong." };
+  await setSwitch(which as Switch, stop, me.name);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Owner: clear a failed payment message, email or text off the list once it's been looked at. */
+export async function dismissFailure(f: FormData) {
+  const me = await requireOwner();
+  if (!(await ownerControlsOpen(me.id))) return;
+  const id = n(f, "id");
+  if (id) await resolveFailure(id);
+  revalidatePath("/owner/settings");
+}
+
+/** Owner: a customer on the "paid but autopay isn't on" list has been checked. */
+export async function dismissAutopayMissing(f: FormData) {
+  const me = await requireOwner();
+  if (!(await ownerControlsOpen(me.id))) return;
+  const id = n(f, "id");
+  if (!id) return;
+  const sql = await db();
+  await sql`insert into settings (key, value) values (${"autopay_ok:" + id}, ${new Date().toISOString()}) on conflict (key) do nothing`;
+  revalidatePath("/owner/settings");
 }

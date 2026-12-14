@@ -4,6 +4,8 @@ import { db } from "./db";
 import { customerById, type Customer } from "./customer";
 import { BRAND, appUrl, emailHtml, sendEmail } from "./notify";
 import { TZ, todayISO } from "./util";
+import { recordFailure } from "./failures";
+import { stopped } from "./switches";
 
 /**
  * Card payments through Stripe. Off until STRIPE_SECRET_KEY is set in Vercel; STRIPE_WEBHOOK_SECRET lets
@@ -65,9 +67,10 @@ export function renewDate(paidOn: string): string {
  * Unix time for Stripe's billing_cycle_anchor: 9am Phoenix on the renew day. Stripe refuses an anchor later
  * than one month from this moment, so a payment made before 9am lands a few minutes inside that limit instead.
  */
-function renewAnchor(paidOn: string): number {
+function renewAnchor(paidOn: string, at: number = Date.now()): number {
   const want = Math.floor(Date.parse(`${renewDate(paidOn)}T16:00:00Z`) / 1000);
-  const now = new Date();
+  // `at` is the moment the payment was made, not "right now", so every retry of the same request sends the same value.
+  const now = new Date(Math.min(at, Date.now()));
   const y = now.getUTCFullYear(), m = now.getUTCMonth() + 1;
   const day = Math.min(now.getUTCDate(), new Date(Date.UTC(y, m + 1, 0)).getUTCDate());
   const limit = Math.floor(Date.UTC(y, m, day, now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds()) / 1000) - 600;
@@ -110,6 +113,7 @@ export async function monthPaid(clientId: number, month: string): Promise<{ paid
  * If this month's bill is unpaid it is charged now either way.
  */
 export async function checkoutUrl(c: Customer, autopay: boolean): Promise<string> {
+  if (await stopped("payments")) throw new Error("Card payments are stopped by an owner.");
   const customer = await stripeCustomer(c);
   const month = todayISO().slice(0, 7);
   const paidRow = await monthPaid(c.id, month);
@@ -161,10 +165,13 @@ async function productId(): Promise<string> {
   return p.id as string;
 }
 
-async function recordPayment(clientId: number, amount: number, month: string, ref: string, note: string) {
+/** The business-time-zone day of a Stripe time (seconds). A message handled late still gets the day the card was charged. */
+export const stripeDay = (unix: unknown) => (typeof unix === "number" && unix > 0 ? new Date(unix * 1000).toLocaleDateString("en-CA", { timeZone: TZ }) : todayISO());
+
+async function recordPayment(clientId: number, amount: number, month: string, ref: string, note: string, paidOn: string = todayISO()) {
   const sql = await db();
   await sql`insert into payments (client_id, amount, paid_on, method, note, for_month, stripe_ref)
-    values (${clientId}, ${amount}, ${todayISO()}, 'Card', ${note}, ${month}, ${ref}) on conflict (stripe_ref) where stripe_ref is not null do nothing`;
+    values (${clientId}, ${amount}, ${paidOn}, 'Card', ${note}, ${month}, ${ref}) on conflict (stripe_ref) where stripe_ref is not null do nothing`;
 }
 
 /** A finished checkout: record the payment and, if they asked for autopay, start monthly billing a month from now. Safe to run twice. */
@@ -177,8 +184,12 @@ export async function handleSession(s: Obj): Promise<number | null> {
   if (s.mode === "payment" && s.payment_status === "paid") {
     const month = /^\d{4}-\d{2}$/.test(s.metadata?.for_month || "") ? (s.metadata.for_month as string) : todayISO().slice(0, 7);
     const pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id;
-    await recordPayment(clientId, (s.amount_total ?? 0) / 100, month, pi || s.id, s.metadata?.autopay === "1" ? "Paid online, autopay set up" : "Paid online");
-    if (s.metadata?.autopay === "1" && !autopayOn(c) && pi) {
+    const paidOn = stripeDay(s.created);
+    await recordPayment(clientId, (s.amount_total ?? 0) / 100, month, pi || s.id, s.metadata?.autopay === "1" ? "Paid online, autopay set up" : "Paid online", paidOn);
+    if (s.metadata?.autopay === "1" && !autopayOn(c) && pi && (await stopped("payments"))) {
+      // The payment itself is recorded. Autopay is not started while payments are stopped; owners see it in Settings.
+      await recordFailure({ kind: "autopay", clientId, what: `${c.name} paid and asked for autopay while card payments were stopped, so autopay was not started.` });
+    } else if (s.metadata?.autopay === "1" && !autopayOn(c) && pi) {
       const intent = await stripe(`payment_intents/${pi}`);
       const pm = typeof intent.payment_method === "string" ? intent.payment_method : intent.payment_method?.id;
       if (pm) {
@@ -189,7 +200,7 @@ export async function handleSession(s: Obj): Promise<number | null> {
           "items[0][price_data][product]": await productId(),
           "items[0][price_data][unit_amount]": Math.round(c.price * 100),
           "items[0][price_data][recurring][interval]": "month",
-          billing_cycle_anchor: renewAnchor(todayISO()),
+          billing_cycle_anchor: renewAnchor(paidOn, typeof s.created === "number" ? s.created * 1000 : Date.now()),
           proration_behavior: "none",
           off_session: "true",
           "metadata[client_id]": clientId,
@@ -250,7 +261,7 @@ export async function handleEvent(ev: Obj): Promise<void> {
       const c = await clientByStripeCustomer(o.customer);
       if (!c || !(o.amount_paid > 0)) break;
       const month = new Date(o.created * 1000).toLocaleDateString("en-CA", { timeZone: TZ }).slice(0, 7);
-      await recordPayment(c.id, o.amount_paid / 100, month, o.id, "Autopay");
+      await recordPayment(c.id, o.amount_paid / 100, month, o.id, "Autopay", stripeDay(o.status_transitions?.paid_at ?? o.created));
       break;
     }
     case "invoice.payment_failed": {
@@ -262,7 +273,7 @@ export async function handleEvent(ev: Obj): Promise<void> {
         button: { label: "Pay now", url: `${appUrl()}/my` },
         footer: BRAND,
       });
-      await sendEmail({ to: c.email, subject: `${BRAND}: your card didn't go through`, ...mail });
+      await sendEmail({ to: c.email, subject: `${BRAND}: your card didn't go through`, ...mail, clientId: c.id, what: `Card-declined email to ${c.name} didn't send` });
       break;
     }
     case "customer.subscription.deleted":

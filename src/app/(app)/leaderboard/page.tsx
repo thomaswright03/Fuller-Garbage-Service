@@ -14,6 +14,8 @@ const MEDAL: Record<number, { tone: string; height: string }> = {
   3: { tone: "bronze", height: "h-32 sm:h-36" },
 };
 
+export const metadata = { title: "Leaderboard" };
+
 export default async function Leaderboard({ searchParams }: { searchParams: Promise<{ board?: string }> }) {
   const me = await requireKnocking();
   const sp = await searchParams;
@@ -61,7 +63,7 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
                       <div className={`podium-block ${m.tone} ${m.height} w-full rounded-t-2xl flex flex-col items-center pt-9 px-2 text-center min-w-0 overflow-hidden ${mine ? "is-me" : ""}`}>
                         <div className="podium-reveal w-full min-w-0" style={delay}>
                           <div className="w-full truncate text-sm font-semibold leading-tight">{p.name}</div>
-                          {mine && <div className="text-[11px] font-medium opacity-70">You</div>}
+                          {mine && <div className="text-xs font-medium opacity-70">You</div>}
                           <div className="mt-1.5 text-3xl font-bold num leading-none">{p.signups}</div>
                           <div className="text-xs opacity-70 mt-0.5">{p.signups === 1 ? "signup" : "signups"}</div>
                         </div>
@@ -81,7 +83,7 @@ export default async function Leaderboard({ searchParams }: { searchParams: Prom
                       <span className="flex items-center gap-3 min-w-0">
                         <span className="w-5 text-right text-sm text-[var(--muted)] num">{i + 4}</span>
                         <Avatar name={b.name} src={b.avatar} className="h-8 w-8 bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text-2)]" />
-                        <span className="truncate font-medium">{b.name}</span>{b.id === me.id && <span className="pill shrink-0 bg-[var(--surface)] border border-[var(--border)] text-[11px] py-0.5">you</span>}
+                        <span className="truncate font-medium">{b.name}</span>{b.id === me.id && <span className="pill shrink-0 bg-[var(--surface)] border border-[var(--border)] text-xs py-0.5">you</span>}
                       </span>
                       <span className="shrink-0"><span className="font-semibold num">{b.signups}</span> <span className="muted">{b.signups === 1 ? "signup" : "signups"}</span></span>
                     </li>

@@ -75,17 +75,36 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
   };
   const say = (msg: string, extra: Partial<NonNullable<ToastState>> = {}) => setToast({ key: Date.now(), msg, ...extra });
 
-  function act(s: Stop, status: "done" | "skipped", reason?: string, note?: string, photo?: string | null) {
+  // A double tap must never reach the next stop: after a stop is marked, the buttons ignore taps for a moment.
+  const lastTap = useRef(0);
+  const tooSoon = () => Date.now() - lastTap.current < 700;
+  // A tap that couldn't be sent (no signal). Kept, photo and all, so "Try again" sends the same thing.
+  const [unsent, setUnsent] = useState<{ s: Stop; status: "done" | "skipped"; reason?: string; note?: string; photo?: string | null } | null>(null);
+
+  function act(s: Stop, status: "done" | "skipped", reason?: string, note?: string, photo?: string | null, retry = false) {
+    if (!retry && tooSoon()) return;
+    lastTap.current = Date.now();
     const prev = over[s.id];
     const now = new Date().toISOString();
+    setUnsent(null);
     setOver((o) => ({ ...o, [s.id]: { status, skip_reason: reason ?? null, note: note ?? null, done_at: now, worker: "You", worker_id: meId, has_photo: !!photo } }));
     if (status === "done") navigator.vibrate?.(12);
     const left = todo.filter((x) => x.id !== s.id).length;
     say(status === "done" ? (left ? `Done. ${left} to go.` : "Last one done. Run complete!") : `Skipped: ${reason}`, { undo: s, tone: status === "done" ? "success" : "info" });
+    const back = () => setOver((o) => { const c = { ...o }; if (prev) c[s.id] = prev; else delete c[s.id]; return c; });
     start(async () => {
-      const r = await markStop(s.id, data.date, data.run, status, reason, note, photo ?? null);
+      let r: Awaited<ReturnType<typeof markStop>>;
+      try {
+        r = await markStop(s.id, data.date, data.run, status, reason, note, photo ?? null);
+      } catch {
+        // No signal, or the server didn't answer: put the stop back and keep the tap so it can be sent again.
+        back();
+        setToast(null);
+        setUnsent({ s, status, reason, note, photo });
+        return;
+      }
       if (r.error) {
-        setOver((o) => { const c = { ...o }; if (prev) c[s.id] = prev; else delete c[s.id]; return c; });
+        back();
         say(r.error, { tone: "info" });
         return;
       }
@@ -94,12 +113,18 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
   }
 
   function undo(s: Stop) {
+    const prev = over[s.id];
     setOver((o) => ({ ...o, [s.id]: { status: "todo", skip_reason: null, note: null, done_at: null, worker: null, worker_id: null, has_photo: false } }));
     say("Undone. It's back on your list.", { tone: "info" });
     start(async () => {
-      const r = await undoStop(s.id, data.date, data.run);
-      if (r.error) say(r.error, { tone: "info" });
-      router.refresh();
+      try {
+        const r = await undoStop(s.id, data.date, data.run);
+        if (r.error) say(r.error, { tone: "info" });
+        router.refresh();
+      } catch {
+        setOver((o) => { const c = { ...o }; if (prev) c[s.id] = prev; else delete c[s.id]; return c; });
+        say("No signal, so that wasn't undone. Try again when you have service.", { tone: "info" });
+      }
     });
   }
 
@@ -250,9 +275,9 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
           )}
           <div className="grid grid-cols-2 gap-2">
             <a href={directionsUrl(next)} target="_blank" rel="noreferrer" className="btn-secondary"><Icon name="navigate" size={16} />Directions</a>
-            <button type="button" onClick={() => setSkipFor(next)} className="btn-secondary"><Icon name="skip" size={16} />Skip</button>
+            <button type="button" onClick={() => { if (!tooSoon()) setSkipFor(next); }} className="btn-secondary"><Icon name="skip" size={16} />Skip</button>
           </div>
-          <button type="button" disabled={snapping} onClick={() => doneWithPhoto(next)} className="btn-primary w-full h-14 text-lg"><Icon name="camera" size={22} strokeWidth={2.2} />{snapping ? "Saving photo…" : "Take photo & done"}</button>
+          <button type="button" disabled={snapping} onClick={() => { if (!tooSoon()) doneWithPhoto(next); }} className="btn-primary w-full h-14 text-lg"><Icon name="camera" size={22} strokeWidth={2.2} />{snapping ? "Saving photo…" : "Take photo & done"}</button>
           <p className="text-center text-xs text-[var(--muted)]">Snap the cans {data.run === "out" ? "at the curb" : "back in their spot"}. The customer gets the photo with the time on it.</p>
           <button type="button" onClick={() => act(next, "done")} className="mx-auto flex items-center gap-1.5 text-sm font-medium text-[var(--muted)] hover:text-[var(--text)]"><Icon name="check" size={14} />Done without a photo</button>
           <button type="button" onClick={() => setProblemFor(next)} className="mx-auto flex items-center gap-1.5 text-sm font-medium text-[var(--muted)] hover:text-[var(--text)]"><Icon name="flag" size={14} />Report a problem</button>
@@ -328,6 +353,18 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
       {skipFor && <Portal><SkipSheet stop={skipFor} onClose={() => setSkipFor(null)} onSkip={(reason, note, photo) => { act(skipFor, "skipped", reason, note, photo); setSkipFor(null); }} /></Portal>}
       {problemFor && <Portal><ProblemSheet stop={problemFor} date={data.date} onClose={() => setProblemFor(null)} onSent={() => { setProblemFor(null); say("Sent to the owners. Thanks.", { tone: "success" }); }} /></Portal>}
 
+      {unsent && (
+        <Portal>
+          <div role="alert" className="fixed z-[3000] inset-x-3 bottom-24 md:bottom-6 md:left-auto md:right-6 md:w-[380px] rounded-xl border border-amber-500/50 bg-[var(--surface)] p-4 shadow-[var(--shadow-lg)]">
+            <div className="font-semibold">That didn&apos;t save</div>
+            <p className="mt-1 text-sm text-[var(--text-2)]">No signal right now. {unsent.s.address.split(",")[0]} is still on your list{unsent.photo ? ", and your photo is kept" : ""}. Try again when you have service.</p>
+            <div className="mt-3 flex gap-2">
+              <button type="button" className="btn-primary flex-1 py-2" onClick={() => act(unsent.s, unsent.status, unsent.reason, unsent.note, unsent.photo, true)}>Try again</button>
+              <button type="button" className="btn-secondary py-2" onClick={() => setUnsent(null)}>Leave it</button>
+            </div>
+          </div>
+        </Portal>
+      )}
       {toast && (
         <Portal><Toast key={toast.key} message={toast.msg} tone={toast.tone} ms={4500}
           action={toast.undo ? <button type="button" onClick={() => { undo(toast.undo!); }} className="ml-1 rounded-lg px-2 py-1 font-semibold text-[var(--accent-text)] hover:bg-white/10"><span className="inline-flex items-center gap-1"><Icon name="undo" size={14} />Undo</span></button> : undefined} /></Portal>
@@ -468,7 +505,7 @@ function ProblemSheet({ stop, date, onClose, onSent }: { stop: Stop; date: strin
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
         <button type="button" disabled={needNote || pending} className="btn-primary disabled:opacity-50"
-          onClick={() => start(async () => { const r = await reportProblem(stop.id, kind, note, photo, date); if (r.error) setErr(r.error); else onSent(); })}>{pending ? "Sending…" : "Send to owners"}</button>
+          onClick={() => start(async () => { try { const r = await reportProblem(stop.id, kind, note, photo, date); if (r.error) setErr(r.error); else onSent(); } catch { setErr("No signal, so that didn't send. Your note is still here. Try again when you have service."); } })}>{pending ? "Sending…" : "Send to owners"}</button>
       </div>
     </Sheet>
   );

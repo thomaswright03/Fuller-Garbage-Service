@@ -85,7 +85,7 @@ export default function BottleneckPipe({ live, fixed, noData }: { live: PipeInpu
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-6 shadow-[var(--shadow-md)] sm:px-6">
         <div className="mb-1.5 flex items-center gap-4">
           <div className={`${PIPE_COL} flex justify-center`}><div className="h-4 w-1/2 rounded-t-md" style={{ background: STEEL }} /></div>
-          <div className="text-[11px] font-bold uppercase tracking-[.1em] text-[var(--muted)]">Doors in</div>
+          <div className="text-xs font-bold uppercase tracking-[.1em] text-[var(--muted)]">Doors in</div>
         </div>
         {m.stages.map((s, i) => {
           const isBn = bn?.key === s.key;
@@ -104,7 +104,7 @@ export default function BottleneckPipe({ live, fixed, noData }: { live: PipeInpu
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold text-[var(--muted)]">{i + 1}</span>
                       <span className="font-bold">{s.name}</span>
-                      {isBn && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-red-700">Bottleneck</span>}
+                      {isBn && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-red-700">Bottleneck</span>}
                     </div>
                     <div className={`text-[22px] font-extrabold tracking-tight tabular-nums ${isBn ? "text-red-700" : ""}`}>{s.headline}</div>
                     <div className="text-xs leading-snug text-[var(--muted)]">{s.fact}</div>
@@ -121,7 +121,7 @@ export default function BottleneckPipe({ live, fixed, noData }: { live: PipeInpu
                             <span className="text-[15px] font-extrabold tabular-nums">{d.fmt(v[d.k])}</span>
                           </div>
                           <input id={`bn-${d.k}`} type="range" className="bn-range" min={d.min} max={max} step={d.step} value={v[d.k]} onChange={(e) => setV({ ...v, [d.k]: Number(e.target.value) })} />
-                          <div className="flex justify-between text-[11px] text-[var(--muted)]"><span>From {d.source}</span><span>{missing ? "No data yet" : v[d.k] === live[d.k] ? "Live" : `Live: ${d.fmt(live[d.k])}`}</span></div>
+                          <div className="flex justify-between text-xs text-[var(--muted)]"><span>From {d.source}</span><span>{missing ? "No data yet" : v[d.k] === live[d.k] ? "Live" : `Live: ${d.fmt(live[d.k])}`}</span></div>
                         </div>
                       );
                     })}
@@ -134,7 +134,7 @@ export default function BottleneckPipe({ live, fixed, noData }: { live: PipeInpu
         })}
         <div className="mt-1.5 flex items-center gap-4">
           <div className={`${PIPE_COL} flex justify-center`}><div className="bn-seg h-4 rounded-b-md" style={{ width: `${w(m.stages[m.stages.length - 1].width)}%`, background: STEEL }} /></div>
-          <div className="text-[11px] font-bold uppercase tracking-[.1em] text-[var(--muted)]">Growth out</div>
+          <div className="text-xs font-bold uppercase tracking-[.1em] text-[var(--muted)]">Growth out</div>
         </div>
       </section>
 

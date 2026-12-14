@@ -3,6 +3,8 @@ import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DAYS, money } from "@/lib/util";
 
+export const metadata = { title: "Customers" };
+
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; zone?: string; day?: string }> }) {
   await requireOwner();
   const sp = await searchParams;
@@ -22,7 +24,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <h1 className="h1">Clients</h1>
+        <h1 className="h1">Customers</h1>
         <Link href="/clients/new" className="btn-primary py-2">+ Add</Link>
       </div>
       <form className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -46,7 +48,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       </form>
       <p className="muted">{clients.length} clients • {money(monthly)}/month</p>
       <div className="card p-0">
-        {clients.length === 0 && <p className="muted p-4">No clients match.</p>}
+        {clients.length === 0 && <p className="muted p-4">No customers match.</p>}
         <ul className="divide-y">
           {clients.map((c) => (
             <li key={c.id}>

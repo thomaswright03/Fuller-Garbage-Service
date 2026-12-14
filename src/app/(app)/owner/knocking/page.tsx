@@ -6,6 +6,7 @@ import AutoForm from "@/components/AutoForm";
 import { knockStreets } from "@/lib/knockStreets";
 import { redirect } from "next/navigation";
 
+export const metadata = { title: "Pins map" };
 export const dynamic = "force-dynamic";
 
 /** Ring colors for door knockers. None of them is a result color (red, orange, green, light blue, gray, black). */

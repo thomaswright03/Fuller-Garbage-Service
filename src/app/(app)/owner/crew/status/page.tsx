@@ -9,6 +9,7 @@ import AutoRefresh from "@/components/AutoRefresh";
 import CoverRun from "@/components/CoverRun";
 import Icon from "@/components/Icon";
 
+export const metadata = { title: "Status" };
 export const dynamic = "force-dynamic";
 
 const time = (d: string | Date | null | undefined) => (d ? new Date(d).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ }) : null);
@@ -75,10 +76,10 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
       <div><h1 className="h1">Status page</h1><p className="muted">Is every curb run and back-up run covered for the next two weeks, and how are today&apos;s runs going?</p></div>
 
       {/* ---------- 1. Next two weeks ---------- */}
-      <section className="space-y-3">
+      <section className="min-w-0 space-y-3">
         <div className={`flex flex-wrap items-center gap-4 rounded-2xl border-2 p-5 ${slots.length === 0 ? "border-[var(--border)]" : open.length ? "border-red-500/50 bg-red-500/10" : "border-emerald-500/40 bg-emerald-500/10"}`}>
           <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full text-xl font-black ${slots.length === 0 ? "bg-[var(--surface-2)] text-[var(--muted)]" : open.length ? "bg-red-500 text-white" : "bg-emerald-500 text-white"}`}>{slots.length === 0 ? "–" : open.length ? "!" : <Icon name="check" size={24} />}</span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-56">
             <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Next 2 weeks · {prettyDate(today)} – {prettyDate(addDays(today, 13))}</div>
             <div className="text-xl font-bold">{slots.length === 0 ? "No runs scheduled yet" : open.length ? `${open.length} of ${slots.length} runs have nobody on them` : `All ${slots.length} runs are covered`}</div>
             <div className="text-sm text-[var(--text-2)]">{slots.length === 0 ? "Runs show up here once customers are in zones." : open.length ? "Pick a person on each red run below, or give the zone a regular crew member." : "Every curb run (cans out) and back-up run (cans back in) has a crew member."}</div>
@@ -115,7 +116,7 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
       </section>
 
       {/* ---------- 2. Today / yesterday, live ---------- */}
-      <section className="space-y-3">
+      <section className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div><h2 className="h2">{yesterday ? "Yesterday" : "Today"} · {prettyDate(date)}</h2><p className="text-sm text-[var(--muted)]">{yesterday ? "How yesterday's runs ended." : `Curb runs should be done by ${prettyTime(settings.alert_out)}, back-up runs by ${prettyTime(settings.alert_in)}.`}</p></div>
           <div className="flex items-center gap-3">
@@ -154,7 +155,7 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
                     <h3 className="flex items-center gap-2 font-semibold"><span className="h-3 w-3 shrink-0 rounded-full" style={{ background: r.color }} /><span className="truncate">{r.zone}</span></h3>
                     <p className="mt-0.5 text-xs text-[var(--muted)]"><b className="text-[var(--text)]">{runLabel(r.kind)}</b> · {r.zoneId == null ? <Link href="/owner/zones/stragglers" className="font-semibold text-red-600">not on anyone&apos;s run: put them in a zone</Link> : coverName ? `${coverName.split(" ")[0]} covering` : crew.length ? crew.join(", ") : <span className="font-semibold text-red-600">nobody assigned</span>}</p>
                   </div>
-                  <span className={`pill shrink-0 text-[11px] font-semibold ${TONE[r.state]}`}>{r.state}</span>
+                  <span className={`pill shrink-0 text-xs font-semibold ${TONE[r.state]}`}>{r.state}</span>
                 </div>
                 <div className="flex h-2 overflow-hidden rounded-full bg-[var(--border)]">
                   <span className="h-full bg-[var(--accent)]" style={{ width: `${(r.done / total) * 100}%` }} />
@@ -167,7 +168,7 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
                       const pic = skipPhotos.find((p) => p.client_id === x.id && p.kind === r.kind)?.photo;
                       return (
                         <li key={x.id} className="flex items-center gap-2">
-                          {pic && <a href={pic} target="_blank" rel="noreferrer" className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[var(--border)]">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={pic} alt={`Skip photo, ${x.address.split(",")[0]}`} className="h-full w-full object-cover" /></a>}
+                          {pic && <a href={pic} target="_blank" rel="noreferrer" className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[var(--border)]">{/* Photos are small data URLs already; the image optimizer can't help. */}{/* eslint-disable-line @next/next/no-img-element */}<img src={pic} alt={`Skip photo, ${x.address.split(",")[0]}`} className="h-full w-full object-cover" /></a>}
                           <span><b>{x.address.split(",")[0]}</b> · skipped: {x.skip_reason || "no reason"}{x.note ? ` · ${x.note}` : ""}</span>
                         </li>
                       );
@@ -184,7 +185,7 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
 
       <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
         {/* ---------- 3. This week by person ---------- */}
-        <section className="space-y-3">
+        <section className="min-w-0 space-y-3">
           <div><h2 className="h2">Can crew this week · {crewAll.length}</h2><p className="text-sm text-[var(--muted)]">{prettyDate(week[0])} – {prettyDate(week[6])}: each person&apos;s runs, day by day.</p></div>
           {crewAll.length === 0 && <p className="card muted">No can crew yet. Invite someone on Employees.</p>}
           {crewAll.map((u) => {
@@ -197,11 +198,11 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
             const stops = jobs.reduce((a, j) => a + j.z.n, 0);
             const done = doneWeek.find((x) => x.user_id === u.id)?.n || 0;
             return (
-              <div key={u.id} className="card space-y-2.5">
+              <div key={u.id} className="card min-w-0 space-y-2.5">
                 <div className="flex items-center gap-3">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--surface-2,rgba(0,0,0,.05))] text-sm font-bold">{u.name.charAt(0)}</span>
                   <div className="min-w-0 flex-1"><div className="truncate font-semibold">{u.name}</div><div className="text-xs text-[var(--muted)]">{mine.length ? `${mine.length} ${mine.length === 1 ? "zone" : "zones"} · ${jobs.length} runs this week` : "No zones"}</div></div>
-                  <div className="text-right"><div className="font-bold num">{done}<span className="font-medium text-[var(--muted)]"> / {stops}</span></div><div className="text-[11px] text-[var(--muted)]">stops done this week</div></div>
+                  <div className="text-right"><div className="font-bold num">{done}<span className="font-medium text-[var(--muted)]"> / {stops}</span></div><div className="text-xs text-[var(--muted)]">stops done this week</div></div>
                 </div>
                 {jobs.length === 0 ? <p className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.04))] px-3 py-2 text-xs text-[var(--muted)]">Nothing this week. Give them a zone on <Link href="/owner/zones/crew" className="font-semibold text-[var(--accent-text)]">Assign crew</Link>.</p> : (
                   <ul className="space-y-1">
@@ -221,7 +222,7 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
         </section>
 
         {/* ---------- 4. Problems ---------- */}
-        <section className="space-y-3">
+        <section className="min-w-0 space-y-3">
           <div className="flex items-baseline justify-between gap-2"><h2 className="h2">Problems reported · {problems.filter((p) => p.status === "open").length} open</h2><Link href="/owner/problems?show=all" className="text-sm font-semibold text-[var(--accent-text)]">All problems</Link></div>
           {problems.length === 0 ? <p className="card muted">Nothing open and nothing reported {yesterday ? "yesterday" : "today"}.</p> : (
             <ul className="space-y-2">
@@ -233,7 +234,7 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
                       <Link href={`/owner/customers/${p.client_id}`} className="text-sm text-[var(--text-2)] hover:underline">{p.address.split(",")[0]}</Link>
                       <div className="text-xs text-[var(--muted)]">{p.who || "Crew"} · {new Date(p.at).toLocaleString("en-US", { timeZone: TZ, weekday: "short", hour: "numeric", minute: "2-digit" })}</div>
                     </div>
-                    {p.photo && <a href={p.photo} target="_blank" rel="noreferrer" className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-[var(--border)]">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.photo} alt={`Photo for ${p.kind}`} className="h-full w-full object-cover" /></a>}
+                    {p.photo && <a href={p.photo} target="_blank" rel="noreferrer" className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-[var(--border)]">{/* Photos are small data URLs already; the image optimizer can't help. */}{/* eslint-disable-line @next/next/no-img-element */}<img src={p.photo} alt={`Photo for ${p.kind}`} className="h-full w-full object-cover" /></a>}
                   </div>
                   {p.note && <p className="rounded-xl bg-[var(--surface-2)] px-3 py-2 text-sm">{p.note}</p>}
                   {p.status === "open" && (

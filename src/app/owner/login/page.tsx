@@ -3,6 +3,7 @@ import { currentUser } from "@/lib/auth";
 import OwnerLoginForm from "./OwnerLoginForm";
 import BrandLogo from "@/components/BrandLogo";
 
+export const metadata = { title: "Owner sign in" };
 export const dynamic = "force-dynamic";
 
 /** The owners' own front door, on the owner portal. Door knockers use /login, the can crew /crew/login. */

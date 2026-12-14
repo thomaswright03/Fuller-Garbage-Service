@@ -6,6 +6,8 @@ import { clock } from "../../../actions";
 import ProfileHeader, { CardTitle } from "@/components/ProfileHeader";
 import ClockFace from "@/components/ClockFace";
 
+export const metadata = { title: "Clock" };
+
 export default async function ClockPage() {
   const me = await requireCrew();
   if (me.pay_type !== "hourly") redirect("/crew");

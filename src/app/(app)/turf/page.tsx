@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import ZoneMap from "@/components/ZoneMap";
 import { knockStreets } from "@/lib/knockStreets";
 
+export const metadata = { title: "My area" };
+
 export default async function TurfPage() {
   await requireOwner();
   const sql = await db();

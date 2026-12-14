@@ -4,6 +4,7 @@ import { bottlenecks, pipeInputs } from "@/lib/bottleneck";
 import BottleneckPipe from "@/components/BottleneckPipe";
 import Icon from "@/components/Icon";
 
+export const metadata = { title: "Bottleneck" };
 export const dynamic = "force-dynamic";
 
 /** Operations · Bottleneck: what's limiting the business right now, worst first, each with where to fix it. */

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
 import { LEAD_STATUS, type LatLng, SERVICE_CENTER, SERVICE_ZOOM, drawKnockStreets } from "@/lib/util";
 import { dotSvg } from "@/lib/dotIcons";
+import { ask } from "@/components/Ask";
 
 export type KnockPin = { id: number; lat: number; lng: number; address: string; status: string; client_id: number | null; name: string | null; notes?: string | null; knocker?: string | null; knocked_on?: string | null; can_edit?: boolean; can_delete?: boolean; delete_expired?: boolean };
 type Zone = { id: number; name: string; color: string; polygon: LatLng[] };
@@ -202,23 +203,25 @@ function pinPopup(k: KnockPin, title: string, link: string, linkText: string, sa
           : locked ? "" : `<button type="button" data-edit style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:8px;padding:7px 10px;border:1px dashed #c4ccd7;border-radius:10px;background:#fafbfc;color:#374151;font-size:13px;font-weight:600;cursor:pointer">${noteIcon}Add a note</button>`) +
       (msg ? `<div style="color:#b91c1c;font-size:12px;margin-top:6px">${esc(msg)}</div>` : "") +
       (k.can_delete ? `<button type="button" data-del style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:8px;padding:6px 10px;border:1px solid #fecaca;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:13px;font-weight:600;cursor:pointer">Delete pin</button>`
-        : k.delete_expired ? `<div style="color:#6b7686;font-size:11px;margin-top:8px">Pins can be deleted for 24 hours after placing; change the status instead.</div>` : "") +
+        : k.delete_expired ? `<div style="color:#6b7686;font-size:12px;margin-top:8px">Pins can be deleted for 24 hours after placing; change the status instead.</div>` : "") +
       `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid #e5e9ef;font-size:12px">
-         <span style="display:flex;align-items:center;gap:6px;min-width:0;color:#6b7686">${initial ? `<span style="display:grid;place-items:center;width:18px;height:18px;flex:none;border-radius:9999px;background:#e8f3ec;color:#166534;font-size:10px;font-weight:700">${initial}</span>` : ""}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${meta}</span></span>
+         <span style="display:flex;align-items:center;gap:6px;min-width:0;color:#6b7686">${initial ? `<span style="display:grid;place-items:center;width:18px;height:18px;flex:none;border-radius:9999px;background:#e8f3ec;color:#166534;font-size:12px;font-weight:700">${initial}</span>` : ""}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${meta}</span></span>
          <a href="${link}" style="flex:none;color:#374151;font-weight:600;text-decoration:none">${linkText} ›</a>
        </div>`;
     box.querySelector("[data-edit]")?.addEventListener("click", () => render(true));
     box.querySelectorAll<HTMLButtonElement>("[data-status]").forEach((b) => b.addEventListener("click", () => {
       const st = b.dataset.status!;
       if (st === k.status) return;
-      if (st === "client") { window.location.href = `/clients/new?lead=${k.id}`; return; }
+      // A full page load on purpose: this runs inside a map pop-up, outside React.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      if (st === "client") { window.location.assign(`/clients/new?lead=${k.id}`); return; }
       b.style.opacity = "0.5";
       change(k.id, st);
     }));
     box.querySelector("[data-cancel]")?.addEventListener("click", () => render(false));
     box.querySelector<HTMLButtonElement>("[data-del]")?.addEventListener("click", async (ev) => {
-      if (!window.confirm("Delete this pin? It can't be undone.")) return;
       const b = ev.currentTarget as HTMLButtonElement;
+      if (!(await ask("Delete this pin? It can't be undone.", { yes: "Delete", danger: true }))) return;
       b.disabled = true;
       b.textContent = "Deleting…";
       const r = await del(k.id);
@@ -249,7 +252,7 @@ function dotPicker(p: LatLng, map: L.Map, choose: (p: LatLng, status: string) =>
     const b = document.createElement("button");
     b.type = "button";
     b.title = s.label;
-    b.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:3px;width:52px;font-size:10px;line-height:1.1;color:#374151;background:none;border:0;cursor:pointer";
+    b.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:3px;width:52px;font-size:12px;line-height:1.1;color:#374151;background:none;border:0;cursor:pointer";
     b.innerHTML = `<span style="filter:drop-shadow(0 0 1px #6b7280)">${dotSvg(st, 32)}</span>${s.label}`;
     b.onclick = (ev) => {
       ev.stopPropagation();

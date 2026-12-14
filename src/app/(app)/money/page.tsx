@@ -10,6 +10,8 @@ import RoyaltyDetail from "@/components/RoyaltyDetail";
 
 type Person = { id: number; name: string; royalty_monthly: number; payout_method: string | null; payout_handle: string | null };
 
+export const metadata = { title: "Money" };
+
 export default async function Money({ searchParams }: { searchParams: Promise<{ u?: string }> }) {
   const me = await requireKnocking();
   const owner = me.role === "owner";

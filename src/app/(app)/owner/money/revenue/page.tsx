@@ -5,6 +5,7 @@ import { activeCount, lastSix, monthOf } from "@/lib/finance";
 import { money } from "@/lib/util";
 import FinanceHeader from "@/components/FinanceHeader";
 
+export const metadata = { title: "Revenue" };
 export const dynamic = "force-dynamic";
 
 /** Revenue for a month: who's paying, who started, who cancelled. */
@@ -49,10 +50,10 @@ export default async function Revenue({ searchParams }: { searchParams: Promise<
         <div className="flex h-40 items-end gap-2 sm:gap-4">
           {trend.map((t) => (
             <div key={t.mm} className="flex flex-1 flex-col items-center gap-1 h-full justify-end">
-              <span className="num text-[11px] font-semibold">{money(t.rev).replace(".00", "")}</span>
+              <span className="num text-xs font-semibold">{money(t.rev).replace(".00", "")}</span>
               <span className={`w-full max-w-14 rounded-t-lg ${t.mm === M.month ? "bg-[var(--accent)]" : "bg-[color-mix(in_srgb,var(--accent)_40%,var(--surface))]"}`} style={{ height: `${Math.max(2, (t.rev / top) * 100)}%` }} />
               <span className="text-xs font-semibold">{t.label}</span>
-              <span className="text-[10px] text-[var(--muted)]">{t.n} cust.</span>
+              <span className="text-xs text-[var(--muted)]">{t.n} cust.</span>
             </div>
           ))}
         </div>
@@ -71,9 +72,9 @@ export default async function Revenue({ searchParams }: { searchParams: Promise<
                     <td className="py-2 pr-3 text-[var(--text-2)] hidden sm:table-cell">{c.address}</td>
                     <td className="py-2 pr-3 whitespace-nowrap">{c.start}</td>
                     <td className="py-2 pr-3">
-                      {c.is_cancel ? <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-semibold text-red-600">Cancelled {c.ended}</span>
-                        : c.is_new ? <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]">New</span>
-                        : <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold capitalize text-[var(--muted)]">{c.status}</span>}
+                      {c.is_cancel ? <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-semibold text-red-600">Cancelled {c.ended}</span>
+                        : c.is_new ? <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-text)]">New</span>
+                        : <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-semibold capitalize text-[var(--muted)]">{c.status}</span>}
                     </td>
                     <td className="py-2 text-right num font-semibold">{money(st.monthly_price)}</td>
                   </tr>

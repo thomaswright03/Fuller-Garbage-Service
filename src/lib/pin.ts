@@ -40,12 +40,16 @@ export async function editUnlocked(userId: number): Promise<boolean> {
   }
 }
 
-/** Check a typed PIN. Five wrong tries locks that account out of trying for 15 minutes. */
-export async function unlockWithPin(userId: number, typed: string): Promise<{ ok?: true; error?: string }> {
+/** Owner-only controls (stop switches, the failures list, the admin page) need a PIN to exist AND to have been entered. */
+export async function ownerControlsOpen(userId: number): Promise<boolean> {
+  return pinOn() && (await editUnlocked(userId));
+}
+
+/** Compare a typed PIN with the real one. Five wrong tries under the same key locks that key for 15 minutes. */
+export async function tryPin(key: string, typed: string): Promise<{ ok?: true; error?: string }> {
   const real = pin();
-  if (!real) return { ok: true };
+  if (!real) return { error: "No owner PIN is set yet. Add PIN in Vercel first." };
   const sql = await db();
-  const key = `pin_tries:${userId}`;
   const [r] = await sql<{ value: string }[]>`select value from settings where key = ${key}`;
   let tries: { n: number; at: number } = { n: 0, at: 0 };
   try { if (r) tries = JSON.parse(r.value); } catch { /* start over */ }
@@ -60,6 +64,14 @@ export async function unlockWithPin(userId: number, typed: string): Promise<{ ok
     return { error: left > 0 ? `Wrong PIN. ${left} ${left === 1 ? "try" : "tries"} left.` : `Wrong PIN. Locked for ${LOCK_MINUTES} minutes.` };
   }
   await sql`delete from settings where key = ${key}`;
+  return { ok: true };
+}
+
+/** Check a typed PIN. Five wrong tries locks that account out of trying for 15 minutes. */
+export async function unlockWithPin(userId: number, typed: string): Promise<{ ok?: true; error?: string }> {
+  if (!pinOn()) return { ok: true };
+  const r = await tryPin(`pin_tries:${userId}`, typed);
+  if (r.error) return r;
   const token = await new SignJWT({ uid: userId, edit: true }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(`${UNLOCK_MINUTES}m`).sign(secret());
   (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: UNLOCK_MINUTES * 60 });
   return { ok: true };

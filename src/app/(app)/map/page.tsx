@@ -2,6 +2,8 @@ import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import ZoneMap from "@/components/ZoneMap";
 
+export const metadata = { title: "Map" };
+
 export default async function MapPage() {
   await requireOwner();
   const sql = await db();

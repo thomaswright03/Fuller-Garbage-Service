@@ -101,15 +101,18 @@ export async function endSession() {
 async function userFrom(cookie: string): Promise<User | null> {
   const token = (await cookies()).get(cookie)?.value;
   if (!token) return null;
+  // Only a bad or expired sign-in means "signed out". A database problem is thrown, so the person sees
+  // "can't reach the server" and stays signed in, instead of being sent to the sign-in page.
+  let uid: number;
   try {
-    const { payload } = await jwtVerify(token, secret());
-    const sql = await db();
-    const [u] = await sql<User[]>`select id, name, username, role, pay_type, hourly_rate, per_can_rate, active, phone, knock_goal, royalty_monthly, payout_method, payout_handle, avatar, nickname, use_nickname, created_at from users where id = ${Number(payload.uid)}`;
-    if (!u || !u.active) return null;
-    return u;
+    uid = Number((await jwtVerify(token, secret())).payload.uid);
   } catch {
     return null;
   }
+  const sql = await db();
+  const [u] = await sql<User[]>`select id, name, username, role, pay_type, hourly_rate, per_can_rate, active, phone, knock_goal, royalty_monthly, payout_method, payout_handle, avatar, nickname, use_nickname, created_at from users where id = ${uid}`;
+  if (!u || !u.active) return null;
+  return u;
 }
 
 /** An owner signed in through the knocker or crew page (older sign-ins), if any. */

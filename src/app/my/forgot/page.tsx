@@ -3,7 +3,7 @@ import MyShell from "@/components/MyShell";
 import { MyForgotForm } from "@/components/MyForms";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Forgot password · The Garbage Service" };
+export const metadata = { title: "Forgot password" };
 
 export default function MyForgot() {
   return (

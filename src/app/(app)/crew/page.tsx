@@ -6,6 +6,8 @@ import { prettyDate } from "@/lib/util";
 import CrewRun from "@/components/CrewRun";
 import CrewSwitcher from "@/components/CrewSwitcher";
 
+export const metadata = { title: "Today's run" };
+
 export default async function CrewToday({ searchParams }: { searchParams: Promise<{ run?: string; u?: string; zone?: string }> }) {
   const me = await requireCrew();
   const sp = await searchParams;

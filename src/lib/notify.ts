@@ -1,4 +1,6 @@
 import "server-only";
+import { recordFailure } from "./failures";
+import { stopped } from "./switches";
 
 /**
  * Outgoing email (Resend) and the one sign-up text (Twilio). Both are off until their environment
@@ -19,9 +21,19 @@ export function appUrl(): string {
 export const emailOn = () => !!process.env.RESEND_API_KEY;
 export const smsOn = () => !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
 
-export async function sendEmail(m: { to: string; subject: string; html: string; text: string }): Promise<boolean> {
+/** Who a message is for and what it is, so a failed one can be shown to the owners in plain words. */
+export type SendInfo = { clientId?: number | null; what?: string };
+
+/**
+ * Sends one email. Returns false (never throws) when email is off, stopped by an owner, or the send failed;
+ * a failed send is recorded for the owners. `internal` is for alerts to the owners themselves: it ignores
+ * the stop switch and is never recorded.
+ */
+export async function sendEmail(m: { to: string; subject: string; html: string; text: string; internal?: boolean } & SendInfo): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.to)) return false;
+  if (!m.internal && (await stopped("emails"))) return false;
+  const failed = async (error: unknown) => { if (!m.internal) await recordFailure({ kind: "email", clientId: m.clientId, what: m.what || `Email "${m.subject}" didn't send`, error }); };
   try {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -29,10 +41,15 @@ export async function sendEmail(m: { to: string; subject: string; html: string; 
       body: JSON.stringify({ from: process.env.EMAIL_FROM || `${BRAND} <onboarding@resend.dev>`, to: [m.to], subject: m.subject, html: m.html, text: m.text }),
       signal: AbortSignal.timeout(8000),
     });
-    if (!r.ok) console.error("Resend refused an email:", r.status, (await r.text()).slice(0, 300));
+    if (!r.ok) {
+      const body = (await r.text()).slice(0, 300);
+      console.error("Resend refused an email:", r.status, body);
+      await failed(`Resend answered ${r.status}: ${body}`);
+    }
     return r.ok;
   } catch (e) {
     console.error("Resend send failed:", e);
+    await failed(e);
     return false;
   }
 }
@@ -45,10 +62,12 @@ export function e164(phone: string | null | undefined): string | null {
   return null;
 }
 
-export async function sendSms(to: string | null | undefined, body: string): Promise<boolean> {
+export async function sendSms(to: string | null | undefined, body: string, info: SendInfo = {}): Promise<boolean> {
   const sid = process.env.TWILIO_ACCOUNT_SID, token = process.env.TWILIO_AUTH_TOKEN, from = process.env.TWILIO_FROM_NUMBER;
   const num = e164(to);
   if (!sid || !token || !from || !num) return false;
+  if (await stopped("texts")) return false;
+  const failed = (error: unknown) => recordFailure({ kind: "text", clientId: info.clientId, what: info.what || "A text didn't send", error });
   try {
     const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
       method: "POST",
@@ -56,10 +75,15 @@ export async function sendSms(to: string | null | undefined, body: string): Prom
       body: new URLSearchParams(from.startsWith("MG") ? { To: num, MessagingServiceSid: from, Body: body } : { To: num, From: from, Body: body }),
       signal: AbortSignal.timeout(8000),
     });
-    if (!r.ok) console.error("Twilio refused a text:", r.status, (await r.text()).slice(0, 300));
+    if (!r.ok) {
+      const text = (await r.text()).slice(0, 300);
+      console.error("Twilio refused a text:", r.status, text);
+      await failed(`Twilio answered ${r.status}: ${text}`);
+    }
     return r.ok;
   } catch (e) {
     console.error("Twilio send failed:", e);
+    await failed(e);
     return false;
   }
 }

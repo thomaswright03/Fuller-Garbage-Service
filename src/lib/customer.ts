@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "./db";
 import { BRAND, appUrl, emailHtml, emailOn, sendEmail, sendSms, smsOn } from "./notify";
+import { stopped } from "./switches";
 import { MONTHLY_PRICE, TZ } from "./util";
 
 /**
@@ -62,16 +63,17 @@ export async function customerById(id: number): Promise<Customer | null> {
 export async function currentCustomer(): Promise<Customer | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
+  // Only a bad or expired sign-in means "signed out"; a database problem is thrown (see the error page).
+  let id: number;
   try {
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(secret()));
-    const id = Number(payload.cid);
-    if (!id) return null;
-    const sql = await db();
-    const [a] = await sql`select 1 from customer_accounts where client_id = ${id}`;
-    return a ? await customerById(id) : null;
+    id = Number((await jwtVerify(token, new TextEncoder().encode(secret()))).payload.cid);
   } catch {
     return null;
   }
+  if (!id) return null;
+  const sql = await db();
+  const [a] = await sql`select 1 from customer_accounts where client_id = ${id}`;
+  return a ? await customerById(id) : null;
 }
 
 export async function requireCustomer(): Promise<Customer> {
@@ -141,14 +143,14 @@ export async function sendWelcome(clientId: number): Promise<{ email: boolean; s
     heading: `Welcome to ${BRAND}, ${first}`,
     lines: [
       `Thanks for signing up. We take your cans to the curb the night before pickup and bring them back after, at ${c.address.split(",")[0]}.`,
-      "Your account is ready. Pick a password, add a card for the $" + c.price.toFixed(0) + " a month, and you're set. You'll get a photo each time your cans go out and come back.",
+      "Your account is ready. Pick a password, add a card for the $" + c.price.toFixed(0) + " a month, and you're set. You'll get an update each time your cans go out and come back, usually with a photo.",
     ],
     button: { label: "Set up my account", url: link },
     footer: `This link is just for you and works for 30 days. ${BRAND}`,
   });
   const [email, sms] = await Promise.all([
-    c.email && emailOn() ? sendEmail({ to: c.email, subject: `Welcome to ${BRAND}: set up your account`, ...mail }) : false,
-    c.phone && smsOn() ? sendSms(c.phone, `${BRAND}: thanks for signing up, ${first}! Set your password and add your card here: ${link}`) : false,
+    c.email && emailOn() ? sendEmail({ to: c.email, subject: `Welcome to ${BRAND}: set up your account`, ...mail, clientId, what: `Welcome email to ${c.name} didn't send` }) : false,
+    c.phone && smsOn() ? sendSms(c.phone, `${BRAND}: thanks for signing up, ${first}! Set your password and add your card here: ${link}`, { clientId, what: `Sign-up text to ${c.name} didn't send` }) : false,
   ]);
   if (email || sms) {
     const sql = await db();
@@ -179,15 +181,17 @@ export function whenText(d: Date | string): string {
  * Tells the customer their cans went out or came back (or that we couldn't get to them), with the photo.
  * Once per stop per day, email only, and only if they have an email and haven't turned updates off.
  */
-export async function notifyStop(clientId: number, date: string, kind: "out" | "in"): Promise<void> {
+export async function notifyStop(clientId: number, date: string, kind: "out" | "in", stamp?: string): Promise<void> {
   try {
-    if (!emailOn()) return;
+    if (!emailOn() || (await stopped("emails"))) return;
     const sql = await db();
     const [s] = await sql<{ id: number; status: string; skip_reason: string | null; has_photo: boolean; created_at: Date; photo_at: Date | null; email: string | null; notify_email: boolean; name: string; address: string }[]>`
       select s.id, s.status, s.skip_reason, (s.photo is not null) as has_photo, s.created_at, s.photo_at, c.email, c.notify_email, c.name, c.address
       from services s join clients c on c.id = s.client_id
       where s.client_id = ${clientId} and s.service_date = ${date} and s.kind = ${kind}`;
     if (!s || !s.email || !s.notify_email) return;
+    // Undone, or changed since the tap this message is for: a newer tap sends its own.
+    if (stamp && new Date(s.created_at).toISOString() !== stamp) return;
     const first = await sql`insert into customer_notices (client_id, service_date, kind, status) values (${clientId}, ${date}, ${kind}, ${s.status}) on conflict do nothing returning 1`;
     if (!first.length) return;
     const street = s.address.split(",")[0];
@@ -202,7 +206,7 @@ export async function notifyStop(clientId: number, date: string, kind: "out" | "
       photo: s.has_photo ? { url: `${appUrl()}/my/photo/${s.id}?k=${photoKey(s.id)}`, caption: `Photo taken ${whenText(s.photo_at ?? s.created_at)}` } : null,
       button: { label: "See your updates", url: `${appUrl()}/my` },
     });
-    const ok = await sendEmail({ to: s.email, subject: `${heading} · ${when}`, ...mail });
+    const ok = await sendEmail({ to: s.email, subject: `${heading} · ${when}`, ...mail, clientId, what: `Can update email to ${s.name} didn't send` });
     if (!ok) await sql`delete from customer_notices where client_id = ${clientId} and service_date = ${date} and kind = ${kind} and status = ${s.status}`;
   } catch (e) {
     console.error("notifyStop failed:", e);

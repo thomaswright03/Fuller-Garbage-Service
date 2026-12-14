@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Icon from "./Icon";
 import { deleteZone, locateClient, mergeZones, moveClientZone, setZoneCrew, setTurfKnockers, setZoneDay, splitZone, updateZone } from "@/app/actions";
 import { DAYS, ZONE_PALETTE, colorName } from "@/lib/util";
+import { ask } from "@/components/Ask";
 
 type ZoneLite = { id: number; name: string; n: number; pickup_day: string | null; color?: string };
 type House = { id: number; address: string; name: string; garbage_day: string | null };
@@ -80,12 +81,12 @@ export function ZonePicker({ options, onPick, house, placeholder = "Assign to zo
           <span className="block truncate text-sm font-medium">{o.name}</span>
           <span className="mt-1 flex items-center gap-2">
             <span className="h-1.5 w-20 overflow-hidden rounded-full bg-[var(--border)]"><span className={`block h-full rounded-full ${full ? "bg-red-500" : near ? "bg-amber-500" : "bg-[var(--accent)]"}`} style={{ width: `${Math.min(100, (o.n / o.cap) * 100)}%` }} /></span>
-            <span className={`text-[11px] num ${full ? "font-semibold text-red-600" : near ? "text-amber-600" : "text-[var(--muted)]"}`}>{o.n}/{o.cap}{full ? " full" : ""}</span>
+            <span className={`text-xs num ${full ? "font-semibold text-red-600" : near ? "text-amber-600" : "text-[var(--muted)]"}`}>{o.n}/{o.cap}{full ? " full" : ""}</span>
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
-          <span className="pill text-[11px] font-semibold bg-[var(--surface-2,rgba(0,0,0,.05))]">{o.day ? o.day.slice(0, 3) : "Any"}</span>
-          {o.miles != null && <span className="text-[11px] text-[var(--muted)] num">{o.miles.toFixed(2)} mi</span>}
+          <span className="pill text-xs font-semibold bg-[var(--surface-2,rgba(0,0,0,.05))]">{o.day ? o.day.slice(0, 3) : "Any"}</span>
+          {o.miles != null && <span className="text-xs text-[var(--muted)] num">{o.miles.toFixed(2)} mi</span>}
         </span>
       </button>
     );
@@ -101,9 +102,9 @@ export function ZonePicker({ options, onPick, house, placeholder = "Assign to zo
         <div ref={list} role="listbox" tabIndex={-1} onKeyDown={key} onMouseLeave={() => { setActive(-1); hoverZone(null); }}
           className="fixed z-[1000] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--text)] shadow-xl"
           style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxH }}>
-          {grouped && same > 0 && <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Same pickup day</div>}
+          {grouped && same > 0 && <div className="px-2.5 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Same pickup day</div>}
           {ordered.slice(0, same).map((o, i) => row(o, i))}
-          {grouped && ordered.length > same && <div className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Other pickup days (asks first)</div>}
+          {grouped && ordered.length > same && <div className="px-2.5 pb-1 pt-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Other pickup days (asks first)</div>}
           {ordered.slice(same).map((o, i) => row(o, same + i))}
           {!ordered.length && <p className="px-3 py-2 text-sm text-[var(--muted)]">No zones yet.</p>}
         </div>, document.body)}
@@ -120,7 +121,7 @@ export function PlaceCustomer({ clientId, options, house }: { clientId: number; 
     setErr(null);
     // Owner placing by hand: full or spread-out zones are fine (it just goes over 20). Only a different pickup day is blocked.
     let r = await moveClientZone(clientId, zoneId, true);
-    if (r.error && r.dayConflict && window.confirm(`${r.error}\n\nPut them in anyway? They'll be picked up on the zone's day with the rest of the run.`)) r = await moveClientZone(clientId, zoneId, "day");
+    if (r.error && r.dayConflict && (await ask(`${r.error}\n\nPut them in anyway? They'll be picked up on the zone's day with the rest of the run.`, { yes: "Put them in" }))) r = await moveClientZone(clientId, zoneId, "day");
     if (r.error) setErr(r.error); else router.refresh();
   });
   return (
@@ -325,7 +326,7 @@ export function MergeInto({ zone, target }: { zone: { id: number; name: string; 
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
       <button type="button" disabled={pending} className="text-left text-sm font-semibold text-[var(--accent-text)] disabled:opacity-50"
-        onClick={() => { if (window.confirm(`Merge ${zone.name} (${zone.n}) into ${target.name} (${target.n})? Its houses and crew move over and ${zone.name} goes away.`)) run(() => mergeZones(target.id, zone.id)); }}>
+        onClick={async () => { if (await ask(`Merge ${zone.name} (${zone.n}) into ${target.name} (${target.n})? Its houses and crew move over and ${zone.name} goes away.`, { yes: "Merge" })) run(() => mergeZones(target.id, zone.id)); }}>
         {pending ? "Merging…" : `Merge into ${target.name}`}
       </button>
       {err && <span className="text-xs text-red-600">{err}</span>}
