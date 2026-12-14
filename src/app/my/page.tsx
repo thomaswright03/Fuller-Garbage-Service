@@ -3,6 +3,7 @@ import Icon from "@/components/Icon";
 import { MyPasswordForm, MyPayButtons, MyStopAutopay } from "@/components/MyForms";
 import { requireCustomer, whenText } from "@/lib/customer";
 import { db } from "@/lib/db";
+import { purgeOldPhotos, STOP_PHOTO_HOURS } from "@/lib/photos";
 import { autopayOn, monthLabel, monthPaid, nextAutopayCharge, prettyDay, renewDate, stripeOn } from "@/lib/stripe";
 import { DAYS, money, todayISO } from "@/lib/util";
 import { customerLogout, setUpdates } from "./actions";
@@ -20,10 +21,11 @@ export default async function MyHome({ searchParams }: { searchParams: Promise<{
   const me = await requireCustomer();
   const { paid: paidFlag, card } = await searchParams;
   const sql = await db();
+  await purgeOldPhotos();
   const month = todayISO().slice(0, 7);
   const [paid, updates] = await Promise.all([
     monthPaid(me.id, month),
-    sql<Update[]>`select id, kind, status, skip_reason, created_at, (photo is not null) as has_photo, photo_at from services where client_id = ${me.id} order by created_at desc limit 40`,
+    sql<Update[]>`select id, kind, status, skip_reason, created_at, (photo is not null and coalesce(photo_at, created_at) > now() - make_interval(hours => ${STOP_PHOTO_HOURS})) as has_photo, photo_at from services where client_id = ${me.id} order by created_at desc limit 40`,
   ]);
   const latest = updates.find((u) => u.status === "done");
   const cards = stripeOn();

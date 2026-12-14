@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { UNPAID_RULE_FROM } from "./stops";
-import { TZ, daysBetween, todayISO } from "./util";
+import { TZ, cents, daysBetween, todayISO } from "./util";
 
 export type PayLine = {
   user_id: number;
@@ -111,7 +111,7 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
       zoneWeekly: zw,
       runs: runs(u.id),
       runList: runList.filter((r) => r.user_id === u.id),
-      earned: Math.round(earned * 100) / 100,
+      earned: cents(earned),
       paidOut: paid.find((x) => x.user_id === u.id)?.amt || 0,
     };
   });

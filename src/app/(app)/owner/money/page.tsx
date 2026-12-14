@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ownerSettings } from "@/lib/owner";
-import { money, todayISO } from "@/lib/util";
+import { cents, money, todayISO } from "@/lib/util";
 import Avatar from "@/components/Avatar";
 import FinanceHeader from "@/components/FinanceHeader";
 import { activeCount, costsFor } from "@/lib/finance";
@@ -103,7 +103,7 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
             <div key={o.id} className="card flex items-center gap-3">
               <Avatar name={o.name} src={o.avatar} className="h-12 w-12 bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold" />
               <div className="flex-1 min-w-0"><div className="font-semibold">{o.name}</div><div className="text-sm text-[var(--muted)]">{Math.round(pct(o) * 10) / 10}% owner</div></div>
-              <div className="text-2xl font-bold num text-[var(--accent-text)]">{money((profit * pct(o)) / 100)}</div>
+              <div className="text-2xl font-bold num text-[var(--accent-text)]">{money(cents((profit * pct(o)) / 100))}</div>
             </div>
           ))}
         </div>

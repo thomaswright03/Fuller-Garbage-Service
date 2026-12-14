@@ -232,7 +232,7 @@ export async function notifyStop(clientId: number, date: string, kind: "out" | "
       : [`We stopped by ${street} on ${when} but couldn't get to your cans${s.skip_reason && s.skip_reason !== "Other" ? `: ${s.skip_reason.toLowerCase()}` : ""}.`, kind === "out" ? "If you can, please roll them out yourself this time. Sorry about that." : "Sorry about that."];
     const mail = emailHtml({
       heading, lines,
-      photo: s.has_photo ? { url: `${appUrl()}/my/photo/${s.id}?k=${photoKey(s.id)}`, caption: `Photo taken ${whenText(s.photo_at ?? s.created_at)}` } : null,
+      photo: s.has_photo ? { url: `${appUrl()}/my/photo/${s.id}?k=${photoKey(s.id)}`, caption: `Photo taken ${whenText(s.photo_at ?? s.created_at)}. You can view it for 24 hours.` } : null,
       button: { label: "See your updates", url: `${appUrl()}/my` },
     });
     const ok = await sendEmail({ to: s.email, subject: `${heading} · ${when}`, ...mail, clientId, what: `Can update email to ${s.name} didn't send` });

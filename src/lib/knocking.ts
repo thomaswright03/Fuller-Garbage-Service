@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "./db";
-import { TZ, addDays, startOfMonth, startOfWeek, todayISO } from "./util";
+import { TZ, addDays, cents, sumMoney, startOfMonth, startOfWeek, todayISO } from "./util";
 
 /** A come-back house goes back to the shared pool this many days after its follow-up date. */
 export const RELEASE_DAYS = 3;
@@ -88,12 +88,12 @@ export async function royaltiesFor(userId: number, rate: number) {
   const today = todayISO();
   const rows: RoyaltyClient[] = clients.map((c) => {
     const months = monthsActive(c.start_date, c.status === "cancelled" ? c.ended_on || today : null, today);
-    return { ...c, months, earned: months * rate };
+    return { ...c, months, earned: cents(months * rate) };
   });
   const [p] = await sql<{ paid: number }[]>`select coalesce(sum(amount), 0)::float as paid from payouts where user_id = ${userId} and kind = 'royalty'`;
-  const earned = rows.reduce((a, r) => a + r.earned, 0);
+  const earned = sumMoney(rows.map((r) => r.earned));
   const active = rows.filter((r) => r.status === "active").length;
-  return { clients: rows, earned, paid: p.paid, owed: earned - p.paid, active, monthly: active * rate };
+  return { clients: rows, earned, paid: p.paid, owed: cents(earned - p.paid), active, monthly: cents(active * rate) };
 }
 
 

@@ -12,6 +12,7 @@ import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zon
 import { after } from "next/server";
 import { customerById, notifyStop, sendWelcome, sendMissedNotices } from "@/lib/customer";
 import { cancelAutopay, pauseAllAutopay } from "@/lib/stripe";
+import { purgeOldPhotos } from "@/lib/photos";
 import { recordFailure, resolveFailure } from "@/lib/failures";
 import { SWITCHES, setSwitch, type Switch } from "@/lib/switches";
 import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, todayISO } from "@/lib/util";
@@ -630,7 +631,7 @@ export async function markStop(clientId: number, date: string, kind: "out" | "in
   // It waits out the Undo window first, and sends nothing if the stop was undone or changed in the meantime.
   const stamp = new Date(row.created_at).toISOString();
   // First it catches up on any earlier stop whose email never went out.
-  after(async () => { await sendMissedNotices(); await new Promise((r) => setTimeout(r, NOTIFY_DELAY_MS)); await notifyStop(clientId, date, kind, stamp); });
+  after(async () => { await purgeOldPhotos(); await sendMissedNotices(); await new Promise((r) => setTimeout(r, NOTIFY_DELAY_MS)); await notifyStop(clientId, date, kind, stamp); });
   revalidatePath("/", "layout");
   return { ok: true, at: new Date(row.created_at).toISOString() };
 }
