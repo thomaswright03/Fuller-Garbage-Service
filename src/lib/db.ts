@@ -249,7 +249,7 @@ create table if not exists invites (
 alter table invites add column if not exists equity_pct numeric;
 update clients c set signed_by = l.knocked_by from leads l where c.signed_by is null and l.client_id = c.id and l.knocked_by is not null;
 update leads set owner_id = knocked_by where owner_id is null and status = 'come_back' and knocked_by is not null;
-update clients set monthly_price = 25 where monthly_price is distinct from 25;
+-- (An old line here reset every customer to $25 on each start; removed 2026-12-14 when the price became $30.)
 -- Business expenses the owners enter by hand (gas, bags, flyers...) (2026-12-14)
 create table if not exists expenses (
   id serial primary key,
@@ -276,6 +276,9 @@ alter table payouts add column if not exists earned numeric;
 -- Price went from $25 to $30 a month on 2026-12-14: move the saved setting once.
 update settings set value = '30' where key = 'monthly_price' and value = '25' and not exists (select 1 from settings where key = 'price_30_applied');
 insert into settings (key, value) values ('price_30_applied', '1') on conflict (key) do nothing;
+-- Customers signed up while the old reset was still running were saved at $25: move them to $30 once.
+update clients set monthly_price = 30 where monthly_price = 25 and not exists (select 1 from settings where key = 'clients_30_applied');
+insert into settings (key, value) values ('clients_30_applied', '1') on conflict (key) do nothing;
 update payouts set period_from = substring(note from '\\(period:(\\d{4}-\\d{2}-\\d{2})\\)')::date where period_from is null and note ~ '\\(period:\\d{4}-\\d{2}-\\d{2}\\)';
 -- Customer portal (2026-12-14): each customer signs in with the email or phone on their customers row.
 create table if not exists customer_accounts (
