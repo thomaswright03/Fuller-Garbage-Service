@@ -89,7 +89,7 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
             {g.items.map((it) => {
               const on = current === it;
               const inside = !!it.children && (on || it.children.includes(current!));
-              // Status page turns yellow while any zone has no can crew.
+              // Status page turns yellow while a run has nobody on it, or something is wrong right now.
               const warnN = it.href === "/owner/crew/status" ? unstaffed : it.href === "/owner/bottleneck" ? blocked : it.href === "/owner/zones" ? stragglers : 0;
               const warn = warnN > 0;
               return (
@@ -100,7 +100,7 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
                       {it.label}
                       <Icon name="chevronRight" size={14} className="ml-auto opacity-50" />
                     </a>
-                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""} ${warn ? "is-warn" : ""}`} title={warn ? (it.href === "/owner/bottleneck" ? `${blocked} things holding the business back` : it.href === "/owner/zones" ? `${stragglers} ${stragglers === 1 ? "house needs" : "houses need"} a zone` : `${unstaffed} to fix: zones with no can crew or houses with no zone`) : undefined}>
+                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""} ${warn ? "is-warn" : ""}`} title={warn ? (it.href === "/owner/bottleneck" ? `${blocked} things holding the business back` : it.href === "/owner/zones" ? `${stragglers} ${stragglers === 1 ? "house needs" : "houses need"} a zone` : `${unstaffed} to look at: runs with nobody on them, late runs, skips or open problems`) : undefined}>
                     <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
                     {it.label}
                     {warn && <span className={`ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-amber-950`}>{warnN}</span>}

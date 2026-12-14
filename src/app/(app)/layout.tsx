@@ -5,7 +5,8 @@ import Sidebar from "@/components/Sidebar";
 import CountUp from "@/components/CountUp";
 import { redirect } from "next/navigation";
 import { isOwnerView, portalSide, requireUser } from "@/lib/auth";
-import { stragglerCount, unstaffedZoneCount } from "@/lib/zones";
+import { stragglerCount } from "@/lib/zones";
+import { statusAlerts } from "@/lib/crewStatus";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +16,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const ownerView = me.role === "owner" && (await isOwnerView());
   // Owners use the owner portal; the knocker and crew portals are only for "Work as me".
   if (me.role === "owner" && portal !== "owner" && !ownerView) redirect("/to-owner");
-  // Status page warning: zones with no crew plus houses with no zone.
+  // Status page warning: runs with nobody on them in the next two weeks, plus what's wrong right now.
   const stragglers = portal === "owner" ? await stragglerCount() : 0;
-  const unstaffed = portal === "owner" ? (await unstaffedZoneCount()) + stragglers : 0;
+  const unstaffed = portal === "owner" ? (await statusAlerts(me)).total : 0;
   // Bottleneck warning: how many things are holding the business back.
   const blocked = portal === "owner" ? (await bottlenecks()).length : 0;
   return (

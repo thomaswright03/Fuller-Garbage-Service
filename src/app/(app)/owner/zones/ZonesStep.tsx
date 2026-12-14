@@ -60,7 +60,7 @@ export default async function ZonesStep({ step }: { step: 0 | 1 | 2 | 3 }) {
       .sort((a, b) => (a.miles ?? 99) - (b.miles ?? 99));
     return fits[0] && (fits[0].miles ?? 99) <= maxMiles * 2 ? fits[0] : null;
   };
-  // Assign crew: what each person is carrying. Every zone is two runs a week (cans out, cans back).
+  // Assign crew: what each person is carrying. Every zone is two runs a week (curb run, back-up run).
   const load = crew.map((u) => {
     const mine = cards.filter((c) => c.crewIds.includes(u.id));
     const houses = mine.reduce((a, c) => a + c.n, 0);
@@ -95,7 +95,7 @@ export default async function ZonesStep({ step }: { step: 0 | 1 | 2 | 3 }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="h1">{step === 0 ? "Zones" : `Zones · ${["Run zoning", "Stragglers & moves", "Assign crew"][step - 1]}`}</h1>
-          <p className="muted">A zone is one crew run on one pickup day: up to {cap} houses, cans out and cans back. A house is in one zone only.</p>
+          <p className="muted">A zone is one crew run on one pickup day: up to {cap} houses, a curb run and a back-up run. A house is in one zone only.</p>
         </div>
       </div>
 
@@ -273,7 +273,7 @@ export default async function ZonesStep({ step }: { step: 0 | 1 | 2 | 3 }) {
               {mergeTarget(c) && <MergeInto zone={{ id: c.z.id, name: c.z.name, n: c.n }} target={mergeTarget(c)!} />}
               <div><div className="text-xs font-semibold text-[var(--muted)] mb-1 flex items-center gap-2">Crew{c.crewIds.length === 0 && <span className="pill bg-amber-100 text-amber-800 text-[11px]">Nobody assigned</span>}</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
               {c.crewIds.length > 1 && <p className="text-xs font-medium text-amber-700">{c.crewIds.length} people on this zone. Either one can do a run, and each person who marks stops done on it is paid for that run. Keep one main person and use the other as backup.</p>}
-              <p className="text-xs text-[var(--muted)]">Crew pay: <b className="text-[var(--text)]">${runPay}</b> per run (cans out and cans back each). Change it in Settings.</p>
+              <p className="text-xs text-[var(--muted)]">Crew pay: <b className="text-[var(--text)]">${runPay}</b> per run (curb run and back-up run each). Change it in Settings.</p>
               <div className="flex items-center gap-4 text-sm">
                 <Link href={`/owner/crew/routes?zone=${c.z.id}`} className="font-semibold text-[var(--accent-text)]">Stop order</Link>
                 <ZoneEdit zone={{ id: c.z.id, rawName: c.z.rawName, color: c.z.color, n: c.n, crew: c.crewIds.length }} usedColors={usedColors} />

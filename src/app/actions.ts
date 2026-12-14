@@ -1110,3 +1110,27 @@ export async function deleteExpense(f: FormData) {
   await sql`delete from expenses where id = ${n(f, "id")}`;
   revalidatePath("/owner/money", "layout");
 }
+
+/**
+ * Status page: have someone else cover a whole run. Every stop on that zone's run that isn't done yet moves to
+ * them for that one day (userId null hands the run back to the zone's own crew).
+ */
+export async function coverRun(zoneId: number | null, date: string, kind: "out" | "in", userId: number | null): Promise<{ ok?: boolean; error?: string; moved?: number }> {
+  const me = await requireOwner();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (kind !== "out" && kind !== "in")) return { error: "That run is gone." };
+  const sql = await db();
+  if (userId) {
+    const [u] = await sql<{ id: number }[]>`select id from users where id = ${userId} and active and role in ('employee', 'owner')`;
+    if (!u) return { error: "That person isn't on the can crew." };
+  }
+  const { stopsFor } = await import("@/lib/stops");
+  const stops = (await stopsFor(date, kind, me)).filter((s) => (s.zone_id ?? null) === zoneId && s.status === "todo");
+  if (!stops.length) return { error: "Nothing left to cover on that run." };
+  const ids = stops.map((s) => s.id);
+  if (userId) await sql`insert into stop_assignments (client_id, service_date, kind, user_id, assigned_by)
+    select id, ${date}, ${kind}, ${userId}, ${me.id} from clients where id = any(${ids})
+    on conflict (client_id, service_date, kind) do update set user_id = excluded.user_id, assigned_by = excluded.assigned_by, created_at = now()`;
+  else await sql`delete from stop_assignments where client_id = any(${ids}) and service_date = ${date} and kind = ${kind}`;
+  revalidatePath("/", "layout");
+  return { ok: true, moved: ids.length };
+}
