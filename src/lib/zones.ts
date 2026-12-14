@@ -124,3 +124,10 @@ export async function stragglerCount(): Promise<number> {
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id is null and status <> 'cancelled' and lat is not null and coalesce(notes, '') not like 'demo-%' and coalesce(notes, '') <> 'zone-test'`;
   return n;
 }
+
+/** The general door-knocking boundary (thick line on Assign an area); knocking areas must sit inside it. */
+export async function knockBoundary(): Promise<[number, number][] | null> {
+  const sql = await db();
+  const [r] = await sql<{ value: string }[]>`select value from settings where key = 'knock_boundary'`;
+  try { const p = r ? JSON.parse(r.value) : null; return Array.isArray(p) && p.length >= 3 ? p : null; } catch { return null; }
+}

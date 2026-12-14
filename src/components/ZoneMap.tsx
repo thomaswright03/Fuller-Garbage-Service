@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
-import { deleteTurf, deleteZone, saveTurf, saveZone } from "@/app/actions";
+import { deleteKnockBoundary, deleteTurf, deleteZone, saveKnockBoundary, saveTurf, saveZone } from "@/app/actions";
+import { MIN_CORNERS, inPoly, polyInside } from "@/lib/geo";
 import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM, ZONE_PALETTE, drawKnockStreets } from "@/lib/util";
 
 type Zone = { id: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[]; clients: number };
@@ -11,9 +12,9 @@ type Emp = { id: number; name: string };
 const COLORS = ZONE_PALETTE.slice(0, 12).map(([, c]) => c);
 
 /** Service zones (mode "zone") or door knocking turf (mode "turf": no pay rate, assigned to knockers, knocks shown). */
-export default function ZoneMap({ zones, clients, leads, employees, mode = "zone", streets }: { zones: Zone[]; clients: Pin[]; leads: Pin[]; employees: Emp[]; mode?: "zone" | "turf"; streets?: { name: string; lines: [number, number][][] }[] }) {
+export default function ZoneMap({ zones, clients, leads, employees, mode = "zone", streets, boundary = null }: { zones: Zone[]; clients: Pin[]; leads: Pin[]; employees: Emp[]; mode?: "zone" | "turf"; streets?: { name: string; lines: [number, number][][] }[]; boundary?: [number, number][] | null }) {
   const turf = mode === "turf";
-  const word = turf ? "knocking zone" : "zone";
+  const word = turf ? "knocking area" : "zone";
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const LRef = useRef<typeof L | null>(null);
@@ -25,8 +26,18 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
   const [showLeads, setShowLeads] = useState(mode === "turf");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Turf map: "boundary" draws the general boundary (thick line); "area" draws a knocking area inside it.
+  const [kind, setKind] = useState<"area" | "boundary">("area");
+  const minCorners = turf ? MIN_CORNERS : 3;
   const drawingRef = useRef(false);
   drawingRef.current = drawing;
+  const clickRef = useRef<(p: [number, number]) => void>(() => {});
+  clickRef.current = (p) => {
+    if (turf && kind === "area" && boundary && !inPoly(p, boundary)) return setErr("Outside the general boundary. Tap inside the thick line.");
+    setErr("");
+    setPoints((x) => [...x, p]);
+  };
+  const outside = (z: Zone) => turf && !!boundary && z.polygon.length >= 3 && !polyInside(z.polygon, boundary);
 
   // init map
   useEffect(() => {
@@ -45,7 +56,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
       layers.current.leads = Lm.layerGroup();
       layers.current.draft = Lm.layerGroup().addTo(map);
       map.on("click", (e: L.LeafletMouseEvent) => {
-        if (drawingRef.current) setPoints((p) => [...p, [e.latlng.lat, e.latlng.lng]]);
+        if (drawingRef.current) clickRef.current([e.latlng.lat, e.latlng.lng]);
       });
       mapRef.current = map;
       // initial view
@@ -74,6 +85,11 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
     const zl = layers.current.zones!;
     zl.clearLayers();
     drawKnockStreets(Lm, zl, streets);
+    if (boundary && !(drawing && kind === "boundary")) {
+      // General boundary: a really thick, bold line (white halo so it reads on any tiles).
+      Lm.polygon(boundary, { color: "#ffffff", weight: 12, opacity: 0.9, fill: false, interactive: false }).addTo(zl);
+      Lm.polygon(boundary, { color: "#0f172a", weight: 7, opacity: 1, fillColor: "#0f172a", fillOpacity: 0.04, interactive: false }).addTo(zl);
+    }
     zones.forEach((z) => {
       if (z.polygon.length < 3 || editing?.id === z.id) return;
       const poly = Lm.polygon(z.polygon, { color: z.color, weight: 2, fillOpacity: 0.15 });
@@ -94,7 +110,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
         .bindPopup(`<b>${escapeHtml(c.name)}</b><br>${escapeHtml(c.address)}<br><a href="/clients/${c.id}">Open client →</a>`)
         .addTo(cl);
     });
-  }, [ready, zones, clients, editing?.id, streets]);
+  }, [ready, zones, clients, editing?.id, streets, boundary, drawing, kind]);
 
   // leads layer
   useEffect(() => {
@@ -112,6 +128,9 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
     else ll.remove();
   }, [ready, leads, showLeads]);
 
+  // While drawing, taps go to the map (a corner), not to dots or shapes under the finger.
+  useEffect(() => { el.current?.classList.toggle("map-drawing", drawing); }, [drawing]);
+
   // draft polygon
   useEffect(() => {
     const Lm = LRef.current;
@@ -120,28 +139,53 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
     dl.clearLayers();
     const pts = drawing ? points : editing?.polygon || [];
     if (!drawing && !editing) return;
-    const color = editing?.color || "#16a34a";
-    if (pts.length >= 2) Lm.polygon(pts, { color, weight: 3, dashArray: drawing ? "6 6" : undefined, fillOpacity: 0.2 }).addTo(dl);
+    const thick = drawing && kind === "boundary";
+    const color = thick ? "#0f172a" : editing?.color || "#16a34a";
+    if (pts.length >= 2) Lm.polygon(pts, { color, weight: thick ? 7 : 3, dashArray: drawing ? "6 6" : undefined, fillOpacity: thick ? 0.04 : 0.2 }).addTo(dl);
     pts.forEach((p) => Lm.circleMarker(p, { radius: 6, color, fillColor: "#fff", fillOpacity: 1, weight: 3 }).addTo(dl));
-  }, [ready, points, drawing, editing]);
+  }, [ready, points, drawing, editing, kind]);
 
+  function startBoundary() {
+    setKind("boundary");
+    setEditing(null);
+    setPoints(boundary ? [...boundary] : []);
+    setDrawing(true);
+    setErr("");
+  }
+  async function removeBoundary() {
+    if (!window.confirm("Delete the general boundary? Knocking areas stay, but you can't draw new ones until you draw a boundary again.")) return;
+    setBusy(true);
+    await deleteKnockBoundary();
+    setBusy(false);
+  }
   function startNew() {
+    setKind("area");
     setEditing({ name: "", color: COLORS[zones.length % COLORS.length], flat_rate: 0, employees: [], polygon: [] });
     setPoints([]);
     setDrawing(true);
     setErr("");
   }
   function redraw() {
+    setKind("area");
     setPoints([]);
     setDrawing(true);
   }
-  function finishDrawing() {
-    if (points.length < 3) return setErr("Tap at least 3 corners on the map.");
+  async function finishDrawing() {
+    if (points.length < minCorners) return setErr(`Tap at least ${minCorners} corners on the map (${points.length} so far).`);
+    if (turf && kind === "boundary") {
+      setBusy(true);
+      const r = await saveKnockBoundary(points);
+      setBusy(false);
+      if (r.error) return setErr(r.error);
+      return cancel();
+    }
+    if (turf && boundary && !polyInside(points, boundary)) return setErr("Outside the general boundary: a side of this area crosses the thick line. Undo and move the corners inside.");
     setEditing((e) => ({ ...e, polygon: points }));
     setDrawing(false);
     setErr("");
   }
   function cancel() {
+    setKind("area");
     setDrawing(false);
     setPoints([]);
     setEditing(null);
@@ -165,7 +209,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
   }
   async function remove() {
     if (!editing?.id) return;
-    if (!window.confirm(turf ? `Delete knocking zone "${editing.name}"?` : `Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
+    if (!window.confirm(turf ? `Delete knocking area "${editing.name}"?` : `Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
     setBusy(true);
     await (turf ? deleteTurf : deleteZone)(editing.id);
     setBusy(false);
@@ -186,20 +230,29 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
 
       {drawing && (
           <div className="card space-y-2 border-green-600">
-            <p className="text-sm font-medium">Tap the map to drop each corner of the {word} ({points.length} so far).</p>
+            <p className="text-sm font-medium">{turf && kind === "boundary" ? "General boundary: tap" : "Tap"} the map to drop each corner of the {turf && kind === "boundary" ? "boundary" : word} (<b className={points.length >= minCorners ? "text-[var(--accent-text)]" : "text-amber-600"}>{points.length}</b> of at least {minCorners}).{turf && kind === "area" && boundary ? " Stay inside the thick line." : ""}</p>
             <div className="flex gap-2">
               <button className="btn-secondary flex-1 py-2" onClick={() => setPoints((p) => p.slice(0, -1))} disabled={!points.length}>Undo</button>
               <button className="btn-secondary flex-1 py-2" onClick={cancel}>Cancel</button>
-              <button className="btn-primary flex-1 py-2" onClick={finishDrawing}>Done</button>
+              <button className="btn-primary flex-1 py-2" onClick={finishDrawing} disabled={busy}>{busy ? "Saving…" : turf && kind === "boundary" ? "Save boundary" : "Done"}</button>
             </div>
             {err && <p className="text-red-700 text-sm">{err}</p>}
           </div>
         )}
 
       {!drawing && !editing && (
-        <div className="flex gap-2">
-          <button onClick={startNew} className="btn-primary flex-1">+ Draw a {word}</button>
-          <button onClick={() => setShowLeads((s) => !s)} className="btn-secondary flex-1">{showLeads ? "Hide" : "Show"} door knocks</button>
+        <div className="space-y-2">
+          {turf && (
+            <div className="flex flex-wrap gap-2">
+              <button onClick={startBoundary} className={`${boundary ? "btn-secondary" : "btn-primary"} flex-1`}><span className="mr-1.5 inline-block h-1.5 w-5 rounded-full bg-[#0f172a] align-middle ring-2 ring-white" />{boundary ? "Redraw general boundary" : "Draw general boundary"}</button>
+              {boundary && <button onClick={removeBoundary} disabled={busy} className="btn-secondary">Delete boundary</button>}
+            </div>
+          )}
+          {turf && !boundary && <p className="rounded-xl bg-amber-400/20 px-3 py-2 text-sm font-medium">Draw the general boundary first (the thick line around where you knock). Knocking areas go inside it.</p>}
+          <div className="flex gap-2">
+            <button onClick={startNew} disabled={turf && !boundary} className="btn-primary flex-1 disabled:opacity-50">+ Draw a {turf ? "knocking area" : word}</button>
+            <button onClick={() => setShowLeads((s) => !s)} className="btn-secondary flex-1">{showLeads ? "Hide" : "Show"} door knocks</button>
+          </div>
         </div>
       )}
 
@@ -207,7 +260,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
         <div className="card space-y-3">
           <h2 className="h2">{editing.id ? `Edit ${word}` : `New ${word}`}</h2>
           <div>
-            <label className="label">{turf ? "Knocking zone name" : "Zone name"}</label>
+            <label className="label">{turf ? "Knocking area name" : "Zone name"}</label>
             <input className="input" value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Maple Ridge" />
           </div>
           <div>
@@ -255,13 +308,13 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
 
       {!drawing && !editing && (
         <div className="card">
-          <h2 className="h2">{turf ? "Knocking zones" : "Zones"}</h2>
+          <h2 className="h2">{turf ? "Knocking areas" : "Zones"}</h2>
           {zones.length === 0 && <p className="muted mt-1">No {word}s yet. Tap &quot;Draw a {word}&quot;, then tap the corners of a neighborhood.</p>}
           <ul className="divide-y mt-1">
             {zones.map((z) => (
               <li key={z.id}>
                 <button className="w-full flex justify-between items-center py-3 text-left" onClick={() => { setEditing({ ...z }); mapRef.current?.fitBounds(LRef.current!.latLngBounds(z.polygon), { padding: [30, 30] }); }}>
-                  <span className="flex items-center gap-2"><span className="h-4 w-4 rounded-full" style={{ background: z.color }} />{z.name}</span>
+                  <span className="flex items-center gap-2"><span className="h-4 w-4 rounded-full" style={{ background: z.color }} />{z.name}{outside(z) && <span title="Outside the general boundary" className="grid h-5 w-5 place-items-center rounded-full bg-amber-400 text-xs font-black text-amber-950">!</span>}{outside(z) && <span className="text-xs font-medium text-amber-600">outside boundary</span>}</span>
                   <span className="muted">{turf ? "" : `${z.clients} clients • `}{employees.filter((e) => z.employees.includes(e.id)).map((e) => e.name.split(" ")[0]).join(", ") || "nobody assigned"}</span>
                 </button>
               </li>

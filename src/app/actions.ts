@@ -1,11 +1,12 @@
 "use server";
 
+import { MIN_CORNERS, polyInside, type LL } from "@/lib/geo";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { currentUser, endSession, isOwnerSide, portalPaths, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
-import { canMoveInto, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules } from "@/lib/zones";
+import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules } from "@/lib/zones";
 import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, todayISO } from "@/lib/util";
 
 /** Most pins a door knocker can delete in one business day. Owners have no limit. */
@@ -594,7 +595,10 @@ export async function saveTurf(payload: { id?: number; name: string; color: stri
   await requireOwner();
   const sql = await db();
   if (!payload.name?.trim()) return { error: "Give the turf a name." };
-  if (!Array.isArray(payload.polygon) || payload.polygon.length < 3) return { error: "A turf needs at least 3 corners." };
+  if (!Array.isArray(payload.polygon) || payload.polygon.length < MIN_CORNERS) return { error: `A knocking area needs at least ${MIN_CORNERS} corners.` };
+  const boundary = await knockBoundary();
+  if (!boundary) return { error: "Draw the general boundary first." };
+  if (!polyInside(payload.polygon, boundary)) return { error: "That area goes outside the general boundary. Keep every corner and side inside the thick line." };
   const row = { name: payload.name.trim(), color: payload.color || "#2563eb", polygon: sql.json(payload.polygon) };
   let id = payload.id;
   if (id) await sql`update turfs set ${sql(row)} where id=${id}`;
@@ -603,6 +607,24 @@ export async function saveTurf(payload: { id?: number; name: string; color: stri
   for (const uid of payload.employees || []) await sql`insert into knocker_turfs (user_id, turf_id) values (${uid}, ${id!})`;
   revalidatePath("/", "layout");
   return { ok: true, id };
+}
+
+/** Save the general door-knocking boundary (areas already outside it get a "!" on the map, not deleted). */
+export async function saveKnockBoundary(polygon: LL[]): Promise<{ ok?: boolean; error?: string }> {
+  await requireOwner();
+  const sql = await db();
+  if (!Array.isArray(polygon) || polygon.length < MIN_CORNERS) return { error: `The boundary needs at least ${MIN_CORNERS} corners.` };
+  await sql`insert into settings (key, value) values ('knock_boundary', ${JSON.stringify(polygon)}) on conflict (key) do update set value = excluded.value`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function deleteKnockBoundary(): Promise<{ ok?: boolean }> {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from settings where key = 'knock_boundary'`;
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function deleteTurf(id: number) {

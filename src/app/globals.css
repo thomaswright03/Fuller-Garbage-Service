@@ -424,3 +424,6 @@ html[data-theme="dark"] .crew-new-chip { color: #7dd3fc; }
 .zone-dim .leaflet-tooltip.zone-label:not(.zone-hot) { opacity: .25; }
 @keyframes house-pulse { 0%, 100% { stroke-width: 3; stroke-opacity: 1; } 50% { stroke-width: 9; stroke-opacity: .35; } }
 .house-pulse { animation: house-pulse 1.2s ease-in-out infinite; }
+
+/* Drawing on a map: every tap drops a corner, so markers and shapes ignore it. */
+.map-drawing .leaflet-interactive { pointer-events: none !important; }

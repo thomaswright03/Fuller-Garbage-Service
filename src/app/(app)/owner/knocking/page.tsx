@@ -4,7 +4,7 @@ import { LEAD_STATUS, TZ, addDays, todayISO } from "@/lib/util";
 import PinsMap from "@/components/PinsMap";
 import { knockStreets } from "@/lib/knockStreets";
 import Link from "next/link";
-import ZoneMap from "@/components/ZoneMap";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -25,24 +25,7 @@ export default async function KnockingMap({ searchParams }: { searchParams: Prom
       and (${sp.who || ""} = '' or l.knocked_by::text = ${sp.who || ""})
       and (${sp.status || ""} = '' or l.status = ${sp.status || ""})
     order by l.created_at desc limit 5000`;
-  if (sp.draw) {
-    // Knocking zones: draw an area, name it, pick the door knocker. They see it outlined on their Knock map.
-    const turfs = await sql`
-      select t.id, t.name, t.color, 0 as flat_rate, t.polygon, 0 as clients,
-        coalesce((select array_agg(user_id) from knocker_turfs where turf_id = t.id), '{}') as employees
-      from turfs t order by t.name`;
-    const clients = await sql`select c.id, c.name, c.address, c.lat, c.lng, '#111827' as zone_color from clients c where c.lat is not null and c.status <> 'cancelled'`;
-    const knockers = await sql`select id, name from users where active and role in ('knocker', 'owner') order by role desc, name`;
-    return (
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><h1 className="h1">Knocking zones</h1><p className="muted">Draw an area, name it and pick the door knocker. They see it outlined on their Knock map, so two people don&apos;t hit the same street. Yellow streets are the knock streets.</p></div>
-          <Link href="/owner/knocking" className="btn-secondary py-2">Back to pins</Link>
-        </div>
-        <ZoneMap mode="turf" zones={turfs as never} clients={clients as never} leads={pins.map((p) => ({ ...p, name: "" })) as never} employees={knockers as never} streets={await knockStreets()} />
-      </div>
-    );
-  }
+  if (sp.draw) redirect("/owner/knocking/areas");
   const turfs = await sql<{ id: number; name: string; color: string; polygon: [number, number][] }[]>`
     select t.id, t.name || coalesce(' · ' || (select string_agg(split_part(u.name, ' ', 1), ', ') from knocker_turfs k join users u on u.id = k.user_id where k.turf_id = t.id), ' · nobody') as name, t.color, t.polygon
     from turfs t`;
@@ -52,7 +35,7 @@ export default async function KnockingMap({ searchParams }: { searchParams: Prom
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="h1">Door knocking map</h1><p className="muted">Every door your knockers have marked. Tap a pin for who and when. Outlined areas are knocking zones.</p></div>
-        <Link href="/owner/knocking?draw=1" className="btn-primary py-2">Draw knocking zone</Link>
+        <Link href="/owner/knocking/areas" className="btn-primary py-2">Assign an area</Link>
       </div>
       <form className="card p-3 flex flex-wrap items-center gap-2">
         <select name="who" defaultValue={sp.who || ""} className={sel} aria-label="Knocker"><option value="">All knockers</option>{knockers.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>
