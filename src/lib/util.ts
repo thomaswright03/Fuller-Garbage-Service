@@ -217,3 +217,23 @@ export function drawKnockStreets(Lm: typeof import("leaflet"), target: import("l
     Lm.polyline(l, { color: "#facc15", weight: 9, opacity: 0.55, lineCap: "round", interactive: true }).bindTooltip(s.name.replace(/[&<>"']/g, ""), { sticky: true }).addTo(target);
   }));
 }
+
+/** Zone colors with plain names, so zones can be told apart in lists: "(Teal) Calle del Norte…". No red: red means "needs a zone". */
+export const ZONE_PALETTE: [string, string][] = [
+  ["Blue", "#2563eb"], ["Purple", "#9333ea"], ["Orange", "#ea580c"], ["Teal", "#0d9488"], ["Pink", "#db2777"], ["Lime", "#65a30d"],
+  ["Cyan", "#0891b2"], ["Brown", "#b45309"], ["Indigo", "#4f46e5"], ["Gold", "#a16207"], ["Magenta", "#be185d"], ["Pine", "#0f766e"],
+  ["Sky", "#0ea5e9"], ["Green", "#16a34a"], ["Navy", "#1e3a8a"], ["Violet", "#7c3aed"], ["Olive", "#4d7c0f"], ["Gray", "#6b7280"],
+  ["Coral", "#f97316"], ["Plum", "#86198f"], ["Mint", "#10b981"], ["Slate", "#334155"], ["Tan", "#a8956b"], ["Black", "#111827"],
+];
+
+/** Plain name for a zone color: exact palette match, else the nearest one. */
+export function colorName(hex: string | null | undefined): string {
+  const h = (hex || "").toLowerCase();
+  const hit = ZONE_PALETTE.find(([, c]) => c === h);
+  if (hit) return hit[0];
+  const rgb = (x: string) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) || 0);
+  const [r, g, b] = rgb(h);
+  let best = ZONE_PALETTE[0][0], d = Infinity;
+  for (const [n, c] of ZONE_PALETTE) { const [r2, g2, b2] = rgb(c); const e = (r - r2) ** 2 + (g - g2) ** 2 + (b - b2) ** 2; if (e < d) { d = e; best = n; } }
+  return best;
+}

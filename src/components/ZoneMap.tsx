@@ -2,13 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
 import { deleteTurf, deleteZone, saveTurf, saveZone } from "@/app/actions";
-import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM, drawKnockStreets } from "@/lib/util";
+import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM, ZONE_PALETTE, drawKnockStreets } from "@/lib/util";
 
 type Zone = { id: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[]; clients: number };
 type Pin = { id: number; name: string; address: string; lat: number; lng: number; zone_color: string | null; status?: string };
 type Emp = { id: number; name: string };
 
-const COLORS = ["#16a34a", "#2563eb", "#dc2626", "#9333ea", "#ea580c", "#0891b2", "#db2777", "#65a30d", "#ca8a04", "#475569"];
+const COLORS = ZONE_PALETTE.slice(0, 12).map(([, c]) => c);
 
 /** Service zones (mode "zone") or door knocking turf (mode "turf": no pay rate, assigned to knockers, knocks shown). */
 export default function ZoneMap({ zones, clients, leads, employees, mode = "zone", streets }: { zones: Zone[]; clients: Pin[]; leads: Pin[]; employees: Emp[]; mode?: "zone" | "turf"; streets?: { name: string; lines: [number, number][][] }[] }) {

@@ -2,6 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "./Icon";
+import { colorName } from "@/lib/util";
 import ZonesOverviewMap from "./ZonesOverviewMap";
 import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, type Method, type Preview } from "@/app/zoneTest";
 
@@ -38,7 +39,7 @@ export default function ZoneTestPanel({ real = false, cap, maxMiles, testCount, 
   const act = (fn: () => Promise<{ ok?: string; error?: string }>, after?: () => void) =>
     start(async () => { setMsg(null); const r = await fn(); setMsg(r); if (!r.error) { after?.(); router.refresh(); } });
 
-  const mapZones = useMemo(() => (preview?.zones || []).map((z, i) => ({ id: -1 - i, name: z.name, color: z.color, polygon: z.polygon, label: `${z.name} · ${z.day.slice(0, 3)} ${z.n}/${rules.cap}`, title: `${z.name} · ${z.day} · ${z.span} mi end to end`, day: z.day, lines: z.lines })), [preview, rules.cap]);
+  const mapZones = useMemo(() => (preview?.zones || []).map((z, i) => ({ id: -1 - i, name: z.name, color: z.color, polygon: z.polygon, label: `(${colorName(z.color)}) ${z.name} · ${z.day.slice(0, 3)} ${z.n}/${rules.cap}`, title: `(${colorName(z.color)}) ${z.name} · ${z.day} · ${z.span} mi end to end`, day: z.day, lines: z.lines })), [preview, rules.cap]);
   const mapPins = useMemo(() => [
     ...(preview?.zones || []).flatMap((z) => z.pins.map(([lat, lng]) => ({ lat, lng, color: z.color, title: z.name, day: z.day }))),
     ...(preview?.needPins || []).map((p) => ({ lat: p.lat, lng: p.lng, color: "#dc2626", title: `Needs a zone: ${p.reason}` })),
@@ -142,7 +143,7 @@ export default function ZoneTestPanel({ real = false, cap, maxMiles, testCount, 
             <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3">Zone (street · house numbers)</th><th className="pr-3">Day</th><th className="pr-3">Houses</th><th className="pr-3">End to end</th><th>Streets</th></tr></thead>
             <tbody>{preview.zones.map((z) => (
               <tr key={z.name} className="border-t border-[var(--border)]">
-                <td className="py-1.5 pr-3 font-medium"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: z.color }} />{z.name}</td>
+                <td className="py-1.5 pr-3 font-medium"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: z.color }} />({colorName(z.color)}) {z.name}</td>
                 <td className="pr-3">{z.day.slice(0, 3)}</td>
                 <td className="pr-3 num">{z.n >= rules.cap ? <span className="pill bg-emerald-100 text-emerald-800 text-xs font-semibold">{z.n}/{rules.cap}</span> : <span className="pill bg-amber-100 text-amber-800 text-xs font-semibold">{z.n}/{rules.cap} leftover</span>}</td>
                 <td className="pr-3 num">{z.span} mi{z.span > rules.maxMiles && <span className="ml-1.5 pill bg-red-100 text-red-700 text-[11px]">over {rules.maxMiles}</span>}</td>

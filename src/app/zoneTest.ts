@@ -5,7 +5,7 @@ import path from "node:path";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { planZones, type FixedZone, type PlanPoint, type PlanResult } from "@/lib/zonePlan";
-import { distKm, SERVICE_CENTER, type LatLng } from "@/lib/util";
+import { distKm, SERVICE_CENTER, ZONE_PALETTE, type LatLng } from "@/lib/util";
 import { allHouses, housesOn, houseCounts, knockStreetNames } from "@/lib/knockStreets";
 import { cityTrashDay } from "@/lib/cityDays";
 import barriersFile from "@/data/arcadia-barriers.json";
@@ -16,7 +16,13 @@ const TEST_TAGS = ["zone-test", "demo-zoning"];
 /** Pretend door-knocking customers from the demo seeds. Only removed when the owner ticks the box. */
 const DEMO_TAGS = ["demo-leaderboard", "demo-seed"];
 // Distinct colors so neighboring zones are easy to tell apart. No red: red means "needs a zone".
-const COLORS = ["#2563eb", "#9333ea", "#ea580c", "#0d9488", "#db2777", "#65a30d", "#0891b2", "#b45309", "#4f46e5", "#a16207", "#be185d", "#0f766e"];
+/** Palette colors no other zone uses yet (zones about to be replaced don't count), so every zone has its own color name. */
+async function freeColors(replacing: number[]): Promise<string[]> {
+  const sql = await db();
+  const used = new Set((await sql<{ color: string }[]>`select lower(color) as color from zones where not (id = any(${replacing}))`).map((r) => r.color));
+  const free = ZONE_PALETTE.map(([, c]) => c).filter((c) => !used.has(c));
+  return free.length ? free : ZONE_PALETTE.map(([, c]) => c);
+}
 
 export type TestParams = { cap: number; maxMiles: number; minSize: number; includeReal: boolean; fill?: boolean; /** Real run: every customer without a zone, saved as permanent zones. */ real?: boolean };
 export type Preview = {
@@ -135,6 +141,7 @@ export async function previewZoning(params: TestParams, method: Method = "street
   let built;
   try { built = await buildPlan(p, method); } catch (e) { return { zones: [], joins: [], needs: [], needPins: [], considered: 0, method, runs: [], unplaced: [], seconds: 0, error: (e as Error).message }; }
   const { plan, byId } = built;
+  const COLORS = await freeColors(built.testZoneIds);
   const reasons: Record<string, number> = {};
   for (const n of plan.needs) reasons[n.reason] = (reasons[n.reason] || 0) + 1;
   return {
@@ -154,6 +161,7 @@ export async function applyZoning(params: TestParams, preview?: { runs: number[]
   await requireOwner();
   const p = norm(params);
   const { plan, testZoneIds } = await buildPlan(p, "street", preview?.runs, preview?.unplaced);
+  const COLORS = await freeColors(testZoneIds);
   // A previewed plan (OR-Tools) is checked against the rules again before it's saved.
   const bad = plan.zones.find((z) => z.ids.length > p.cap || (!p.fill && z.span > p.maxMiles + 0.005));
   if (bad) return { error: `${bad.name} breaks the rules (${bad.ids.length} houses, ${bad.span} mi). Run zoning again.` };

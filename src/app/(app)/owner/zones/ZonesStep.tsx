@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { miles, spanMiles, zoneRules } from "@/lib/zones";
-import { streetOrder, type LatLng } from "@/lib/util";
+import { colorName, streetOrder, type LatLng } from "@/lib/util";
 import Icon from "@/components/Icon";
 import ZonesOverviewMap from "@/components/ZonesOverviewMap";
 import { MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } from "@/components/ZoneTools";
@@ -20,7 +20,8 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
   const sql = await db();
   const { cap, maxMiles } = await zoneRules();
   const runPay = (await ownerSettings()).zone_run_pay;
-  const zones = await sql<Zone[]>`select id, name, color, polygon, pickup_day, lines from zones order by name`;
+  // Every zone is listed with its map color first, e.g. "(Teal) Calle del Norte 5103–5330".
+  const zones = (await sql<Zone[]>`select id, name, color, polygon, pickup_day, lines from zones order by name`).map((z) => ({ ...z, name: `(${colorName(z.color)}) ${z.name}` }));
   const clients = await sql<C[]>`select id, name, address, lat, lng, cans, garbage_day, zone_id from clients where status <> 'cancelled' order by coalesce(start_date, created_at::date) desc, id desc`;
   const crew = await sql<{ id: number; name: string }[]>`select id, name from users where active and role = 'employee' order by name`;
   const links = await sql<{ zone_id: number; user_id: number }[]>`select zone_id, user_id from employee_zones`;
@@ -58,7 +59,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
   const lite = cards.map((c) => ({ id: c.z.id, name: c.z.name, n: c.n, pickup_day: c.z.pickup_day || c.days[0] || null }));
   const short = (d: string | null) => (d ? d.slice(0, 3) : "any day");
   // Map labels stay short, e.g. "B5 · Tue 6/20" or "Tue-3 · 6/20".
-  const code = (name: string) => { const n = name.replace(/\s*\(demo\)\s*/i, "").replace(/^Arcadia /, ""); return n.length > 14 ? `${n.slice(0, 13)}…` : n; };
+  const code = (name: string) => { const n = name.replace(/\s*\(demo\)\s*/i, "").replace(/^Arcadia /, ""); return n.length > 22 ? `${n.slice(0, 21)}…` : n; };
   const label = (name: string, day: string | null, n: number) => { const d = short(day); return `${code(name)} · ${name.includes(d) ? "" : `${d} `}${n}/${cap}`; };
   const counts = (await sql<{ test: number; demo: number }[]>`select count(*) filter (where notes in ('zone-test', 'demo-zoning'))::int as test, count(*) filter (where notes in ('demo-leaderboard', 'demo-seed'))::int as demo from clients`)[0];
   const unzonedReal = (await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id is null and status <> 'cancelled' and lat is not null and coalesce(notes, '') not like 'demo-%' and coalesce(notes, '') <> 'zone-test'`)[0].n;
