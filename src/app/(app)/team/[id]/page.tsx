@@ -7,6 +7,7 @@ import { payroll } from "@/lib/pay";
 import { royaltiesFor, statsPeriods } from "@/lib/knocking";
 import { money, prettyDate, startOfMonth, startOfWeek, todayISO } from "@/lib/util";
 import EmployeeForm from "@/components/EmployeeForm";
+import EmployeeHistory from "@/components/EmployeeHistory";
 import { addPayout, setEmployeeActive } from "../../../actions";
 
 export default async function EmployeePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
@@ -30,8 +31,8 @@ export default async function EmployeePage({ params, searchParams }: { params: P
 
   return (
     <div className="space-y-4">
-      <Link href={(await isOwnerSide()) ? "/owner/people" : "/team"} className="back-link"><Icon name="arrowLeft" size={15} />{(await isOwnerSide()) ? "People" : "Team"}</Link>
-      <h1 className="h1">{u.name}</h1>
+      <Link href={(await isOwnerSide()) ? "/owner/people" : "/team"} className="back-link"><Icon name="arrowLeft" size={15} />{(await isOwnerSide()) ? "Employees" : "Team"}</Link>
+      {(await isOwnerSide()) ? <EmployeeHistory userId={u.id} /> : <h1 className="h1">{u.name}</h1>}
       {saved && <div className="animate-slide-down rounded-xl border border-green-200 bg-green-50 text-green-800 px-4 py-3 text-sm font-medium">Saved</div>}
 
       {knocks && knocks.all.doors > 0 && (
@@ -74,6 +75,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
         </div>
       )}
 
+      {(await isOwnerSide()) && <h2 className="h2 pt-2">Edit their info and pay</h2>}
       <EmployeeForm emp={u as never} zones={zones} isSelf={u.id === me.id} />
 
       {u.id !== me.id && (
