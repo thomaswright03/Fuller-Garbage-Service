@@ -143,6 +143,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   const me = await requireUser();
   const sql = await db();
   const status = s(f, "status");
+  if (s(f, "email") && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(s(f, "email")!)) return { error: "That email doesn't look right. Use a full address like name@email.com, or leave it blank." };
   let address = s(f, "address");
   // Map pins are saved by coordinates only; just a new client needs a real address.
   const pinLat = n(f, "lat"), pinLng = n(f, "lng");
@@ -262,6 +263,7 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   if (id && !(await editUnlocked(me.id))) return { error: PIN_NEEDED };
   const name = s(f, "name"), address = s(f, "address");
   if (!name || !address) return { error: "Name and address are required." };
+  if (s(f, "email") && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(s(f, "email")!)) return { error: "That email doesn't look right. Use a full address like name@email.com, or leave it blank." };
   const photo = cansPhoto(f);
   if (!photo.ok) return { error: photo.error };
   if (!id && !photo.url) return { error: CANS_PHOTO_NEEDED };

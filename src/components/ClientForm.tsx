@@ -1,6 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import AddressField from "./AddressField";
+import { EmailInput, PhoneInput } from "./ContactInputs";
 import ClientFields from "./ClientFields";
 import { saveClient } from "@/app/actions";
 
@@ -38,15 +39,15 @@ export default function ClientForm({ client, today, defaultPrice, returnTo, phot
           <label className="label">Name (first and last)</label>
           <input name="name" className="input" required defaultValue={client.name || ""} autoComplete="off" />
         </div>
-        <AddressField defaultAddress={client.address || ""} defaultLat={client.lat} defaultLng={client.lng} />
+        <AddressField full defaultAddress={client.address || ""} defaultLat={client.lat} defaultLng={client.lng} />
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Phone</label>
-            <input name="phone" type="tel" className="input" defaultValue={client.phone || ""} autoComplete="off" required={!client.id} />
+            <PhoneInput defaultValue={client.phone} required={!client.id} />
           </div>
           <div>
             <label className="label">Email</label>
-            <input name="email" type="email" className="input" defaultValue={client.email || ""} autoComplete="off" />
+            <EmailInput defaultValue={client.email} />
           </div>
         </div>
       </div>

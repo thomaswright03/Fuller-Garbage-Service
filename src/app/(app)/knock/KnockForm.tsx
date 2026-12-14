@@ -2,6 +2,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AddressField from "@/components/AddressField";
+import { EmailInput, PhoneInput } from "@/components/ContactInputs";
 import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import ClientFields from "@/components/ClientFields";
 import Toast from "@/components/Toast";
@@ -247,7 +248,7 @@ export default function KnockForm({
               <button type="button" className="muted underline" onClick={() => { setPicked(null); setStatus(""); }}>Cancel</button>
             </div>
             {status === "client" ? (
-              <AddressField key={picked.join(",")} defaultLat={picked[0]} defaultLng={picked[1]} />
+              <AddressField full key={picked.join(",")} defaultLat={picked[0]} defaultLng={picked[1]} />
             ) : (
               <>
                 <input type="hidden" name="lat" value={picked[0]} />
@@ -256,7 +257,7 @@ export default function KnockForm({
             )}
           </>
         ) : (
-          <AddressField defaultAddress={lead?.address} defaultLat={lead?.lat} defaultLng={lead?.lng} autoLocate={!lead?.id && !knocks} />
+          <AddressField full={status === "client"} defaultAddress={lead?.address} defaultLat={lead?.lat} defaultLng={lead?.lng} autoLocate={!lead?.id && !knocks} />
         )}
         <div className={mapMode ? "hidden" : ""}>
           <span className="label">What happened?</span>
@@ -305,11 +306,11 @@ export default function KnockForm({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Phone</label>
-            <input name="phone" type="tel" className="input" defaultValue={lead?.phone || ""} autoComplete="off" required={status === "client"} />
+            <PhoneInput defaultValue={lead?.phone} required={status === "client"} />
           </div>
           <div>
             <label className="label">Email</label>
-            <input name="email" type="email" className="input" defaultValue={lead?.email || ""} autoComplete="off" />
+            <EmailInput defaultValue={lead?.email} />
           </div>
         </div>
         </div>
