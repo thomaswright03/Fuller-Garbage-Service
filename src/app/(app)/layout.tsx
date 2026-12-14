@@ -1,3 +1,4 @@
+import UndoToasts from "@/components/UndoToasts";
 import { bottlenecks } from "@/lib/bottleneck";
 import Nav from "@/components/Nav";
 import Sidebar from "@/components/Sidebar";
@@ -23,6 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <Nav role={me.role} payType={me.pay_type} portal={portal} ownerView={ownerView} unstaffed={unstaffed} />
       <CountUp />
+      {portal === "owner" && <UndoToasts />}
     </>
   );
 }

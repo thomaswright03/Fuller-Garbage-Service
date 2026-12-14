@@ -1,10 +1,10 @@
+import MarkPaidForm from "@/components/MarkPaidForm";
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { knockPlan, payroll } from "@/lib/pay";
 import { ownerSettings } from "@/lib/owner";
 import { TZ, money, prettyDate, todayISO } from "@/lib/util";
-import { addPayout } from "@/app/actions";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
 
@@ -201,14 +201,7 @@ function PayCard({ id, name, avatar, method, handle, badge, rate, earned, paid, 
       </div>
       {children}
       {owed > 0 && (
-        <form action={addPayout} className="flex gap-2">
-          <input type="hidden" name="user_id" value={id} />
-          <input type="hidden" name="kind" value={kind} />
-          <input type="hidden" name="note" value={note} />
-          <input type="hidden" name="paid_on" value={todayISO()} />
-          <input name="amount" inputMode="decimal" aria-label="Amount paid" className="input py-2" defaultValue={owed.toFixed(2)} required />
-          <button className="btn-primary shrink-0 py-2"><Icon name="check" size={16} />Mark paid</button>
-        </form>
+        <MarkPaidForm userId={id} name={name} kind={kind} note={note} paidOn={todayISO()} owed={owed} />
       )}
     </article>
   );

@@ -207,6 +207,7 @@ html[data-theme="dark"] .leaflet-container { filter: brightness(0.75) contrast(1
 
 /* ---------- Motion ---------- */
 @keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes undo-drain { from { width: 100%; } to { width: 0%; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes scale-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes slide-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }

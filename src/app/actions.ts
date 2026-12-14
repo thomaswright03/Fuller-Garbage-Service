@@ -952,3 +952,23 @@ export async function acceptInvite(_: FormState, f: FormData): Promise<FormState
   await startSession(uid, inv.role === "employee" ? "crew" : "main");
   redirect(inv.role === "employee" ? "/crew" : "/");
 }
+
+/** Payouts "Mark paid": records the payment right away and returns its id so it can be undone for 10 seconds. */
+export async function markPaid(f: FormData): Promise<{ id?: number }> {
+  await requireOwner();
+  const sql = await db();
+  const amount = n(f, "amount");
+  if (!amount || amount <= 0) return {};
+  const kind = s(f, "kind") === "royalty" ? "royalty" : "pay";
+  const [row] = await sql<{ id: number }[]>`insert into payouts (user_id, amount, paid_on, note, kind) values (${n(f, "user_id")}, ${amount}, ${s(f, "paid_on") ?? todayISO()}, ${s(f, "note")}, ${kind}) returning id`;
+  revalidatePath("/", "layout");
+  return { id: row.id };
+}
+
+/** Undo a just-made payment (the Undo button after Mark paid). */
+export async function undoPayout(id: number) {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from payouts where id = ${id} and created_at > now() - interval '2 minutes'`;
+  revalidatePath("/", "layout");
+}
