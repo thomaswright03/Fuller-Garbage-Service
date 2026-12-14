@@ -109,3 +109,11 @@ export async function geocode(address: string): Promise<{ lat: number; lng: numb
     return null;
   }
 }
+
+/** Zones with houses but no active can crew member assigned (Status page warning). */
+export async function unstaffedZoneCount(): Promise<number> {
+  const sql = await db();
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from zones z
+    where not exists (select 1 from employee_zones ez join users u on u.id = ez.user_id where ez.zone_id = z.id and u.active)`;
+  return n;
+}

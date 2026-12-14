@@ -67,7 +67,7 @@ function groupsFor(role: string, payType: string, portal: string, ownerView = fa
 }
 
 /** Left sidebar (computer screens). On a phone the bottom bar is used instead. */
-export default function Sidebar({ role, name, avatar, payType = "none", portal = "main", ownerView = false }: { role: string; name: string; avatar: string | null; payType?: string; portal?: string; ownerView?: boolean }) {
+export default function Sidebar({ role, name, avatar, payType = "none", portal = "main", ownerView = false, unstaffed = 0 }: { role: string; name: string; avatar: string | null; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number }) {
   const path = usePathname();
   const groups = groupsFor(role, payType, portal, ownerView);
   const all = groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
@@ -89,6 +89,8 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
             {g.items.map((it) => {
               const on = current === it;
               const inside = !!it.children && (on || it.children.includes(current!));
+              // Status page turns yellow while any zone has no can crew.
+              const warn = it.href === "/owner/crew/status" && unstaffed > 0;
               return (
                 <div key={it.href + it.label}>
                   {it.href.startsWith("/owner/go/") ? (
@@ -97,9 +99,10 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
                       {it.label}
                       <Icon name="chevronRight" size={14} className="ml-auto opacity-50" />
                     </a>
-                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""}`}>
+                  ) : <Link href={it.href} aria-current={on ? "page" : undefined} aria-expanded={it.children ? inside : undefined} className={`side-link group relative flex items-center gap-2.5 rounded-lg px-2.5 h-9 text-[0.875rem] font-medium ${on ? "is-active" : ""} ${warn ? "is-warn" : ""}`} title={warn ? `${unstaffed} ${unstaffed === 1 ? "zone has" : "zones have"} no can crew` : undefined}>
                     <Icon name={it.icon} size={17} className="shrink-0 opacity-80 group-hover:opacity-100" />
                     {it.label}
+                    {warn && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-amber-950">{unstaffed}</span>}
                     {it.children && <span className={`side-chev ${inside ? "is-open" : ""}`} aria-hidden />}
                   </Link>}
                   {it.children && (

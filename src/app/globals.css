@@ -258,6 +258,9 @@ main:has(.knock-full) .page-enter > div > * { animation: none; }
   background: var(--accent); transform: scaleY(0); transition: transform 220ms var(--ease-out-quick);
 }
 .side-link.is-active::before { transform: scaleY(1); }
+/* Needs attention (e.g. zones with no can crew): yellow in light and dark. */
+.side-link.is-warn { background: color-mix(in srgb, #f59e0b 22%, var(--surface)); color: color-mix(in srgb, #b45309 70%, var(--text)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #f59e0b 55%, transparent); font-weight: 600; }
+.side-link.is-warn:hover { background: color-mix(in srgb, #f59e0b 32%, var(--surface)); }
 .bottom-bar { background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px); border-color: var(--border); }
 .toast > div { background: #0f172a; color: #f8fafc; }
 html[data-theme="dark"] .toast > div { background: #e8ece9; color: #0b0f0d; }

@@ -69,12 +69,13 @@ export default async function CrewStatus() {
             const crew = crewAll.filter((u) => links.some((l) => l.zone_id === z.id && l.user_id === u.id)).map((u) => u.name.split(" ")[0]);
             const zr = runs.filter((r) => r.zoneId === z.id);
             return (
-              <div key={z.id} className="card space-y-2.5">
+              <div key={z.id} className={`card space-y-2.5 ${crew.length ? "" : "ring-2 ring-amber-400/70"}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h3 className="flex items-center gap-2 font-semibold"><span className="h-3 w-3 shrink-0 rounded-full" style={{ background: z.color }} /><span className="truncate">({colorName(z.color)}) {z.name}</span></h3>
                     <p className="mt-0.5 text-xs text-[var(--muted)]">{z.pickup_day || "No day set"} · {z.n} houses · {crew.length ? crew.join(", ") : <span className="font-semibold text-amber-600">nobody assigned</span>}</p>
                   </div>
+                  {!crew.length && <Link href="/owner/zones/crew" title="Nobody assigned" aria-label="Nobody assigned" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-400 text-base font-black text-amber-950">!</Link>}
                 </div>
                 {zr.length === 0 && <p className="text-xs text-[var(--muted)]">No run today or tonight.</p>}
                 {zr.map((r) => {
