@@ -46,12 +46,14 @@ function breaks(z: Z, house: { lat: number | null; lng: number | null; day: stri
 }
 
 /** Owner moving a customer into a zone by hand: the reason it's blocked, or null. */
-export async function canMoveInto(zoneId: number, clientId: number): Promise<string | null> {
+export async function canMoveInto(zoneId: number, clientId: number, force = false): Promise<string | null> {
   const sql = await db();
   const [c] = await sql<{ lat: number | null; lng: number | null; garbage_day: string | null }[]>`select lat, lng, garbage_day from clients where id = ${clientId}`;
   const z = (await zonesWithMembers()).find((x) => x.id === zoneId);
   if (!c || !z) return "That zone or customer is gone.";
-  return breaks(z, { lat: c.lat, lng: c.lng, day: c.garbage_day, clientId }, await zoneRules());
+  // Owner override: past the cap and the distance limit, but never onto a different pickup day.
+  const rules = force ? { cap: Infinity, maxMiles: Infinity } : await zoneRules();
+  return breaks(z, { lat: c.lat, lng: c.lng, day: c.garbage_day, clientId }, rules);
 }
 
 function center(z: Z): LatLng | null {

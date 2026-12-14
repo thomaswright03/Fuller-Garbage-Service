@@ -16,14 +16,24 @@ function useAct() {
   return { err, pending, run };
 }
 
-/** "Needs a zone" row: pick a zone; blocked with the reason if it breaks a rule. */
-export function PlaceCustomer({ clientId, zones }: { clientId: number; zones: ZoneLite[] }) {
-  const { err, pending, run } = useAct();
+/** "Needs a zone" row: nearby zones (same pickup day first). Over the cap or distance: confirm to override. */
+export function PlaceCustomer({ clientId, options }: { clientId: number; options: { id: number; label: string; sameDay: boolean }[] }) {
+  const router = useRouter();
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const put = (zoneId: number) => start(async () => {
+    setErr(null);
+    let r = await moveClientZone(clientId, zoneId);
+    if (r.error && r.canForce && window.confirm(`${r.error}\n\nPut them in anyway? (owner override)`)) r = await moveClientZone(clientId, zoneId, true);
+    if (r.error) setErr(r.error); else router.refresh();
+  });
+  const same = options.filter((o) => o.sameDay), other = options.filter((o) => !o.sameDay);
   return (
     <div className="flex flex-col items-end gap-1">
-      <select aria-label="Put in zone" disabled={pending} defaultValue="" className="input w-auto py-1.5 text-sm" onChange={(e) => { const v = Number(e.target.value); if (v) run(() => moveClientZone(clientId, v)); e.target.value = ""; }}>
-        <option value="">Put in zone…</option>
-        {zones.map((z) => <option key={z.id} value={z.id}>{z.name} · {z.pickup_day || "any day"} · {z.n}</option>)}
+      <select aria-label="Assign to zone" disabled={pending} defaultValue="" className="input w-auto max-w-80 py-1.5 text-sm" onChange={(e) => { const v = Number(e.target.value); if (v) put(v); e.target.value = ""; }}>
+        <option value="">{pending ? "Saving…" : "Assign to zone…"}</option>
+        {same.length > 0 && <optgroup label="Same pickup day">{same.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>}
+        {other.length > 0 && <optgroup label="Other days (won't fit)">{other.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>}
       </select>
       {err && <span className="text-xs text-red-600 max-w-64 text-right">{err}</span>}
     </div>

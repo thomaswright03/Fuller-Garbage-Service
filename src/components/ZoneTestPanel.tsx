@@ -10,13 +10,13 @@ import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockS
  * zone rules (cap, distance, pickup day, one zone per house, no crossing major roads or canals),
  * preview the result on the map, then apply or throw it away. Rules here only affect the test run.
  */
-export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unzonedReal, streets }: { cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[] }) {
+export default function ZoneTestPanel({ real = false, cap, maxMiles, testCount, demoCount, unzonedReal, streets }: { real?: boolean; cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [count, setCount] = useState(100);
   const [radius, setRadius] = useState(1);
-  const [rules, setRules] = useState({ cap, maxMiles, minSize: 3, includeReal: false, fill: true });
+  const [rules, setRules] = useState({ cap, maxMiles, minSize: 3, includeReal: false, fill: true, real });
   const [previews, setPreviews] = useState<Partial<Record<Method, Preview>>>({});
   const [method, setMethod] = useState<Method>("street");
   const preview = previews[method] || null;
@@ -49,12 +49,20 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
   const num = (v: string, d: number) => (v === "" || Number.isNaN(Number(v)) ? d : Number(v));
 
   return (
-    <section className="card space-y-4 border-dashed">
+    <section className={`card space-y-4 ${real ? "" : "border-dashed"}`}>
+      {real ? (
+        <div>
+          <h2 className="h2 flex items-center gap-2"><Icon name="sparkle" size={18} />Step 1 · Run zoning</h2>
+          <p className="text-sm text-[var(--muted)]">Groups the {unzonedReal} customers without a zone into zones of {cap}. Look at the preview, then Save zones to make them real. Houses already in a zone never move, so you can run it again whenever new customers sign up.</p>
+        </div>
+      ) : (
       <div>
         <h2 className="h2 flex items-center gap-2"><Icon name="sparkle" size={18} />Test zoning</h2>
         <p className="text-sm text-[var(--muted)]">Try the zone rules on pretend customers at real Arcadia houses. Nothing here touches Settings, and real customers already in a zone are never moved.</p>
       </div>
+      )}
 
+      {!real && <>
       <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="text-sm font-semibold">Knock streets <span className="font-normal text-[var(--muted)]">· {streets.length} streets, {totalHouses} real houses</span></div>
@@ -85,8 +93,10 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
         <p className="text-xs text-[var(--muted)]">Random real houses (OpenStreetMap), not picked by zone. Pickup day by area (Tue NE, Wed NW, Thu SW, Fri SE) with about 1 in 8 on a different day.</p>
       </div>
 
+      </>}
+
       <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
-        <div className="text-sm font-semibold">2. Run zoning</div>
+        {!real && <div className="text-sm font-semibold">2. Run zoning</div>}
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-[var(--muted)]">Max customers<input type="number" min={1} max={500} className="input w-20 py-1.5" value={rules.cap} onChange={(e) => setRules({ ...rules, cap: num(e.target.value, cap) })} /></label>
           <label className="text-xs text-[var(--muted)]">{rules.fill ? "Distance goal (mi)" : "Max miles across"}<input type="number" min={0.05} max={5} step={0.05} className="input w-20 py-1.5" value={rules.maxMiles} onChange={(e) => setRules({ ...rules, maxMiles: num(e.target.value, maxMiles) })} /></label>
@@ -94,7 +104,7 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
           <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => run("street")}>{running === "street" ? "Working…" : "Run zoning (street)"}</button>
           <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => run("ortools")}>{running === "ortools" ? "OR-Tools thinking (~10s)…" : "Run zoning (OR-Tools)"}</button>
         </div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>
+        {!real && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.fill} onChange={(e) => setRules({ ...rules, fill: e.target.checked })} />Fill every zone to {rules.cap} (pay is per zone). One leftover zone per pickup day.</label>
         <p className="text-xs text-[var(--muted)]">{rules.fill ? "Each pickup day's houses are put in one walking order (street by street; OR-Tools finds the shortest walk) and cut every " + rules.cap + " houses. Distance is a goal: zones over it get a warning instead of being refused. " : ""}Builds zones street by street: each street&apos;s houses in order, cut into stretches of up to the max, then short stretches joined to nearby streets with the same pickup day. Zones never cross Camelback, Indian School, 44th, 52nd, 56th St or the canals. Houses inside an existing zone can only join that zone.</p>
       </div>
@@ -108,7 +118,7 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
           </div>
           {cmp.street && cmp.ortools && (
             <div className="overflow-x-auto"><table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3">Same 100 houses, same rules</th><th className="pr-3">Street method</th><th>OR-Tools</th></tr></thead>
+              <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3">Same houses, same rules</th><th className="pr-3">Street method</th><th>OR-Tools</th></tr></thead>
               <tbody>
                 {([["Zones made", "zones"], ["Placed", "placed"], ["Smallest / average / biggest", "sizes"], ["Full zones (at the max)", "full"], ["Zones over the distance goal", "over"], ["Average end to end", "span"], ["Need a zone", "need"], ["Time to run", "secs"]] as const).map(([label, k]) => (
                   <tr key={k} className="border-t border-[var(--border)]"><td className="py-1.5 pr-3 text-[var(--muted)]">{label}</td><td className="pr-3 num font-medium">{cmp.street![k]}</td><td className="num font-medium">{cmp.ortools![k]}</td></tr>
@@ -146,18 +156,18 @@ export default function ZoneTestPanel({ cap, maxMiles, testCount, demoCount, unz
               <ul className="list-disc pl-5">{preview.needs.map((n) => <li key={n.reason}>{n.n} · {n.reason}</li>)}</ul></div>
           )}
           <div className="flex gap-2">
-            <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => act(() => applyZoning(rules, method === "ortools" ? { runs: preview.runs, unplaced: preview.unplaced } : null), () => setPreview(null))}>Apply {method === "ortools" ? "OR-Tools" : "street"} zones</button>
+            <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => act(() => applyZoning(rules, method === "ortools" ? { runs: preview.runs, unplaced: preview.unplaced } : null), () => setPreview(null))}>{real ? `Save these ${preview.zones.length} zones` : `Apply ${method === "ortools" ? "OR-Tools" : "street"} zones`}</button>
             <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => setPreview(null)}>Discard</button>
           </div>
-          <p className="text-xs text-[var(--muted)]">Apply replaces the earlier test zones with these.{rules.includeReal ? " Real customers without a zone get placed too." : " Only test customers are placed."}</p>
+          {real ? <p className="text-xs text-[var(--muted)]">Saving makes these permanent zones. Then place any stragglers (Step 2) and assign crew (Step 3).</p> : <p className="text-xs text-[var(--muted)]">Apply replaces the earlier test zones with these.{rules.includeReal ? " Real customers without a zone get placed too." : " Only test customers are placed."}</p>}
         </div>
       )}
 
-      <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
+      {!real && <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
         <div className="text-sm font-semibold">3. Clear test data</div>
         {demoCount > 0 && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={alsoDemo} onChange={(e) => setAlsoDemo(e.target.checked)} />Also remove the {demoCount} pretend door-knocking customers (changes the demo leaderboard and payouts)</label>}
         <button type="button" className="btn-secondary py-2 text-red-600" disabled={pending} onClick={() => { if (confirm(`Remove all test customers and test zones${alsoDemo ? ` and ${demoCount} pretend door-knocking customers` : ""}?`)) act(() => clearTestData(alsoDemo), () => setPreview(null)); }}>Clear test data</button>
-      </div>
+      </div>}
 
       {msg?.ok && <p className="text-sm font-medium text-emerald-700">{msg.ok}</p>}
       {msg?.error && <p className="text-sm font-medium text-red-600">{msg.error}</p>}

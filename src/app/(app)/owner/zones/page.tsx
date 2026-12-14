@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { spanMiles, zoneRules } from "@/lib/zones";
+import { miles, spanMiles, zoneRules } from "@/lib/zones";
 import { streetOrder, type LatLng } from "@/lib/util";
 import Icon from "@/components/Icon";
 import ZonesOverviewMap from "@/components/ZonesOverviewMap";
@@ -43,6 +43,19 @@ export default async function Zones() {
   const sorted = [...cards].map((c) => c.n).sort((a, b) => a - b);
   const median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
   const needs = clients.filter((c) => c.zone_id == null);
+  // Zone centers for "nearby zones" in Step 2.
+  const centers = new Map(cards.map((c) => {
+    const p = c.mine.filter((m) => m.lat != null).map((m) => [m.lat!, m.lng!] as LatLng);
+    const pts = p.length ? p : c.z.polygon || [];
+    return [c.z.id, pts.length ? ([pts.reduce((a, x) => a + x[0], 0) / pts.length, pts.reduce((a, x) => a + x[1], 0) / pts.length] as LatLng) : null];
+  }));
+  const optionsFor = (h: C) => cards.map((c) => {
+    const day = c.z.pickup_day || c.days[0] || null;
+    const ctr = centers.get(c.z.id);
+    const d = ctr && h.lat != null ? miles([h.lat, h.lng!], ctr) : null;
+    return { id: c.z.id, sameDay: !day || !h.garbage_day || day === h.garbage_day, d: d ?? 99, label: `${c.z.name} · ${day ? day.slice(0, 3) : "any day"} · ${c.n}/${cap}${c.n >= cap ? " full" : ""}${d != null ? ` · ${d.toFixed(2)} mi` : ""}` };
+  }).sort((a, b) => Number(b.sameDay) - Number(a.sameDay) || a.d - b.d).slice(0, 12);
+  const noCrew = cards.filter((c) => c.crewIds.length === 0).length;
   const lite = cards.map((c) => ({ id: c.z.id, name: c.z.name, n: c.n, pickup_day: c.z.pickup_day || c.days[0] || null }));
   const short = (d: string | null) => (d ? d.slice(0, 3) : "any day");
   // Map labels stay short, e.g. "B5 · Tue 6/20" or "Tue-3 · 6/20".
@@ -61,24 +74,30 @@ export default async function Zones() {
         <Link href="/owner/zones/map" className="btn-secondary py-2"><Icon name="map" size={16} />Draw or edit outlines</Link>
       </div>
 
+      <ol className="grid gap-2 sm:grid-cols-3 text-sm">
+        <li><a href="#step1" className="card block p-3 hover:bg-[var(--surface-2)]"><b>Step 1 · Run zoning</b><span className="block text-xs text-[var(--muted)]">Group every house without a zone into zones of {cap}, then save.</span></a></li>
+        <li><a href="#needs" className={`card block p-3 hover:bg-[var(--surface-2)] ${needs.length ? "border-red-300" : ""}`}><b>Step 2 · Stragglers</b><span className="block text-xs text-[var(--muted)]">{needs.length ? `${needs.length} still need a zone. Put each in a nearby one.` : "Everyone has a zone."}</span></a></li>
+        <li><a href="#step3" className={`card block p-3 hover:bg-[var(--surface-2)] ${noCrew ? "border-amber-300" : ""}`}><b>Step 3 · Assign crew</b><span className="block text-xs text-[var(--muted)]">{cards.length ? (noCrew ? `${noCrew} of ${cards.length} zones have nobody yet.` : `All ${cards.length} zones have crew.`) : "No zones yet."}</span></a></li>
+      </ol>
+
       <ZonesOverviewMap
         zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n), title: c.z.name, day: c.z.pickup_day || c.days[0] || null, lines: c.z.lines }))}
         pins={needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone`, day: c.garbage_day }))}
       />
 
-      <ZoneTestPanel cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} streets={houseCounts(await knockStreetNames())} />
+      <div id="step1"><ZoneTestPanel real cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={needs.filter((c) => c.lat != null).length} streets={[]} /></div>
 
       {needs.length > 0 && (
         <section id="needs" className="card space-y-3 border-red-300">
           <div>
-            <h2 className="h2 flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-red-500" />Needs a zone · {needs.length}</h2>
-            <p className="text-sm text-[var(--muted)]">Signed up, but no zone had room, was close enough, or matched their pickup day. They aren&apos;t on any crew run until you place them.</p>
+            <h2 className="h2 flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-red-500" />Step 2 · Stragglers: {needs.length} need a zone</h2>
+            <p className="text-sm text-[var(--muted)]">Red pins on the map above. Run zoning couldn&apos;t fit these (leftover, wrong day, too far). Pick a nearby zone: same pickup day first, closest first, with how full it is. You can go past {cap} if you confirm. They aren&apos;t on any crew run until you place them.</p>
           </div>
           <ul className="divide-y divide-[var(--border)]">
             {needs.slice(0, 60).map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                 <Link href={`/owner/customers/${c.id}`} className="min-w-0"><span className="block font-medium truncate">{c.address}</span><span className="block text-xs text-[var(--muted)]">{c.name} · {c.garbage_day || "no pickup day"}</span></Link>
-                <PlaceCustomer clientId={c.id} zones={lite} />
+                <PlaceCustomer clientId={c.id} options={optionsFor(c)} />
               </li>
             ))}
           </ul>
@@ -86,6 +105,12 @@ export default async function Zones() {
         </section>
       )}
 
+      {cards.length > 0 && (
+        <div id="step3">
+          <h2 className="h2">Step 3 · Assign crew</h2>
+          <p className="text-sm text-[var(--muted)]">Tap names on each zone to choose who works it. That zone then shows on their Today page. Pay: ${runPay} per run.</p>
+        </div>
+      )}
       <div className="grid gap-3 md:grid-cols-2">
         {cards.map((c) => {
           const pct = Math.min(100, (c.n / cap) * 100);
@@ -111,7 +136,7 @@ export default async function Zones() {
               </div>
               {heavy && <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700"><Icon name="flag" size={13} />Much heavier than your other zones ({c.n} vs about {median}). Think about splitting it.</p>}
               {c.days.length > 1 && <p className="text-xs font-medium text-red-600">Mixed pickup days here ({c.days.join(", ")}). Move customers so the zone has one day.</p>}
-              <div><div className="text-xs font-semibold text-[var(--muted)] mb-1">Crew</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
+              <div><div className="text-xs font-semibold text-[var(--muted)] mb-1 flex items-center gap-2">Crew{c.crewIds.length === 0 && <span className="pill bg-amber-100 text-amber-800 text-[11px]">Nobody assigned</span>}</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
               <p className="text-xs text-[var(--muted)]">Crew pay: <b className="text-[var(--text)]">${runPay}</b> per run (curb run and back-up run each). Change it in Settings.</p>
               <div className="flex items-center gap-4 text-sm">
                 <Link href={`/owner/crew/routes?zone=${c.z.id}`} className="font-semibold text-[var(--accent-text)]">Stop order</Link>
@@ -123,6 +148,11 @@ export default async function Zones() {
       </div>
       {cards.length === 0 && <p className="card muted">No zones yet. Tap Draw or edit outlines to draw your first one.</p>}
       {cards.length > 1 && <MergeZones zones={lite} cap={cap} />}
+
+      <details className="card">
+        <summary className="cursor-pointer font-semibold">Practice with test data</summary>
+        <div className="mt-3"><ZoneTestPanel cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} streets={houseCounts(await knockStreetNames())} /></div>
+      </details>
     </div>
   );
 }

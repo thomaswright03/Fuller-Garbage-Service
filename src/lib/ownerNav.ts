@@ -19,7 +19,6 @@ export const OWNER_PORTAL: NavGroup[] = [
   ] },
   { title: "Door knocking", items: [
     { href: "/owner/knocking", label: "Pins map", icon: "pin" },
-    { href: "/owner/turf", label: "Turf", icon: "map" },
     { href: "/owner/leaderboard", label: "Leaderboard", icon: "trophy" },
   ] },
   { title: "Team & money", items: [

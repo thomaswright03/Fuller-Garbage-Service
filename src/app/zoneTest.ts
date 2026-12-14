@@ -18,7 +18,7 @@ const DEMO_TAGS = ["demo-leaderboard", "demo-seed"];
 // Distinct colors so neighboring zones are easy to tell apart. No red: red means "needs a zone".
 const COLORS = ["#2563eb", "#9333ea", "#ea580c", "#0d9488", "#db2777", "#65a30d", "#0891b2", "#b45309", "#4f46e5", "#a16207", "#be185d", "#0f766e"];
 
-export type TestParams = { cap: number; maxMiles: number; minSize: number; includeReal: boolean; fill?: boolean };
+export type TestParams = { cap: number; maxMiles: number; minSize: number; includeReal: boolean; fill?: boolean; /** Real run: every customer without a zone, saved as permanent zones. */ real?: boolean };
 export type Preview = {
   zones: { name: string; day: string; color: string; polygon: LatLng[]; lines: LatLng[][]; n: number; span: number; pins: LatLng[]; streets: string[] }[];
   joins: { zoneName: string; n: number }[];
@@ -95,16 +95,16 @@ function runOrTools(input: unknown): Promise<{ zones: { day: string; ids: number
 
 async function buildPlan(p: TestParams, method: Method = "street", preset?: Preview["runs"] | null, presetUnplaced?: Preview["unplaced"]): Promise<{ plan: PlanResult; byId: Map<number, PlanPoint>; testZoneIds: number[] }> {
   const sql = await db();
-  const testZones = await sql<{ id: number }[]>`select id from zones where notes = any(${TEST_TAGS})`;
+  const testZones = p.real ? [] : await sql<{ id: number }[]>`select id from zones where notes = any(${TEST_TAGS})`;
   const testZoneIds = testZones.map((z) => z.id);
   // Who gets planned: every test customer, plus (if ticked) real customers who have no zone yet.
   // Real customers already in a zone are never moved.
   const pts = await sql<PlanPoint[]>`
     select id, lat, lng, garbage_day as day, address from clients
     where status <> 'cancelled' and lat is not null
-      and (notes = any(${TEST_TAGS}) or (${p.includeReal} and zone_id is null and coalesce(notes, '') not like 'demo-%') or zone_id = any(${testZoneIds}))`;
+      and (${!!p.real} and zone_id is null or not ${!!p.real} and (notes = any(${TEST_TAGS}) or (${p.includeReal} and zone_id is null and coalesce(notes, '') not like 'demo-%') or zone_id = any(${testZoneIds})))`;
   const ids = pts.map((x) => x.id);
-  const fixedRaw = await sql<{ id: number; name: string; polygon: LatLng[]; pickup_day: string | null }[]>`select id, name, polygon, pickup_day from zones where coalesce(notes, '') <> all(${TEST_TAGS})`;
+  const fixedRaw = await sql<{ id: number; name: string; polygon: LatLng[]; pickup_day: string | null }[]>`select id, name, polygon, pickup_day from zones where ${!!p.real} or coalesce(notes, '') <> all(${TEST_TAGS})`;
   const mem = await sql<{ zone_id: number; lat: number; lng: number; garbage_day: string | null }[]>`
     select zone_id, lat, lng, garbage_day from clients where zone_id is not null and status <> 'cancelled' and lat is not null and not (id = any(${ids}))`;
   const fixed: FixedZone[] = fixedRaw.map((z) => {
@@ -126,7 +126,7 @@ async function buildPlan(p: TestParams, method: Method = "street", preset?: Prev
   return { plan, byId: new Map(pts.map((x) => [x.id, x])), testZoneIds };
 }
 
-const norm = (p: TestParams): TestParams => ({ cap: clamp(Math.round(p.cap), 1, 500, 20), maxMiles: clamp(p.maxMiles, 0.05, 5, 0.5), minSize: clamp(Math.round(p.minSize), 1, 50, 3), includeReal: !!p.includeReal, fill: p.fill !== false });
+const norm = (p: TestParams): TestParams => ({ cap: clamp(Math.round(p.cap), 1, 500, 20), maxMiles: clamp(p.maxMiles, 0.05, 5, 0.5), minSize: clamp(Math.round(p.minSize), 1, 50, 3), includeReal: !!p.includeReal, fill: p.fill !== false, real: !!p.real });
 
 export async function previewZoning(params: TestParams, method: Method = "street"): Promise<Preview> {
   await requireOwner();
@@ -162,13 +162,14 @@ export async function applyZoning(params: TestParams, preview?: { runs: number[]
     await tx`update clients set zone_id = null where zone_id = any(${testZoneIds})`;
     await tx`delete from zones where id = any(${testZoneIds})`;
     for (const [i, z] of plan.zones.entries()) {
-      const [row] = await tx<{ id: number }[]>`insert into zones (name, color, polygon, lines, flat_rate, pickup_day, notes) values (${z.name}, ${COLORS[i % COLORS.length]}, ${tx.json(z.polygon)}, ${tx.json(z.lines)}, 0, ${z.day}, 'zone-test') returning id`;
+      const [row] = await tx<{ id: number }[]>`insert into zones (name, color, polygon, lines, flat_rate, pickup_day, notes) values (${z.name}, ${COLORS[i % COLORS.length]}, ${tx.json(z.polygon)}, ${tx.json(z.lines)}, 0, ${z.day}, ${p.real ? null : "zone-test"}) returning id`;
       await tx`update clients set zone_id = ${row.id} where id = any(${z.ids})`;
     }
     for (const j of plan.joins) await tx`update clients set zone_id = ${j.zoneId} where id = any(${j.ids}) and zone_id is null`;
     for (const n of plan.needs) await tx`update clients set zone_id = null where id = ${n.id} and notes = any(${TEST_TAGS})`;
   });
   revalidatePath("/", "layout");
+  if (p.real) return { ok: `Saved ${plan.zones.length} zones${plan.joins.length ? `, ${plan.joins.reduce((a, j) => a + j.ids.length, 0)} houses added to existing zones` : ""}. ${plan.needs.length} still need a zone (Step 2).` };
   return { ok: `Applied: ${plan.zones.length} test zones made, ${plan.needs.length} waiting in Needs a zone.` };
 }
 
@@ -176,8 +177,10 @@ export async function clearTestData(alsoDemo: boolean): Promise<{ ok?: string; e
   await requireOwner();
   const sql = await db();
   const tags = alsoDemo ? [...TEST_TAGS, ...DEMO_TAGS] : TEST_TAGS;
+  const touched = (await sql<{ zone_id: number }[]>`select distinct zone_id from clients where notes = any(${tags}) and zone_id is not null`).map((r) => r.zone_id);
   const c = await sql`delete from clients where notes = any(${tags})`;
-  const z = await sql`delete from zones where notes = any(${TEST_TAGS})`;
+  // Test zones, plus saved zones that only held test customers (now empty).
+  const z = await sql`delete from zones where notes = any(${TEST_TAGS}) or (id = any(${touched}) and not exists (select 1 from clients where zone_id = zones.id))`;
   revalidatePath("/", "layout");
   return { ok: `Removed ${c.count} test customers and ${z.count} test zones.` };
 }

@@ -13,7 +13,7 @@ const COLORS = ["#16a34a", "#2563eb", "#dc2626", "#9333ea", "#ea580c", "#0891b2"
 /** Service zones (mode "zone") or door knocking turf (mode "turf": no pay rate, assigned to knockers, knocks shown). */
 export default function ZoneMap({ zones, clients, leads, employees, mode = "zone", streets }: { zones: Zone[]; clients: Pin[]; leads: Pin[]; employees: Emp[]; mode?: "zone" | "turf"; streets?: { name: string; lines: [number, number][][] }[] }) {
   const turf = mode === "turf";
-  const word = turf ? "turf" : "zone";
+  const word = turf ? "knocking zone" : "zone";
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const LRef = useRef<typeof L | null>(null);
@@ -165,7 +165,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
   }
   async function remove() {
     if (!editing?.id) return;
-    if (!window.confirm(turf ? `Delete turf "${editing.name}"?` : `Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
+    if (!window.confirm(turf ? `Delete knocking zone "${editing.name}"?` : `Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
     setBusy(true);
     await (turf ? deleteTurf : deleteZone)(editing.id);
     setBusy(false);
@@ -207,7 +207,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
         <div className="card space-y-3">
           <h2 className="h2">{editing.id ? `Edit ${word}` : `New ${word}`}</h2>
           <div>
-            <label className="label">{turf ? "Turf name" : "Zone name"}</label>
+            <label className="label">{turf ? "Knocking zone name" : "Zone name"}</label>
             <input className="input" value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Maple Ridge" />
           </div>
           <div>
@@ -224,7 +224,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
             <p className="muted mt-1">Used for workers on the flat zone rate. You can change it per person on their commission tab.</p>
           </div>
           <div>
-            <span className="label">{turf ? "Who knocks here?" : "Who works this zone?"}</span>
+            <span className="label">{turf ? "Which door knocker?" : "Who works this zone?"}</span>
             {employees.length === 0 && <p className="muted">Add employees on the Team page first.</p>}
             <div className="flex flex-wrap gap-2">
               {employees.map((emp) => {
@@ -255,7 +255,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
 
       {!drawing && !editing && (
         <div className="card">
-          <h2 className="h2">{turf ? "Turf" : "Zones"}</h2>
+          <h2 className="h2">{turf ? "Knocking zones" : "Zones"}</h2>
           {zones.length === 0 && <p className="muted mt-1">No {word}s yet. Tap &quot;Draw a {word}&quot;, then tap the corners of a neighborhood.</p>}
           <ul className="divide-y mt-1">
             {zones.map((z) => (

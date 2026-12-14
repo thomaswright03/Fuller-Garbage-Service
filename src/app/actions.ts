@@ -733,12 +733,13 @@ export async function cancelClient(f: FormData) {
 // ───────────────────────── Zones: cap, span, pickup day ─────────────────────────
 
 /** Owner moves a customer into a zone (or out, to "Needs a zone"). Blocked if it breaks a zone rule. */
-export async function moveClientZone(clientId: number, zoneId: number | null): Promise<{ ok?: boolean; error?: string }> {
+export async function moveClientZone(clientId: number, zoneId: number | null, force = false): Promise<{ ok?: boolean; error?: string; canForce?: boolean }> {
   await requireOwner();
   const sql = await db();
   if (zoneId) {
     const why = await canMoveInto(zoneId, clientId);
-    if (why) return { error: why };
+    // Over the cap or the distance limit: the owner can confirm and put them in anyway.
+    if (why && !(force && !(await canMoveInto(zoneId, clientId, true)))) return { error: why, canForce: !(await canMoveInto(zoneId, clientId, true)) };
   }
   await sql`update clients set zone_id = ${zoneId} where id = ${clientId}`;
   await sql`delete from route_positions where client_id = ${clientId}`;
