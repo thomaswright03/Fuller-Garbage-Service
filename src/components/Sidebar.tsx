@@ -127,11 +127,13 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
         <a href="/owner" className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-[var(--text)] text-[var(--surface)] h-10 text-sm font-semibold hover:opacity-90 transition-opacity"><Icon name="arrowLeft" size={15} />Back to owner</a>
       )}
       <div className={`${ownerView ? "mt-2" : "mt-4"} rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 flex items-center gap-2.5`}>
-        <Avatar name={name} src={avatar} className="h-8 w-8 bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{name}</span>
-          <span className="block text-[0.72rem] text-[var(--muted)]">{portal === "owner" ? "Owner portal" : roleLabel[role] || role}</span>
-        </span>
+        <Link href={portal === "owner" ? "/owner/profile" : role === "employee" || portal === "crew" ? "/crew/profile" : "/profile"} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:opacity-80" title="Profile">
+          <Avatar name={name} src={avatar} className="h-8 w-8 bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{name}</span>
+            <span className="block text-[0.72rem] text-[var(--muted)]">{portal === "owner" ? "Owner portal" : roleLabel[role] || role}</span>
+          </span>
+        </Link>
         {!ownerView && <form action={logout}>
           <button className="grid place-items-center h-8 w-8 rounded-lg text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] transition-colors" title="Log out" aria-label="Log out"><Icon name="logout" size={16} /></button>
         </form>}

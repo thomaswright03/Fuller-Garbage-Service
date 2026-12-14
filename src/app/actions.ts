@@ -979,3 +979,15 @@ export async function undoPayout(id: number) {
   await sql`delete from payouts where id = ${id} and created_at > now() - interval '2 minutes'`;
   revalidatePath("/", "layout");
 }
+
+/** Owner portal Profile: the signed-in owner updates their own name, contact and payout details. */
+export async function saveMyInfo(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireOwner();
+  const sql = await db();
+  const name = s(f, "name");
+  if (!name) return { error: "Name can't be empty." };
+  await sql`update users set name = ${name.slice(0, 80)}, phone = ${s(f, "phone")}, email = ${s(f, "email")},
+    payout_method = ${s(f, "payout_method")}, payout_handle = ${s(f, "payout_handle")} where id = ${me.id}`;
+  revalidatePath("/", "layout");
+  return { ok: "Saved." };
+}

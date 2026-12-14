@@ -30,5 +30,5 @@ export const OWNER_PORTAL: NavGroup[] = [
     { href: "/owner/payouts", label: "Payouts", icon: "dollar" },
     { href: "/owner/money", label: "Financial status", icon: "chart" },
   ] },
-  { items: [{ href: "/owner/settings", label: "Settings", icon: "settings" }] },
+  { items: [{ href: "/owner/profile", label: "Profile", icon: "user" }, { href: "/owner/settings", label: "Settings", icon: "settings" }] },
 ];
