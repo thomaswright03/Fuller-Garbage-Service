@@ -622,7 +622,8 @@ export async function saveKnockBoundary(polygon: LL[]): Promise<{ ok?: boolean; 
 export async function deleteKnockBoundary(): Promise<{ ok?: boolean }> {
   await requireOwner();
   const sql = await db();
-  await sql`delete from settings where key = 'knock_boundary'`;
+  // Kept as an empty row so the built-in default boundary doesn't come back.
+  await sql`insert into settings (key, value) values ('knock_boundary', '[]') on conflict (key) do update set value = excluded.value`;
   revalidatePath("/", "layout");
   return { ok: true };
 }

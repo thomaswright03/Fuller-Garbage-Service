@@ -1,4 +1,5 @@
 import "server-only";
+import DEFAULT_BOUNDARY from "@/data/knock-boundary.json";
 import { db } from "./db";
 import { LatLng, distKm, pointInPolygon } from "./util";
 
@@ -129,5 +130,7 @@ export async function stragglerCount(): Promise<number> {
 export async function knockBoundary(): Promise<[number, number][] | null> {
   const sql = await db();
   const [r] = await sql<{ value: string }[]>`select value from settings where key = 'knock_boundary'`;
-  try { const p = r ? JSON.parse(r.value) : null; return Array.isArray(p) && p.length >= 3 ? p : null; } catch { return null; }
+  // Not drawn on this database yet: use the boundary Thomas drew (src/data/knock-boundary.json).
+  if (!r) return DEFAULT_BOUNDARY as [number, number][];
+  try { const p = JSON.parse(r.value); return Array.isArray(p) && p.length >= 3 ? p : null; } catch { return null; }
 }
