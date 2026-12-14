@@ -273,6 +273,9 @@ update payments set for_month = to_char(paid_on, 'YYYY-MM') where for_month is n
 create index if not exists payments_month on payments (for_month, client_id);
 alter table payouts add column if not exists period_from date;
 alter table payouts add column if not exists earned numeric;
+-- Price went from $25 to $30 a month on 2026-12-14: move the saved setting once.
+update settings set value = '30' where key = 'monthly_price' and value = '25' and not exists (select 1 from settings where key = 'price_30_applied');
+insert into settings (key, value) values ('price_30_applied', '1') on conflict (key) do nothing;
 update payouts set period_from = substring(note from '\\(period:(\\d{4}-\\d{2}-\\d{2})\\)')::date where period_from is null and note ~ '\\(period:\\d{4}-\\d{2}-\\d{2}\\)';
 `;
 

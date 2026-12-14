@@ -1,5 +1,6 @@
 "use client";
-import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import AddressField from "@/components/AddressField";
 import KnockMap, { type KnockPin } from "@/components/KnockMap";
 import ClientFields from "@/components/ClientFields";
@@ -19,6 +20,8 @@ const OPTIONS = [
 
 /** These knocks need a note about what happened at the door. */
 export const NOTE_REQUIRED = ["not_interested", "come_back", "interested", "client", "no_knock"];
+type Tap = { status: string; lat: number; lng: number };
+const QUEUE_KEY = "knock_waiting";
 const HEADER: Record<string, string> = {
   not_interested: "Not interested",
   come_back: "Come back",
@@ -56,6 +59,7 @@ export default function KnockForm({
   streets?: { name: string; lines: [number, number][][] }[];
 }) {
   const [state, action, pending] = useActionState(saveLead, undefined);
+  const router = useRouter();
   const [status, setStatus] = useState(lead?.status || "");
   const [note, setNote] = useState(lead?.notes || "");
   const needNote = NOTE_REQUIRED.includes(status);
@@ -106,7 +110,8 @@ export default function KnockForm({
     setUndo(null);
     setUndoMsg("");
     // A customer needs a name, address and garbage day, so that one opens the sign-up form.
-    if (st === "client") {
+    // Come back asks when, with room for a note.
+    if (st === "client" || st === "come_back") {
       setPicked(p);
       setStatus(st);
       setNote("");
@@ -116,13 +121,69 @@ export default function KnockForm({
     // Everything else saves on the ✓, by coordinates only. Notes get added later from the pin.
     setPicked(null);
     setStatus("");
-    const fd = new FormData();
-    fd.set("status", st);
-    fd.set("lat", String(p[0]));
-    fd.set("lng", String(p[1]));
-    if (st === "come_back") fd.set("follow_up_date", addDays(today, 3));
-    startTransition(() => action(fd));
+    void quickSave({ status: st, lat: p[0], lng: p[1] });
   }
+  // Quick taps are sent straight away. With no signal they are kept on the phone and sent again later.
+  const [quick, setQuick] = useState<{ ok?: string; error?: string; leadId?: number; n: number } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [waiting, setWaiting] = useState<Tap[]>([]);
+  const waitingRef = useRef<Tap[]>([]);
+  function keep(list: Tap[]) {
+    waitingRef.current = list;
+    setWaiting(list);
+    try { localStorage.setItem(QUEUE_KEY, JSON.stringify(list)); } catch { /* private mode: kept until the page closes */ }
+  }
+  async function send(t: Tap): Promise<{ sent: boolean; ok?: string; error?: string; leadId?: number }> {
+    const fd = new FormData();
+    fd.set("status", t.status);
+    fd.set("lat", String(t.lat));
+    fd.set("lng", String(t.lng));
+    try {
+      const r = await saveLead(undefined, fd);
+      return { sent: true, ok: r?.ok, error: r?.error, leadId: r?.leadId };
+    } catch {
+      return { sent: false };
+    }
+  }
+  async function quickSave(t: Tap) {
+    setQuick(null);
+    setSending(true);
+    const r = navigator.onLine === false ? { sent: false } as Awaited<ReturnType<typeof send>> : await send(t);
+    setSending(false);
+    if (!r.sent) return keep([...waitingRef.current, t]);
+    setQuick((q) => ({ ok: r.ok, error: r.error, leadId: r.leadId, n: (q?.n || 0) + 1 }));
+    if (r.leadId) setUndo({ id: r.leadId, left: 10 });
+    router.refresh();
+  }
+  const flushing = useRef(false);
+  async function flush() {
+    if (flushing.current || waitingRef.current.length === 0) return;
+    flushing.current = true;
+    let any = false;
+    while (waitingRef.current.length > 0) {
+      const r = await send(waitingRef.current[0]);
+      if (!r.sent) break;
+      any = true;
+      keep(waitingRef.current.slice(1));
+    }
+    flushing.current = false;
+    if (any) router.refresh();
+  }
+  useEffect(() => {
+    const go = () => void flush();
+    // Pins left over from last time (the page was closed with no signal).
+    const first = setTimeout(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+        if (Array.isArray(saved) && saved.length) { waitingRef.current = saved; setWaiting(saved); }
+      } catch { /* nothing saved */ }
+      go();
+    }, 0);
+    window.addEventListener("online", go);
+    const timer = setInterval(go, 15000);
+    return () => { clearTimeout(first); window.removeEventListener("online", go); clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (state?.ok && !lead?.id) {
@@ -141,12 +202,18 @@ export default function KnockForm({
     <div className="space-y-4">
     {knocks && <KnockMap knocks={knocks} zones={zones || []} streets={streets} picked={picked} onChoose={choose} onSaveNote={saveKnockNote} onChangeStatus={changeStatus} onDelete={deletePin} />}
     {warn && <div className="animate-slide-down flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 text-red-800 px-4 py-3 text-sm font-medium"><span className="inline-block h-2.5 w-2.5 rounded-full bg-gray-900" />{warn}</div>}
-    {mapMode && pending && !picked && <Toast key="saving" message="Saving…" tone="info" ms={0} />}
-    {mapMode && !picked && state?.error && <p className="animate-fade-in text-sm text-red-700">{state.error}</p>}
+    {mapMode && (pending || sending) && !picked && <Toast key="saving" message="Saving…" tone="info" ms={0} />}
+    {mapMode && !picked && (quick?.error || state?.error) && <p className="animate-fade-in text-sm text-red-700">{quick?.error || state?.error}</p>}
+    {waiting.length > 0 && (
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-400/60 bg-amber-400/10 px-4 py-3 text-sm font-medium text-amber-800">
+        <span>No signal. {waiting.length} {waiting.length === 1 ? "pin is" : "pins are"} saved on your phone and will send by {waiting.length === 1 ? "itself" : "themselves"}. Keep this page open.</span>
+        <button type="button" className="shrink-0 font-semibold underline underline-offset-2" onClick={() => void flush()}>Try now</button>
+      </div>
+    )}
     {mapMode && undo && !picked && (
       <Toast
-        key={`undo-${state?.leadId}`}
-        message={state?.ok || "Saved"}
+        key={`undo-${undo.id}`}
+        message={quick?.ok || state?.ok || "Saved"}
         ms={0}
         action={<button type="button" onClick={doUndo} className="ml-1 rounded-lg px-2.5 py-1 text-sm font-semibold bg-white/10 hover:bg-white/20 transition-colors num">Undo · {undo.left}</button>}
       />
@@ -209,7 +276,7 @@ export default function KnockForm({
         </div>
         {status === "come_back" && (
           <div>
-            <label className="label">Come back on</label>
+            <label className="label">When will you come back?</label>
             <input type="date" name="follow_up_date" className="input" defaultValue={lead?.follow_up_date || addDays(today, 3)} />
           </div>
         )}
@@ -218,7 +285,7 @@ export default function KnockForm({
       <div className="card space-y-3">
         {needNote && (
           <div>
-            <label className="label">What happened? (optional)</label>
+            <label className="label">{status === "come_back" ? "Note (optional)" : "What happened? (optional)"}</label>
             <textarea
               name="notes"
               className="input"
@@ -229,6 +296,7 @@ export default function KnockForm({
             />
           </div>
         )}
+        <div className={mapMode && status === "come_back" ? "hidden" : "contents"}>
         {status === "client" ? <h2 className="h2">Their info</h2> : <div className="muted">Optional</div>}
         <div>
           <label className="label">Name</label>
@@ -237,12 +305,13 @@ export default function KnockForm({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Phone</label>
-            <input name="phone" type="tel" className="input" defaultValue={lead?.phone || ""} autoComplete="off" />
+            <input name="phone" type="tel" className="input" defaultValue={lead?.phone || ""} autoComplete="off" required={status === "client"} />
           </div>
           <div>
             <label className="label">Email</label>
             <input name="email" type="email" className="input" defaultValue={lead?.email || ""} autoComplete="off" />
           </div>
+        </div>
         </div>
         {!needNote && (
           <div>

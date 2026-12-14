@@ -2,6 +2,7 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { isCrewSide, isOwnerView, requireUser } from "@/lib/auth";
 import { logout } from "../../actions";
+import ThemePicker from "@/components/ThemePicker";
 
 export default async function Profile() {
   const me = await requireUser();
@@ -31,6 +32,12 @@ export default async function Profile() {
           </Link>
         ))}
       </div>
+      {!crew && (
+        <div className="card space-y-3">
+          <div><h2 className="h2">How the app looks</h2><p className="muted">Light or dark. It&apos;s saved on this phone.</p></div>
+          <ThemePicker />
+        </div>
+      )}
       {ownerView ? <a href="/owner" className="btn-secondary w-full">Back to owner</a> : <form action={logout}><button className="btn-secondary w-full">Log out</button></form>}
     </div>
   );

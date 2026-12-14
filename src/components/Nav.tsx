@@ -32,7 +32,6 @@ const KNOCKER = [
   { href: "/customers", label: "Customers", icon: "customers" },
   { href: "/leaderboard", label: "Leaders", icon: "trophy" },
   { href: "/profile", label: "Profile", icon: "user" },
-  { href: "/settings", label: "Settings", icon: "settings" },
 ];
 
 export default function Nav({ role, payType = "none", portal = "main", ownerView = false, unstaffed = 0, stragglers = 0 }: { role: string; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number; stragglers?: number }) {

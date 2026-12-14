@@ -68,7 +68,7 @@ export function money(n: number | null | undefined): string {
 /** Weekly price -> average monthly revenue */
 export const WEEKS_PER_MONTH = 52 / 12;
 /** Every customer pays the same price: $25 a month. */
-export const MONTHLY_PRICE = 25;
+export const MONTHLY_PRICE = 30;
 
 /** What the crew can report at a stop (owner Problems inbox). */
 export const PROBLEM_KINDS = ["Damaged can", "Overflowing", "Cans already out", "HOA warning", "Other"] as const;

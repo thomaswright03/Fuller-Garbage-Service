@@ -7,7 +7,7 @@ import LiveSearch from "@/components/LiveSearch";
 import Toast from "@/components/Toast";
 import Icon from "@/components/Icon";
 
-type Row = { id: number; name: string; address: string; phone: string | null; email: string | null; status: string; monthly_price: number; start_date: string | null; signed: string | null };
+type Row = { id: number; name: string; address: string; phone: string | null; email: string | null; status: string; monthly_price: number; start_date: string | null; signed: string | null; paid: boolean };
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ q?: string; added?: string }> }) {
   const me = await requireKnocking();
@@ -17,12 +17,14 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   const q = term?.trim() ? `%${term.trim()}%` : null;
   // Knockers see every customer they have signed, all time; owners see everyone's.
   const rows = await sql<Row[]>`
-    select c.id, c.name, c.address, c.phone, c.email, c.status, c.monthly_price, c.start_date::text, u.name as signed
+    select c.id, c.name, c.address, c.phone, c.email, c.status, c.monthly_price, c.start_date::text, u.name as signed,
+      exists (select 1 from payments p where p.client_id = c.id and p.for_month = ${todayISO().slice(0, 7)}) as paid
     from clients c left join users u on u.id = c.signed_by
     where (${owner} or c.signed_by = ${me.id})
       and (${q}::text is null or c.name ilike ${q} or c.address ilike ${q} or c.phone ilike ${q} or c.email ilike ${q} or c.notes ilike ${q} or c.access_notes ilike ${q})
     order by c.created_at desc, c.id desc`;
   const [p] = await sql<{ price: number | null }[]>`select (select monthly_price from clients order by id desc limit 1) as price`;
+  const monthName = new Date(todayISO() + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
   const pill: Record<string, string> = { active: "bg-green-100 text-green-800", paused: "bg-amber-100 text-amber-800", cancelled: "bg-gray-100 text-gray-600" };
 
   return (
@@ -54,6 +56,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
                     <div className="flex items-center gap-2">
                       <span className="font-medium truncate">{c.name}</span>
                       <span className={`pill shrink-0 capitalize ${pill[c.status] || pill.cancelled}`}>{c.status}</span>
+                      {c.status === "active" && <span className={`pill shrink-0 ${c.paid ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{c.paid ? `Paid ${monthName}` : `Hasn't paid ${monthName}`}</span>}
                     </div>
                     <div className="muted truncate">{c.address}</div>
                     <div className="mt-0.5 text-[0.78rem] text-[var(--muted)] truncate num">

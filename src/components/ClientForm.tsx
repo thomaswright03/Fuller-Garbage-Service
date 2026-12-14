@@ -42,7 +42,7 @@ export default function ClientForm({ client, today, defaultPrice, returnTo, phot
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Phone</label>
-            <input name="phone" type="tel" className="input" defaultValue={client.phone || ""} autoComplete="off" />
+            <input name="phone" type="tel" className="input" defaultValue={client.phone || ""} autoComplete="off" required={!client.id} />
           </div>
           <div>
             <label className="label">Email</label>

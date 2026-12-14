@@ -17,7 +17,9 @@ export default async function KnockPage() {
       (${me.role === "owner"} or (l.knocked_by = ${me.id} and l.client_id is null and l.created_at > now() - interval '24 hours')) as can_delete,
       (${me.role !== "owner"} and l.knocked_by = ${me.id} and l.client_id is null and l.created_at <= now() - interval '24 hours') as delete_expired
     from leads l left join users u on u.id = l.knocked_by
-    where l.lat is not null order by l.created_at desc limit 3000`;
+    where l.lat is not null
+    -- Do not knock pins always load, however old; then the newest of the rest.
+    order by (l.status = 'no_knock') desc, l.created_at desc limit 3000`;
   // Knockers see their own turf outlined; owners see every turf.
   const zones = me.role === "owner"
     ? await sql`select id, name, color, polygon from turfs`

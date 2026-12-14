@@ -149,6 +149,9 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   if (status === "client" && f.has("garbage_day")) {
     if (!s(f, "name")) return { error: "Add their name to sign them up." };
     if (!s(f, "garbage_day")) return { error: "Pick their garbage day." };
+    if (!s(f, "phone")) return { error: "Add their phone number. We text them their sign-up link." };
+    const dupe = await sameHouse(address, n(f, "lat"), n(f, "lng"));
+    if (dupe) return { error: dupe };
     const p = cansPhoto(f);
     if (!p.ok) return { error: p.error };
     if (!p.url) return { error: CANS_PHOTO_NEEDED };
@@ -211,9 +214,26 @@ export async function deleteLead(f: FormData) {
 
 /* ---------- clients ---------- */
 
-/** Every customer is $25 a month (whatever the form sent); weekly_price is kept in step for older code. */
+/** Every customer is $30 a month (whatever the form sent); weekly_price is kept in step for older code. */
 function prices() {
   return { monthly_price: MONTHLY_PRICE, weekly_price: Math.round((MONTHLY_PRICE * 12 / 52) * 100) / 100 };
+}
+
+/**
+ * Is this house already a customer? Matches the same address (ignoring spacing, punctuation and case), or a pin
+ * within a few yards with the same house number. Returns the message to show, or null.
+ */
+async function sameHouse(address: string, lat: number | null, lng: number | null): Promise<string | null> {
+  const sql = await db();
+  const num = address.trim().match(/^\d+/)?.[0] ?? "";
+  const [c] = await sql<{ name: string; signer: string | null }[]>`
+    select c.name, u.name as signer from clients c left join users u on u.id = c.signed_by
+    where c.status <> 'cancelled' and (
+      lower(regexp_replace(split_part(c.address, ',', 1), '[^a-zA-Z0-9]', '', 'g')) = lower(regexp_replace(split_part(${address}, ',', 1), '[^a-zA-Z0-9]', '', 'g'))
+      or (${lat}::float8 is not null and c.lat is not null and abs(c.lat - ${lat}::float8) < 0.00008 and abs(c.lng - ${lng}::float8) < 0.00008
+        and (${num} = '' or substring(c.address from '^\\s*(\\d+)') is null or substring(c.address from '^\\s*(\\d+)') = ${num})))
+    limit 1`;
+  return c ? `This house is already a customer (${c.name}${c.signer ? `, signed by ${c.signer}` : ""}). It can't be signed up twice.` : null;
 }
 
 /** Photo of where the cans are kept: a small JPEG made in the browser. Returns null when none was sent. */
@@ -240,6 +260,11 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   const photo = cansPhoto(f);
   if (!photo.ok) return { error: photo.error };
   if (!id && !photo.url) return { error: CANS_PHOTO_NEEDED };
+  if (!id && !s(f, "phone")) return { error: "Add their phone number. We text them their sign-up link." };
+  if (!id) {
+    const dupe = await sameHouse(address, n(f, "lat"), n(f, "lng"));
+    if (dupe) return { error: dupe };
+  }
   let lat = n(f, "lat"), lng = n(f, "lng");
   if (lat == null || lng == null) {
     const g = await geocode(address);

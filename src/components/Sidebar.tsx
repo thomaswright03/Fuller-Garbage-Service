@@ -53,7 +53,7 @@ function groupsFor(role: string, payType: string, portal: string, ownerView = fa
   if (role === "knocker") {
     return [
       { items: [{ href: "/knock", label: "Map", icon: "map" }, NEW_CUSTOMER, { href: "/leaderboard", label: "Leaderboard", icon: "trophy" }] },
-      { items: [profile(role), SETTINGS] },
+      { items: [profile(role)] },
     ];
   }
   return [

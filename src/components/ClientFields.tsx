@@ -18,6 +18,8 @@ const HANDLE: Record<string, { label: string; placeholder: string; type: string 
 export default function ClientFields({ client, today, photoRequired = true }: { client: ClientInit; today: string; defaultPrice?: number; photoRequired?: boolean }) {
   const [method, setMethod] = useState(client.payment_method || "");
   const handle = HANDLE[method];
+  // A new sign-up: every house we knock is a Wednesday pickup, and the customer adds a card from the link we send.
+  const signup = !client.id;
   return (
     <>
       <div className="card space-y-3">
@@ -25,10 +27,14 @@ export default function ClientFields({ client, today, photoRequired = true }: { 
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Garbage day</label>
-            <select name="garbage_day" className="input" defaultValue={client.garbage_day || ""} required>
-              <option value="">Pick…</option>
-              {DAYS.map((d) => <option key={d}>{d}</option>)}
-            </select>
+            {signup ? (
+              <select name="garbage_day" className="input" defaultValue="Wednesday" required><option>Wednesday</option></select>
+            ) : (
+              <select name="garbage_day" className="input" defaultValue={client.garbage_day || ""} required>
+                <option value="">Pick…</option>
+                {DAYS.map((d) => <option key={d}>{d}</option>)}
+              </select>
+            )}
           </div>
           <div>
             <label className="label">Recycling day</label>
@@ -61,8 +67,9 @@ export default function ClientFields({ client, today, photoRequired = true }: { 
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Price</label>
-            <div className="input bg-gray-100 text-gray-700">{money(MONTHLY_PRICE)} / month</div>
+            <div className="input bg-[var(--surface-2)] text-[var(--text-2)]">{money(MONTHLY_PRICE)} / month</div>
           </div>
+          {signup ? <p className="self-end pb-2 text-xs text-[var(--muted)]">They add their card from the link we send them.</p> : (
           <div>
             <label className="label">Pays with</label>
             <select name="payment_method" className="input" value={method} onChange={(e) => setMethod(e.target.value)}>
@@ -70,8 +77,9 @@ export default function ClientFields({ client, today, photoRequired = true }: { 
               {PAYMENT_METHODS.map((d) => <option key={d}>{d}</option>)}
             </select>
           </div>
+          )}
         </div>
-        {handle && (
+        {!signup && handle && (
           <div>
             <label className="label">{handle.label}</label>
             <input
