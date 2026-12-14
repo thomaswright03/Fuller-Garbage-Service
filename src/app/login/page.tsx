@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
+import Link from "next/link";
 import LoginForm from "./LoginForm";
 import BrandLogo from "@/components/BrandLogo";
 
@@ -21,6 +22,7 @@ export default async function LoginPage() {
         <div className="card p-6 shadow-[var(--shadow-lg)]">
           <LoginForm setup={count === 0} />
         </div>
+        {count > 0 && <p className="mt-5 text-center text-sm text-[var(--muted)]">Can crew? <Link href="/crew/login" className="font-semibold text-[var(--accent-text)]">Sign in here</Link></p>}
       </div>
     </main>
   );

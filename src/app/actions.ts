@@ -46,7 +46,7 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
   const sql = await db();
   const username = s(f, "username")?.toLowerCase(), password = s(f, "password");
   if (!username || !password) return { error: "Enter your username and password." };
-  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username}`;
+  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username} order by role = 'employee' limit 1`;
   if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
   if (u.role === "employee") return { error: "Can crew sign in on the crew page: /crew/login" };
   if (u.role === "owner") { await startSession(u.id, "owner"); redirect("/owner"); }
@@ -59,7 +59,7 @@ export async function ownerLogin(_: FormState, f: FormData): Promise<FormState> 
   const sql = await db();
   const username = s(f, "username")?.toLowerCase(), password = s(f, "password");
   if (!username || !password) return { error: "Enter your username and password." };
-  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username}`;
+  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username} order by role = 'owner' desc limit 1`;
   if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
   if (u.role !== "owner") return { error: "This login is for owners." };
   await startSession(u.id, "owner");
@@ -71,7 +71,7 @@ export async function crewLogin(_: FormState, f: FormData): Promise<FormState> {
   const sql = await db();
   const username = s(f, "username")?.toLowerCase(), password = s(f, "password");
   if (!username || !password) return { error: "Enter your username and password." };
-  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username}`;
+  const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username} order by role = 'knocker' limit 1`;
   if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
   if (u.role === "knocker") return { error: "This login is for the can crew. Door knockers sign in at /login." };
   if (u.role === "owner") { await startSession(u.id, "owner"); redirect("/owner"); }
@@ -127,7 +127,8 @@ export async function changePassword(_: FormState, f: FormData): Promise<FormSta
   if (next.length < 6) return { error: "New password needs at least 6 characters." };
   const [u] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${me.id}`;
   if (!(await bcrypt.compare(cur, u.password_hash))) return { error: "Current password is wrong." };
-  await sql`update users set password_hash = ${await bcrypt.hash(next, 10)} where id = ${me.id}`;
+  // Someone with both jobs has one password for both login pages.
+  await sql`update users set password_hash = ${await bcrypt.hash(next, 10)} where id = ${me.id} or twin_id = ${me.id}`;
   return { ok: "Password changed." };
 }
 
@@ -310,12 +311,15 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
   const name = s(f, "name"), username = s(f, "username")?.toLowerCase(), password = s(f, "password");
   if (!name || !username) return { error: "Name and username are required." };
   if (!id && (!password || password.length < 6)) return { error: "Give them a password with at least 6 characters." };
-  const [dupe] = await sql`select id from users where username=${username} and id <> ${id ?? 0}`;
+  const [was] = id ? await sql<{ role: string; twin_id: number | null }[]>`select role, twin_id from users where id = ${id}` : [];
+  const [dupe] = await sql`select id from users where username=${username} and id <> ${id ?? 0} and id <> ${was?.twin_id ?? 0}`;
   if (dupe) return { error: "That username is taken." };
+  // The job is fixed once a profile exists (it decides which login page and portal they use).
+  const role = was?.role ?? (["owner", "knocker"].includes(s(f, "role") ?? "") ? s(f, "role")! : "employee");
   const row = {
     name, username, phone: s(f, "phone"),
-    role: ["owner", "knocker"].includes(s(f, "role") ?? "") ? s(f, "role")! : "employee",
-    pay_type: s(f, "role") === "knocker" ? "none" : s(f, "pay_type") ?? "per_can",
+    role,
+    pay_type: role === "knocker" ? "none" : s(f, "pay_type") ?? "per_can",
     royalty_monthly: n(f, "royalty_monthly") ?? 0,
     knock_first: n(f, "knock_first") ?? null,
     knock_goal: n(f, "knock_goal") ?? 30,
@@ -327,8 +331,10 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
     await sql`update users set ${sql(row)} where id=${id}`;
     if (password) {
       if (password.length < 6) return { error: "Password needs at least 6 characters." };
-      await sql`update users set password_hash=${await bcrypt.hash(password, 10)} where id=${id}`;
+      await sql`update users set password_hash=${await bcrypt.hash(password, 10)} where id=${id} or twin_id=${id}`;
     }
+    // Their other job's profile keeps the same name, username and phone.
+    await sql`update users set name = ${name}, username = ${username}, phone = ${s(f, "phone")} where twin_id = ${id}`;
   } else {
     const [u] = await sql<{ id: number }[]>`insert into users ${sql({ ...row, password_hash: await bcrypt.hash(password!, 10) })} returning id`;
     uid = u.id;
@@ -1133,4 +1139,29 @@ export async function coverRun(zoneId: number | null, date: string, kind: "out" 
   else await sql`delete from stop_assignments where client_id = any(${ids}) and service_date = ${date} and kind = ${kind}`;
   revalidatePath("/", "layout");
   return { ok: true, moved: ids.length };
+}
+
+/**
+ * Someone who does both jobs: make their second profile (door knocker <-> can crew) with the same username and
+ * password, so one login works on both login pages. Each profile has its own pay, zones or areas, and history.
+ */
+export async function addOtherJob(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  const id = Number(f.get("id"));
+  const [u] = await sql<{ id: number; role: string; twin_id: number | null; username: string }[]>`select id, role, twin_id, username from users where id = ${id}`;
+  if (!u || (u.role !== "knocker" && u.role !== "employee") || u.twin_id) redirect(`/owner/people/${id}`);
+  const other = u.role === "knocker" ? "employee" : "knocker";
+  const [clash] = await sql<{ id: number }[]>`select id from users where username = ${u.username} and id <> ${u.id}`;
+  if (clash) redirect(`/owner/people/${clash.id}`);
+  const twin = await sql.begin(async (tx) => {
+    const [n] = await tx<{ id: number }[]>`
+      insert into users (name, username, password_hash, role, phone, email, payout_method, payout_handle, avatar, hired_on, pay_type, knock_first, royalty_monthly, twin_id)
+      select name, username, password_hash, ${other}, phone, email, payout_method, payout_handle, avatar, current_date,
+        ${other === "employee" ? "per_zone" : "none"}, ${other === "knocker" ? 10 : null}, 0, id from users where id = ${u.id} returning id`;
+    await tx`update users set twin_id = ${n.id} where id = ${u.id}`;
+    return n.id;
+  });
+  revalidatePath("/", "layout");
+  redirect(`/owner/people/${twin}?saved=1`);
 }

@@ -16,7 +16,7 @@ const ROLE: Record<string, { label: string; look: string }> = {
   employee: { label: "Can crew", look: "bg-[var(--accent-soft)] text-[var(--accent-text)]" },
 };
 
-type P = { id: number; name: string; username: string; role: string; active: boolean; avatar: string | null; pay_type: string; hourly_rate: number; per_can_rate: number; royalty_monthly: number; knock_first: number | null; payout_method: string | null; payout_handle: string | null; zones: string | null; turfs: string | null; signed_active: number; signups_month: number; cans_month: number };
+type P = { id: number; name: string; username: string; role: string; twin_id: number | null; active: boolean; avatar: string | null; pay_type: string; hourly_rate: number; per_can_rate: number; royalty_monthly: number; knock_first: number | null; payout_method: string | null; payout_handle: string | null; zones: string | null; turfs: string | null; signed_active: number; signups_month: number; cans_month: number };
 
 /** Everyone in one place: knockers, crew and owners. */
 export default async function People({ searchParams }: { searchParams: Promise<{ role?: string; show?: string }> }) {
@@ -25,7 +25,7 @@ export default async function People({ searchParams }: { searchParams: Promise<{
   const sql = await db();
   const month = startOfMonth(todayISO());
   const people = await sql<P[]>`
-    select u.id, u.name, u.username, u.role, u.active, u.avatar, u.pay_type, u.hourly_rate, u.per_can_rate, u.royalty_monthly, u.knock_first, u.payout_method, u.payout_handle,
+    select u.id, u.name, u.username, u.role, u.twin_id, u.active, u.avatar, u.pay_type, u.hourly_rate, u.per_can_rate, u.royalty_monthly, u.knock_first, u.payout_method, u.payout_handle,
       (select string_agg(z.name, ', ' order by z.name) from employee_zones ez join zones z on z.id = ez.zone_id where ez.user_id = u.id) as zones,
       (select string_agg(t.name, ', ' order by t.name) from knocker_turfs kt join turfs t on t.id = kt.turf_id where kt.user_id = u.id) as turfs,
       (select count(*)::int from clients c where c.signed_by = u.id and c.status = 'active') as signed_active,
@@ -71,7 +71,7 @@ export default async function People({ searchParams }: { searchParams: Promise<{
                 <Avatar name={p.name} src={p.avatar} className="h-11 w-11 bg-[var(--accent-soft)] text-[var(--accent-text)] text-sm font-semibold" />
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold truncate">{p.name}</div>
-                  <div className="text-xs text-[var(--muted)] truncate">@{p.username}{!p.active ? " · deactivated" : ""}</div>
+                  <div className="text-xs text-[var(--muted)] truncate">@{p.username}{!p.active ? " · deactivated" : ""}{p.twin_id ? ` · also ${p.role === "employee" ? "a door knocker" : "can crew"}` : ""}</div>
                 </div>
                 <span className={`pill text-[11px] ${r.look}`}>{r.label}</span>
               </div>

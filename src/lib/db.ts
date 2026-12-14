@@ -262,6 +262,11 @@ create table if not exists expenses (
   created_at timestamptz not null default now()
 );
 create index if not exists expenses_spent_on on expenses (spent_on);
+-- One person, two jobs (2026-12-14): a door knocker profile and a can crew profile can share a username and
+-- password, one profile per login page. twin_id links the two; changes to the login are copied to both.
+alter table users add column if not exists twin_id int references users(id) on delete set null;
+alter table users drop constraint if exists users_username_key;
+create unique index if not exists users_username_side on users (username, (role = 'employee'));
 `;
 
 export async function db() {

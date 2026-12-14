@@ -42,12 +42,13 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
         </div>
         <div>
           <label className="label">Access</label>
-          <select name="role" className="input" value={role} onChange={(e) => setRole(e.target.value)} disabled={isSelf}>
+          <select name="role" className="input" value={role} onChange={(e) => setRole(e.target.value)} disabled={isSelf || !!emp.id}>
             <option value="knocker">Door knocker: only the door knocking section</option>
             <option value="employee">Can crew: their route and pay</option>
             <option value="owner">Owner: sees everything, including money</option>
           </select>
           {isSelf && <input type="hidden" name="role" value="owner" />}
+          {!isSelf && emp.id && <p className="muted mt-1">The job can&apos;t be changed once someone is set up, because it decides which login page and portal they use. If they do both jobs, use &quot;Add their other job&quot; on their page.</p>}
         </div>
       </div>
 
