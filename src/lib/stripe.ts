@@ -232,7 +232,13 @@ export async function handleEvent(ev: Obj): Promise<void> {
       // Fully refunded: the month is unpaid again.
       if (!o.refunded) break;
       const refs = [o.payment_intent, o.invoice].filter((x): x is string => typeof x === "string");
-      if (refs.length) await sql`delete from payments where stripe_ref in ${sql(refs)}`;
+      const gone = refs.length ? await sql`delete from payments where stripe_ref in ${sql(refs)} returning id` : [];
+      if (!gone.length) {
+        // An autopay charge is recorded under its invoice, which newer Stripe versions no longer name on the charge.
+        const c = await clientByStripeCustomer(o.customer);
+        const month = new Date((o.created ?? 0) * 1000).toLocaleDateString("en-CA", { timeZone: TZ }).slice(0, 7);
+        if (c) await sql`delete from payments where client_id = ${c.id} and for_month = ${month} and stripe_ref like 'in_%'`;
+      }
       break;
     }
   }
