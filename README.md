@@ -31,7 +31,7 @@ Where things live:
 | `src/app/(app)/` | Staff pages for all three staff portals |
 | `src/app/my/` | Customer portal |
 | `src/app/admin/` | Status page and its sign-in |
-| `src/app/actions.ts` | Every staff action (sign-ups, stops, payments, payouts) |
+| `src/app/actions/` | Every staff action, one file per area: account, customers, crew, knocking, zones, people, money, settings. `index.ts` re-exports them all |
 | `src/lib/stripe.ts` | Card payments, autopay, Stripe messages |
 | `src/lib/payouts.ts`, `src/lib/pay.ts` | Pay rules and paydays (10th, 20th, last day of the month) |
 | `src/lib/switches.ts`, `src/lib/failures.ts` | Stop switches and the list of things that failed |
