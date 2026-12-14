@@ -4,6 +4,7 @@ import AddressField from "./AddressField";
 import { EmailInput, PhoneInput } from "./ContactInputs";
 import ClientFields from "./ClientFields";
 import { saveClient } from "@/app/actions";
+import NameFields from "@/components/NameFields";
 
 export type ClientInit = {
   id?: number;
@@ -35,10 +36,7 @@ export default function ClientForm({ client, today, defaultPrice, returnTo, phot
       {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
       {client.lead_id && <input type="hidden" name="lead_id" value={client.lead_id} />}
       <div className="card space-y-3">
-        <div>
-          <label className="label">Name (first and last)</label>
-          <input name="name" className="input" required defaultValue={client.name || ""} autoComplete="off" />
-        </div>
+        <NameFields name={client.name} required lastRequired={!client.id} />
         <AddressField full defaultAddress={client.address || ""} defaultLat={client.lat} defaultLng={client.lng} />
         <div className="grid grid-cols-2 gap-3">
           <div>

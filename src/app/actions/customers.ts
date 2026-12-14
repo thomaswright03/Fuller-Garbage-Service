@@ -10,7 +10,7 @@ import { after } from "next/server";
 import { customerById, sendWelcome } from "@/lib/customer";
 import { cancelAutopay } from "@/lib/stripe";
 import { todayISO } from "@/lib/util";
-import { CANS_PHOTO_NEEDED, cansPhoto, houseKey, n, s, sameHouse, signupPrice, stopCard, type FormState } from "./shared";
+import { CANS_PHOTO_NEEDED, cansPhoto, houseKey, n, s, sameHouse, signupPrice, stopCard, type FormState, personName } from "./shared";
 
 /* Customers: sign-up by an owner, cancelling, deleting and bringing back, holds and their portal link. */
 
@@ -20,8 +20,10 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   const id = n(f, "id");
   if (id && me.role !== "owner") return { error: "Only the owner can edit clients." };
   if (id && !(await editUnlocked(me.id))) return { error: PIN_NEEDED };
-  const name = s(f, "name"), address = s(f, "address");
+  const who = personName(f), name = who.name, address = s(f, "address");
   if (!name || !address) return { error: "Name and address are required." };
+  // New customers need both names. Customers from before may have only one.
+  if (!id && who.split && (!who.first || !who.last)) return { error: "Add their first and last name." };
   if (s(f, "email") && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(s(f, "email")!)) return { error: "That email doesn't look right. Use a full address like name@email.com, or leave it blank." };
   const photo = cansPhoto(f);
   if (!photo.ok) return { error: photo.error };
@@ -78,6 +80,8 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   if (!id && clientId) { const newId = clientId; after(async () => { try { await sendWelcome(newId); } catch (e) { console.error("Welcome message failed:", e); } }); }
   if (id && row.status === "cancelled") await stopCard(id);
   revalidatePath("/", "layout");
+  // A door knocker's own sign-up goes to the page that waits for the customer to pay.
+  if (!id && me.role === "knocker") redirect(`/clients/${clientId}/waiting${lat == null ? "?nogeo=1" : ""}`);
   if (!id && s(f, "return_to") === "/customers") redirect(`/customers?added=${clientId}`);
   redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${clientId}${lat == null ? "?nogeo=1" : ""}`);
 }
@@ -108,6 +112,8 @@ export async function deleteClient(f: FormData) {
   // Delete hides the customer and ends their service. Their details stay until an owner erases them for good.
   await sql`update clients set deleted_at = now(), deleted_was = status, status = 'cancelled', ended_on = coalesce(ended_on, ${todayISO()}) where id = ${id} and deleted_at is null`;
   await sql`delete from route_positions where client_id = ${id}`;
+  // Their door pin stops counting as a sign-up (leaderboard, results, pay): it goes back to "Interested".
+  await sql`update leads set status = 'interested' where client_id = ${id} and status = 'client'`;
   revalidatePath("/", "layout");
   redirect((await isOwnerSide()) ? "/owner/customers" : "/clients");
 }
@@ -124,6 +130,7 @@ export async function restoreClient(f: FormData) {
   const twin = (c.was ?? "cancelled") !== "cancelled" && (await sameHouse(c.address, c.lat, c.lng));
   const back = twin ? "cancelled" : c.was ?? "cancelled";
   await sql`update clients set status = ${back}, ended_on = case when ${back} = 'cancelled' then ended_on end, deleted_at = null, deleted_was = null where id = ${id}`;
+  await sql`update leads set status = 'client' where client_id = ${id} and status = 'interested'`;
   if (twin) { revalidatePath("/", "layout"); redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${id}?twin=1`); }
   revalidatePath("/", "layout");
 }

@@ -341,6 +341,11 @@ create table if not exists admin_users (
 -- Delete hides, it doesn't wipe (2026-12-14): a deleted customer keeps their details until an owner erases them.
 alter table clients add column if not exists deleted_at timestamptz;
 alter table clients add column if not exists deleted_was text;
+-- A "Customer" pin whose customer was deleted or erased is not a sign-up any more: it goes back to "Interested",
+-- so the leaderboard and sign-up counts don't keep counting it. (The 10 minutes leaves a sign-up in progress alone.)
+update leads l set status = 'interested'
+  where l.status = 'client' and l.created_at < now() - interval '10 minutes'
+    and not exists (select 1 from clients c where (c.id = l.client_id or c.lead_id = l.id) and c.deleted_at is null);
 -- Deleted payments, payouts and costs: a full copy of the row, so it can be put back.
 create table if not exists deleted_items (
   id serial primary key,

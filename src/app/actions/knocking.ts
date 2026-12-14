@@ -10,7 +10,7 @@ import { knockBoundary, geocode, zoneFor, pinsInPolygon } from "@/lib/zones";
 import { after } from "next/server";
 import { sendWelcome } from "@/lib/customer";
 import { TZ, addDays, todayISO } from "@/lib/util";
-import { CANS_PHOTO_NEEDED, cansPhoto, houseKey, n, s, sameHouse, signupPrice, type FormState } from "./shared";
+import { CANS_PHOTO_NEEDED, cansPhoto, houseKey, n, s, sameHouse, signupPrice, type FormState, personName } from "./shared";
 
 /* Door knocking: leads, pins and knocking areas. */
 
@@ -20,7 +20,7 @@ const PIN_DELETE_LIMIT = 15;
 export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   const me = await requireUser();
   const sql = await db();
-  const status = s(f, "status");
+  const status = s(f, "status"), who = personName(f);
   if (s(f, "email") && !/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(s(f, "email")!)) return { error: "That email doesn't look right. Use a full address like name@email.com, or leave it blank." };
   let address = s(f, "address");
   // Map pins are saved by coordinates only; just a new client needs a real address.
@@ -29,7 +29,8 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
   if (!address) return { error: status === "client" ? "Type their address to sign them up." : "Tap the house on the map first." };
   if (!status) return { error: "Pick what happened at the door." };
   if (status === "client" && f.has("garbage_day")) {
-    if (!s(f, "name")) return { error: "Add their name to sign them up." };
+    if (!who.name) return { error: "Add their name to sign them up." };
+    if (who.split && (!who.first || !who.last)) return { error: "Add their first and last name to sign them up." };
     if (!s(f, "garbage_day")) return { error: "Pick their garbage day." };
     if (!s(f, "phone")) return { error: "Add their phone number. We text them their sign-up link." };
     const dupe = await sameHouse(address, n(f, "lat"), n(f, "lng"));
@@ -62,13 +63,13 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
     }
     let leadId: number;
     if (id) {
-      await tx`update leads set address=${address}, lat=${lat}, lng=${lng}, name=${s(f, "name")}, phone=${s(f, "phone")}, email=${s(f, "email")},
+      await tx`update leads set address=${address}, lat=${lat}, lng=${lng}, name=${who.name}, phone=${s(f, "phone")}, email=${s(f, "email")},
         status=${status}, follow_up_date=${status === "come_back" ? s(f, "follow_up_date") : null}, notes=${s(f, "notes")},
         owner_id=${status === "come_back" ? (me.role === "owner" ? tx`coalesce(owner_id, ${me.id})` : me.id) : null} where id=${id}`;
       leadId = id;
     } else {
       const [l] = await tx<{ id: number }[]>`insert into leads (address, lat, lng, name, phone, email, status, follow_up_date, notes, knocked_by, owner_id)
-        values (${address}, ${lat}, ${lng}, ${s(f, "name")}, ${s(f, "phone")}, ${s(f, "email")}, ${status},
+        values (${address}, ${lat}, ${lng}, ${who.name}, ${s(f, "phone")}, ${s(f, "email")}, ${status},
         ${status === "come_back" ? s(f, "follow_up_date") : null}, ${s(f, "notes")}, ${me.id}, ${status === "come_back" ? me.id : null}) returning id`;
       leadId = l.id;
     }
@@ -77,7 +78,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
     if (signup && !l.client_id) {
       // Full signup was filled in on the knock form: create the customer now.
       const row = {
-        name: s(f, "name") ?? address, address, lat, lng,
+        name: who.name ?? address, address, lat, lng,
         garbage_day: s(f, "garbage_day"), recycling_day: s(f, "recycling_day"),
         phone: s(f, "phone"), email: s(f, "email"), payment_method: s(f, "payment_method"), payment_handle: s(f, "payment_handle"),
         ...price!, cans: n(f, "cans") ?? 1,
@@ -100,7 +101,7 @@ export async function saveLead(_: FormState, f: FormData): Promise<FormState> {
       // Same welcome email + text as the full sign-up form sends.
       const newId = saved.newClient;
       after(async () => { try { await sendWelcome(newId); } catch (e) { console.error("Welcome message failed:", e); } });
-      redirect(`/clients/${newId}?welcome=1${lat == null ? "&nogeo=1" : ""}`);
+      redirect(`/clients/${newId}/waiting${lat == null ? "?nogeo=1" : ""}`);
     }
     if (!saved.hasClient) redirect(`/clients/new?lead=${leadId}`);
   }

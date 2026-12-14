@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createInvite } from "@/app/actions";
 import Icon from "./Icon";
 
+const fullName = (f: FormData) => `${String(f.get("first_name") || "").trim()} ${String(f.get("last_name") || "").trim()}`.trim();
 type Opt = { id: number; name: string; color: string };
 
 const CREW_PAY = [
@@ -27,12 +28,12 @@ export default function InviteForm({ zones, turfs, runPay }: { zones: Opt[]; tur
     setErr("");
     start(async () => {
       const r = await createInvite({
-        role, name: String(f.get("name") || ""), phone: String(f.get("phone") || ""), email: String(f.get("email") || ""),
+        role, name: fullName(f), phone: String(f.get("phone") || ""), email: String(f.get("email") || ""),
         pay_type: pay, rate: Number(f.get("rate") || 0), first: Number(f.get("first") || 0), monthly: Number(f.get("monthly") || 0),
         zone_ids: role === "employee" ? picked : [], turf_ids: role === "knocker" ? picked : [], note: String(f.get("note") || ""), equity: role === "owner" && f.get("equity") ? Number(f.get("equity")) : undefined,
       });
       if (r.error || !r.token) return setErr(r.error || "Couldn't make the link.");
-      setName(String(f.get("name") || ""));
+      setName(fullName(f));
       setLink(`${location.origin}/join/${r.token}`);
     });
   }
@@ -73,7 +74,10 @@ export default function InviteForm({ zones, turfs, runPay }: { zones: Opt[]; tur
 
       <div className="card space-y-3">
         <h2 className="h2">About them</h2>
-        <div><label className="label" htmlFor="iv-name">Name</label><input id="iv-name" name="name" className="input" required placeholder="First and last name" /></div>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className="label" htmlFor="iv-first-name">First name</label><input id="iv-first-name" name="first_name" className="input" required maxLength={40} autoComplete="off" /></div>
+          <div><label className="label" htmlFor="iv-last-name">Last name</label><input id="iv-last-name" name="last_name" className="input" required maxLength={40} autoComplete="off" /></div>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label" htmlFor="iv-phone">Phone (optional)</label><input id="iv-phone" name="phone" inputMode="tel" className="input" placeholder="(602) 555-0100" /></div>
           <div><label className="label" htmlFor="iv-email">Email (optional)</label><input id="iv-email" name="email" type="email" className="input" /></div>
