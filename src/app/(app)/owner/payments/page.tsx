@@ -10,7 +10,7 @@ import { deletePayment, recordPayment } from "../../../actions";
 
 export const dynamic = "force-dynamic";
 
-type Row = { id: number; name: string; address: string; price: number; method: string | null; handle: string | null; phone: string | null; is_new: boolean; pay_id: number | null; paid: number | null; paid_on: string | null; paid_method: string | null };
+type Row = { id: number; name: string; address: string; price: number; method: string | null; handle: string | null; phone: string | null; is_new: boolean; autopay: boolean; pay_id: number | null; paid: number | null; paid_on: string | null; paid_method: string | null };
 const short = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** Customer payments: bills are due on the 1st. Who has paid this month, and who is left. */
@@ -33,6 +33,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const rows = await sql<Row[]>`
     select c.id, c.name, c.address, coalesce(c.monthly_price, ${st.monthly_price})::float as price, c.payment_method as method, c.payment_handle as handle, c.phone,
       (coalesce(c.start_date, c.created_at::date) >= ${from}) as is_new,
+      (c.stripe_subscription_id is not null) as autopay,
       p.id as pay_id, p.amount::float as paid, p.paid_on::text as paid_on, p.method as paid_method
     from clients c
     left join lateral (select id, amount, paid_on, method from payments where client_id = c.id and for_month = ${month} order by paid_on desc, id desc limit 1) p on true
@@ -77,7 +78,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <Link href={`/owner/customers/${r.id}`} className="block truncate font-semibold hover:underline">{r.name}</Link>
-                  <div className="truncate text-xs text-[var(--muted)]">{r.address.split(",")[0]}{r.is_new ? " · new this month" : ""}</div>
+                  <div className="truncate text-xs text-[var(--muted)]">{r.address.split(",")[0]}{r.is_new ? " · new this month" : ""}{r.autopay ? " · card on autopay" : ""}</div>
                   <div className="text-xs text-[var(--muted)]">{r.method ? <>Pays with <b className="text-[var(--text)]">{r.method}</b>{r.handle ? ` · ${r.handle}` : ""}</> : "No payment method on file"}{r.phone ? <> · <a href={`tel:${r.phone}`} className="underline underline-offset-2">{r.phone}</a></> : null}</div>
                 </div>
                 <div className="text-right text-lg font-bold num">{money(r.price)}</div>

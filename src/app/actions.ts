@@ -9,6 +9,9 @@ import { periodPay, shortDay } from "@/lib/payouts";
 import { PIN_NEEDED, editUnlocked, unlockWithPin } from "@/lib/pin";
 import { currentUser, endSession, isOwnerSide, portalPaths, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules, pinsInPolygon } from "@/lib/zones";
+import { after } from "next/server";
+import { customerById, notifyStop, sendWelcome } from "@/lib/customer";
+import { cancelAutopay } from "@/lib/stripe";
 import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, todayISO } from "@/lib/util";
 
 /** Most pins a door knocker can delete in one business day. Owners have no limit. */
@@ -301,15 +304,29 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
       await sql`insert into leads (address, lat, lng, name, phone, email, status, knocked_by, client_id)
         values (${address}, ${lat}, ${lng}, ${name}, ${row.phone}, ${row.email}, 'client', ${me.id}, ${c.id})`;
   }
+  // New customer: one email and one text with the link that opens their account. Never holds up the sign-up.
+  if (!id && clientId) { const newId = clientId; after(async () => { try { await sendWelcome(newId); } catch (e) { console.error("Welcome message failed:", e); } }); }
+  if (id && row.status === "cancelled") await stopCard(id);
   revalidatePath("/", "layout");
   if (!id && s(f, "return_to") === "/customers") redirect(`/customers?added=${clientId}`);
   redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${clientId}${lat == null ? "?nogeo=1" : ""}`);
+}
+
+/** A customer who leaves must not keep being charged: turns their card autopay off. */
+async function stopCard(clientId: number) {
+  try {
+    const c = await customerById(clientId);
+    if (c?.stripe_subscription_id) await cancelAutopay(c);
+  } catch (e) {
+    console.error("Could not turn autopay off for customer", clientId, e);
+  }
 }
 
 export async function deleteClient(f: FormData) {
   const me = await requireOwner();
   if (!(await editUnlocked(me.id))) return;
   const sql = await db();
+  if (n(f, "id")) await stopCard(n(f, "id")!);
   await sql`delete from clients where id=${n(f, "id")}`;
   revalidatePath("/", "layout");
   redirect((await isOwnerSide()) ? "/owner/customers" : "/clients");
@@ -538,18 +555,22 @@ export async function markStop(clientId: number, date: string, kind: "out" | "in
   const why = status === "skipped" ? (SKIP_REASONS.includes(reason || "") ? reason! : "Other") : null;
   const n = (note || "").trim().slice(0, 300) || null;
   if (status === "skipped" && why === "Other" && !n) return { error: "Add a short note so the owner knows what happened." };
-  const pic = status === "skipped" ? photoUrl(photo) : null;
+  // Done: the photo of the cans where we left them (the customer gets it). Skipped: proof of the gate or blocked spot.
+  const pic = photoUrl(photo);
   if (status === "skipped" && SKIP_PHOTO_REASONS.includes(why!) && !pic) return { error: "Take a picture of the gate or blocked spot before skipping." };
   const sql = await db();
   const [c] = await sql<{ cans: number }[]>`select cans from clients where id=${clientId}`;
   if (!c) return { error: "That customer is gone." };
   const [row] = await sql<{ created_at: Date }[]>`
-    insert into services (client_id, user_id, service_date, kind, cans, status, skip_reason, note, photo)
-    values (${clientId}, ${me.id}, ${date}, ${kind}, ${c.cans}, ${status}, ${why}, ${n}, ${pic})
+    insert into services (client_id, user_id, service_date, kind, cans, status, skip_reason, note, photo, photo_at)
+    values (${clientId}, ${me.id}, ${date}, ${kind}, ${c.cans}, ${status}, ${why}, ${n}, ${pic}, ${pic ? sql`now()` : null})
     on conflict (client_id, service_date, kind) do update
       set user_id = excluded.user_id, status = excluded.status, skip_reason = excluded.skip_reason, note = excluded.note,
-        photo = coalesce(excluded.photo, case when excluded.status = services.status then services.photo end), created_at = now()
+        photo = coalesce(excluded.photo, case when excluded.status = services.status then services.photo end),
+        photo_at = case when excluded.photo is not null then now() when excluded.status = services.status then services.photo_at end, created_at = now()
     returning created_at`;
+  // Tell the customer (email, once per stop). Runs after the crew's tap has been answered.
+  after(() => notifyStop(clientId, date, kind));
   revalidatePath("/", "layout");
   return { ok: true, at: new Date(row.created_at).toISOString() };
 }
@@ -573,7 +594,7 @@ export async function saveStopPhoto(clientId: number, date: string, kind: "out" 
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) || dataUrl.length > 600_000) return { error: "That photo didn't work. Try again." };
   if (!(await canWorkStop(me, clientId, date, kind))) return { error: "That stop isn't on your route." };
   const sql = await db();
-  const r = await sql`update services set photo=${dataUrl} where client_id=${clientId} and service_date=${date} and kind=${kind}`;
+  const r = await sql`update services set photo=${dataUrl}, photo_at=now() where client_id=${clientId} and service_date=${date} and kind=${kind}`;
   if (!r.count) return { error: "Mark the stop done first." };
   revalidatePath("/", "layout");
   return { ok: true };
@@ -848,7 +869,10 @@ export async function cancelClient(f: FormData) {
   const id = Number(f.get("id"));
   const sql = await db();
   if (f.get("undo") === "1") await sql`update clients set status = 'active', ended_on = null where id = ${id}`;
-  else await sql`update clients set status = 'cancelled', ended_on = ${todayISO()} where id = ${id}`;
+  else {
+    await sql`update clients set status = 'cancelled', ended_on = ${todayISO()} where id = ${id}`;
+    await stopCard(id);
+  }
   revalidatePath("/", "layout");
 }
 
@@ -1239,4 +1263,13 @@ export async function unlockEditing(_: FormState, f: FormData): Promise<FormStat
   if (r.error) return { error: r.error };
   revalidatePath("/", "layout");
   return { ok: "Unlocked." };
+}
+
+/** Owner: sends a customer their account link again (email and text), and hands the link back to copy. */
+export async function sendPortalLink(clientId: number): Promise<{ email?: boolean; sms?: boolean; link?: string; error?: string }> {
+  await requireOwner();
+  const r = await sendWelcome(clientId);
+  if (!r) return { error: "That customer is gone." };
+  revalidatePath("/", "layout");
+  return r;
 }

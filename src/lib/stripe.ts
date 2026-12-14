@@ -1,0 +1,239 @@
+import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { db } from "./db";
+import { customerById, type Customer } from "./customer";
+import { BRAND, appUrl, emailHtml, sendEmail } from "./notify";
+import { TZ, todayISO } from "./util";
+
+/**
+ * Card payments through Stripe. Off until STRIPE_SECRET_KEY is set in Vercel; STRIPE_WEBHOOK_SECRET lets
+ * Stripe tell us about charges (autopay on the 1st, failures, refunds).
+ *
+ * Every successful charge becomes a row in `payments` with for_month set, which is the same thing the owner's
+ * Payments page ticks off by hand. So door knocker pay and the crew's unpaid-customer rule follow along.
+ *
+ * Autopay is a Stripe subscription that bills on the 1st of each month. Checkout can't both charge this
+ * month's bill and start a subscription on the 1st in one go, so when this month is still unpaid the customer
+ * pays it as a normal payment that saves the card, and the subscription is created right after from that card.
+ */
+export const stripeOn = () => !!process.env.STRIPE_SECRET_KEY;
+const mode = () => ((process.env.STRIPE_SECRET_KEY || "").startsWith("sk_live") || (process.env.STRIPE_SECRET_KEY || "").startsWith("rk_live") ? "live" : "test");
+
+type Params = Record<string, string | number | undefined | null>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Obj = Record<string, any>;
+
+export async function stripe(path: string, params?: Params, opts: { method?: "GET" | "POST" | "DELETE"; idem?: string } = {}): Promise<Obj> {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) throw new Error("Stripe is not set up.");
+  const method = opts.method ?? (params ? "POST" : "GET");
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) if (v != null) body.set(k, String(v));
+  const r = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}), ...(opts.idem ? { "Idempotency-Key": opts.idem } : {}) },
+    body: method === "POST" ? body : undefined,
+    signal: AbortSignal.timeout(15000),
+  });
+  const j = (await r.json()) as Obj;
+  if (!r.ok) throw Object.assign(new Error(j?.error?.message || `Stripe error ${r.status}`), { code: j?.error?.code as string | undefined });
+  return j;
+}
+
+export const monthLabel = (month: string) => new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** Unix time of the next 1st of the month, 9am Phoenix time: when autopay charges. */
+function nextFirst(): number {
+  const [y, m] = todayISO().split("-").map(Number);
+  return Math.floor(Date.UTC(y, m, 1, 16, 0, 0) / 1000);
+}
+
+/** The customer's Stripe record, made the first time. Test-mode and live-mode records are kept apart. */
+async function stripeCustomer(c: Customer): Promise<string> {
+  if (c.stripe_customer_id && c.stripe_mode === mode()) return c.stripe_customer_id;
+  const made = await stripe("customers", { name: c.name, email: c.email || undefined, phone: c.phone || undefined, "metadata[client_id]": c.id, "address[line1]": c.address.slice(0, 200) }, { idem: `cust-${mode()}-${c.id}-${c.stripe_customer_id ?? "new"}` });
+  const sql = await db();
+  await sql`update clients set stripe_customer_id = ${made.id}, stripe_mode = ${mode()}, stripe_subscription_id = null where id = ${c.id}`;
+  return made.id as string;
+}
+
+/** True when autopay is on in the Stripe mode we're running in. */
+export const autopayOn = (c: Customer) => !!c.stripe_subscription_id && c.stripe_mode === mode();
+
+export async function monthPaid(clientId: number, month: string): Promise<{ paid_on: string; method: string | null; amount: number } | null> {
+  const sql = await db();
+  const [p] = await sql<{ paid_on: string; method: string | null; amount: number }[]>`select paid_on::text, method, amount::float from payments where client_id = ${clientId} and for_month = ${month} order by paid_on desc, id desc limit 1`;
+  return p ?? null;
+}
+
+/**
+ * Sends the customer to Stripe's checkout page. `autopay` saves the card and bills on the 1st from then on.
+ * If this month's bill is unpaid it is charged now either way.
+ */
+export async function checkoutUrl(c: Customer, autopay: boolean): Promise<string> {
+  const customer = await stripeCustomer(c);
+  const month = todayISO().slice(0, 7);
+  const owes = !(await monthPaid(c.id, month));
+  const cents = Math.round(c.price * 100);
+  const base: Params = {
+    customer,
+    "payment_method_types[0]": "card",
+    success_url: `${appUrl()}/my/paid?s={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${appUrl()}/my`,
+    "metadata[client_id]": c.id,
+    "metadata[autopay]": autopay ? "1" : "0",
+    "line_items[0][quantity]": 1,
+    "line_items[0][price_data][currency]": "usd",
+    "line_items[0][price_data][unit_amount]": cents,
+  };
+  if (owes) {
+    const s = await stripe("checkout/sessions", {
+      ...base,
+      mode: "payment",
+      "metadata[for_month]": month,
+      "line_items[0][price_data][product_data][name]": `${BRAND}: ${monthLabel(month)}`,
+      "payment_intent_data[description]": `${BRAND} ${monthLabel(month)} · ${c.name}`,
+      "payment_intent_data[metadata][client_id]": c.id,
+      ...(autopay ? { "payment_intent_data[setup_future_usage]": "off_session", "custom_text[submit][message]": `Autopay: your card is charged $${c.price.toFixed(2)} on the 1st of each month. Turn it off any time in your account.` } : {}),
+    });
+    return s.url as string;
+  }
+  if (!autopay) throw new Error("This month is already paid.");
+  const s = await stripe("checkout/sessions", {
+    ...base,
+    mode: "subscription",
+    "line_items[0][price_data][product_data][name]": `${BRAND}: monthly can service`,
+    "line_items[0][price_data][recurring][interval]": "month",
+    "subscription_data[billing_cycle_anchor]": nextFirst(),
+    "subscription_data[proration_behavior]": "none",
+    "subscription_data[metadata][client_id]": c.id,
+  });
+  return s.url as string;
+}
+
+async function productId(): Promise<string> {
+  const sql = await db();
+  const key = `stripe_product_${mode()}`;
+  const [r] = await sql<{ value: string }[]>`select value from settings where key = ${key}`;
+  if (r) return r.value;
+  const p = await stripe("products", { name: `${BRAND}: monthly can service` }, { idem: `product-${mode()}` });
+  await sql`insert into settings (key, value) values (${key}, ${p.id}) on conflict (key) do update set value = excluded.value`;
+  return p.id as string;
+}
+
+async function recordPayment(clientId: number, amount: number, month: string, ref: string, note: string) {
+  const sql = await db();
+  await sql`insert into payments (client_id, amount, paid_on, method, note, for_month, stripe_ref)
+    values (${clientId}, ${amount}, ${todayISO()}, 'Card', ${note}, ${month}, ${ref}) on conflict (stripe_ref) where stripe_ref is not null do nothing`;
+}
+
+/** A finished checkout: record the payment and, if they asked for autopay, start billing on the 1st. Safe to run twice. */
+export async function handleSession(s: Obj): Promise<number | null> {
+  const clientId = Number(s?.metadata?.client_id);
+  if (!clientId) return null;
+  const c = await customerById(clientId);
+  if (!c || (c.stripe_customer_id && s.customer && c.stripe_customer_id !== s.customer)) return null;
+  const sql = await db();
+  if (s.mode === "payment" && s.payment_status === "paid") {
+    const month = /^\d{4}-\d{2}$/.test(s.metadata?.for_month || "") ? (s.metadata.for_month as string) : todayISO().slice(0, 7);
+    const pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id;
+    await recordPayment(clientId, (s.amount_total ?? 0) / 100, month, pi || s.id, s.metadata?.autopay === "1" ? "Paid online, autopay set up" : "Paid online");
+    if (s.metadata?.autopay === "1" && !autopayOn(c) && pi) {
+      const intent = await stripe(`payment_intents/${pi}`);
+      const pm = typeof intent.payment_method === "string" ? intent.payment_method : intent.payment_method?.id;
+      if (pm) {
+        const sub = await stripe("subscriptions", {
+          customer: s.customer,
+          default_payment_method: pm,
+          "items[0][price_data][currency]": "usd",
+          "items[0][price_data][product]": await productId(),
+          "items[0][price_data][unit_amount]": Math.round(c.price * 100),
+          "items[0][price_data][recurring][interval]": "month",
+          billing_cycle_anchor: nextFirst(),
+          proration_behavior: "none",
+          off_session: "true",
+          "metadata[client_id]": clientId,
+        }, { idem: `sub-${s.id}` });
+        await sql`update clients set stripe_subscription_id = ${sub.id} where id = ${clientId}`;
+      }
+    }
+  } else if (s.mode === "subscription" && s.subscription && s.status === "complete") {
+    await sql`update clients set stripe_subscription_id = ${typeof s.subscription === "string" ? s.subscription : s.subscription.id} where id = ${clientId}`;
+  }
+  return clientId;
+}
+
+/** Turns autopay off: no more charges on the 1st. */
+export async function cancelAutopay(c: Customer) {
+  const sql = await db();
+  if (c.stripe_subscription_id && c.stripe_mode === mode()) {
+    try {
+      await stripe(`subscriptions/${c.stripe_subscription_id}`, undefined, { method: "DELETE" });
+    } catch (e) {
+      if ((e as { code?: string }).code !== "resource_missing") throw e;
+    }
+  }
+  await sql`update clients set stripe_subscription_id = null where id = ${c.id}`;
+}
+
+/** Checks Stripe's signature on a webhook body. */
+export function verifyWebhook(body: string, header: string | null): Obj | null {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret || !header) return null;
+  const parts = header.split(",").map((p) => p.trim().split("="));
+  const t = parts.find((p) => p[0] === "t")?.[1];
+  const sigs = parts.filter((p) => p[0] === "v1").map((p) => p[1]);
+  if (!t || !sigs.length || Math.abs(Date.now() / 1000 - Number(t)) > 300) return null;
+  const want = Buffer.from(createHmac("sha256", secret).update(`${t}.${body}`).digest("hex"));
+  if (!sigs.some((s) => { const b = Buffer.from(s || ""); return b.length === want.length && timingSafeEqual(b, want); })) return null;
+  try { return JSON.parse(body) as Obj; } catch { return null; }
+}
+
+async function clientByStripeCustomer(id: unknown): Promise<Customer | null> {
+  if (typeof id !== "string") return null;
+  const sql = await db();
+  const [r] = await sql<{ id: number }[]>`select id from clients where stripe_customer_id = ${id}`;
+  return r ? customerById(r.id) : null;
+}
+
+export async function handleEvent(ev: Obj): Promise<void> {
+  const o = ev?.data?.object as Obj | undefined;
+  if (!o) return;
+  const sql = await db();
+  switch (ev.type) {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded":
+      await handleSession(o);
+      break;
+    case "invoice.paid": {
+      // Autopay's monthly charge. The bill it covers is the month the invoice was made in (the 1st).
+      const c = await clientByStripeCustomer(o.customer);
+      if (!c || !(o.amount_paid > 0)) break;
+      const month = new Date(o.created * 1000).toLocaleDateString("en-CA", { timeZone: TZ }).slice(0, 7);
+      await recordPayment(c.id, o.amount_paid / 100, month, o.id, "Autopay");
+      break;
+    }
+    case "invoice.payment_failed": {
+      const c = await clientByStripeCustomer(o.customer);
+      if (!c?.email || (o.attempt_count ?? 1) > 1) break;
+      const mail = emailHtml({
+        heading: "Your card didn't go through",
+        lines: [`We tried to charge $${((o.amount_due ?? 0) / 100).toFixed(2)} for this month's can service and the card was declined.`, "We'll try again in a few days. You can also pay now, or switch cards by turning autopay off and on again."],
+        button: { label: "Pay now", url: `${appUrl()}/my` },
+        footer: BRAND,
+      });
+      await sendEmail({ to: c.email, subject: `${BRAND}: your card didn't go through`, ...mail });
+      break;
+    }
+    case "customer.subscription.deleted":
+      await sql`update clients set stripe_subscription_id = null where stripe_subscription_id = ${o.id}`;
+      break;
+    case "charge.refunded": {
+      // Fully refunded: the month is unpaid again.
+      if (!o.refunded) break;
+      const refs = [o.payment_intent, o.invoice].filter((x): x is string => typeof x === "string");
+      if (refs.length) await sql`delete from payments where stripe_ref in ${sql(refs)}`;
+      break;
+    }
+  }
+}

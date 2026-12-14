@@ -277,6 +277,43 @@ alter table payouts add column if not exists earned numeric;
 update settings set value = '30' where key = 'monthly_price' and value = '25' and not exists (select 1 from settings where key = 'price_30_applied');
 insert into settings (key, value) values ('price_30_applied', '1') on conflict (key) do nothing;
 update payouts set period_from = substring(note from '\\(period:(\\d{4}-\\d{2}-\\d{2})\\)')::date where period_from is null and note ~ '\\(period:\\d{4}-\\d{2}-\\d{2}\\)';
+-- Customer portal (2026-12-14): each customer signs in with the email or phone on their customers row.
+create table if not exists customer_accounts (
+  client_id int primary key references clients(id) on delete cascade,
+  password_hash text not null,
+  created_at timestamptz not null default now(),
+  last_login_at timestamptz
+);
+-- One-time links: 'welcome' (set a password after sign-up) and 'reset' (forgot password). Only the hash is kept.
+create table if not exists customer_tokens (
+  id serial primary key,
+  client_id int not null references clients(id) on delete cascade,
+  token_hash text not null unique,
+  kind text not null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at timestamptz
+);
+create index if not exists customer_tokens_client on customer_tokens (client_id, created_at);
+-- One update email per stop per day, even if the crew undoes and redoes it.
+create table if not exists customer_notices (
+  client_id int not null references clients(id) on delete cascade,
+  service_date date not null,
+  kind text not null,
+  status text not null,
+  sent_at timestamptz not null default now(),
+  primary key (client_id, service_date, kind, status)
+);
+alter table clients add column if not exists notify_email boolean not null default true;
+alter table clients add column if not exists stripe_customer_id text;
+alter table clients add column if not exists stripe_subscription_id text;
+alter table clients add column if not exists stripe_mode text;
+alter table clients add column if not exists welcome_sent_at timestamptz;
+alter table services add column if not exists photo_at timestamptz;
+update services set photo_at = created_at where photo is not null and photo_at is null;
+-- Stripe charge behind a payment (payment intent or invoice id), so the same charge is never recorded twice.
+alter table payments add column if not exists stripe_ref text;
+create unique index if not exists payments_stripe_ref on payments (stripe_ref) where stripe_ref is not null;
 `;
 
 export async function db() {

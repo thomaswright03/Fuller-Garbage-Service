@@ -6,8 +6,8 @@ import Icon from "./Icon";
 import Toast from "./Toast";
 import Portal from "./Portal";
 import { markStop, reportProblem, saveStopPhoto, undoStop } from "@/app/actions";
-import { PROBLEM_KINDS, SKIP_PHOTO_REASONS, directionsUrl, money } from "@/lib/util";
-import { shrinkImage as shrink } from "@/lib/shrinkImage";
+import { PROBLEM_KINDS, SKIP_PHOTO_REASONS, TZ, directionsUrl, money } from "@/lib/util";
+import { shrinkImage as shrink, stampImage } from "@/lib/shrinkImage";
 import type { RunData, Run } from "@/lib/crew";
 import type { Stop } from "@/lib/stops";
 
@@ -53,6 +53,10 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
   const photoInput = useRef<HTMLInputElement>(null);
   const [photoFor, setPhotoFor] = useState<Stop | null>(null);
   const [viewing, setViewing] = useState<Stop | null>(null);
+  // Done = a photo of the cans where we left them (the customer gets it, with the time and date on it).
+  const doneInput = useRef<HTMLInputElement>(null);
+  const doneFor = useRef<Stop | null>(null);
+  const [snapping, setSnapping] = useState(false);
 
   const stops = useMemo(() => data.stops.map((s, i) => ({ ...s, ...(over[s.id] || {}), n: i + 1 })), [data.stops, over]);
   const todo = stops.filter((s) => s.status === "todo");
@@ -99,6 +103,28 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
     });
   }
 
+  /** Opens the camera; the stop is marked done once the photo is taken. */
+  function doneWithPhoto(s: Stop) {
+    doneFor.current = s;
+    doneInput.current?.click();
+  }
+
+  async function onDonePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    const s = doneFor.current;
+    if (!file || !s) return;
+    setSnapping(true);
+    try {
+      const url = await stampImage(file, `${data.run === "out" ? "Cans at the curb" : "Cans back in their spot"} · ${s.address.split(",")[0]}`, TZ);
+      act(s, "done", undefined, undefined, url);
+    } catch {
+      say("That photo didn't work. Try again, or tap Done without a photo.", { tone: "info" });
+    } finally {
+      setSnapping(false);
+    }
+  }
+
   function pickPhoto(s: Stop) {
     setPhotoFor(s);
     photoInput.current?.click();
@@ -110,7 +136,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
     const s = photoFor;
     if (!file || !s) return;
     try {
-      const url = await shrink(file);
+      const url = await stampImage(file, `${data.run === "out" ? "Cans at the curb" : "Cans back in their spot"} · ${s.address.split(",")[0]}`, TZ);
       setOver((o) => ({ ...o, [s.id]: { ...(o[s.id] || s), has_photo: true } as Override }));
       const r = await saveStopPhoto(s.id, data.date, data.run, url);
       say(r.error || "Photo saved.", { tone: r.error ? "info" : "success" });
@@ -129,6 +155,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
   return (
     <div className="space-y-4">
       <input ref={photoInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPhoto} />
+      <input ref={doneInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={onDonePhoto} />
 
       {/* Run picker */}
       <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] p-1" role="tablist" aria-label="Run">
@@ -225,7 +252,9 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
             <a href={directionsUrl(next)} target="_blank" rel="noreferrer" className="btn-secondary"><Icon name="navigate" size={16} />Directions</a>
             <button type="button" onClick={() => setSkipFor(next)} className="btn-secondary"><Icon name="skip" size={16} />Skip</button>
           </div>
-          <button type="button" onClick={() => act(next, "done")} className="btn-primary w-full h-14 text-lg"><Icon name="check" size={22} strokeWidth={2.4} />Done</button>
+          <button type="button" disabled={snapping} onClick={() => doneWithPhoto(next)} className="btn-primary w-full h-14 text-lg"><Icon name="camera" size={22} strokeWidth={2.2} />{snapping ? "Saving photo…" : "Take photo & done"}</button>
+          <p className="text-center text-xs text-[var(--muted)]">Snap the cans {data.run === "out" ? "at the curb" : "back in their spot"}. The customer gets the photo with the time on it.</p>
+          <button type="button" onClick={() => act(next, "done")} className="mx-auto flex items-center gap-1.5 text-sm font-medium text-[var(--muted)] hover:text-[var(--text)]"><Icon name="check" size={14} />Done without a photo</button>
           <button type="button" onClick={() => setProblemFor(next)} className="mx-auto flex items-center gap-1.5 text-sm font-medium text-[var(--muted)] hover:text-[var(--text)]"><Icon name="flag" size={14} />Report a problem</button>
         </div>
       )}
@@ -253,7 +282,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
                   </button>
                 )}
                 <div className="flex flex-col gap-1.5 shrink-0">
-                  <button type="button" onClick={() => act(s, "done")} aria-label={`Mark ${s.address} done`} className="grid place-items-center h-11 w-11 rounded-xl border-2 border-[var(--border-strong)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors"><Icon name="check" size={20} strokeWidth={2.2} /></button>
+                  <button type="button" onClick={() => doneWithPhoto(s)} aria-label={`Take a photo and mark ${s.address} done`} className="grid place-items-center h-11 w-11 rounded-xl border-2 border-[var(--border-strong)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent-text)] transition-colors"><Icon name="camera" size={20} strokeWidth={2} /></button>
                   <div className="flex gap-1">
                     <a href={directionsUrl(s)} target="_blank" rel="noreferrer" aria-label="Directions" className="grid place-items-center h-5 w-5 text-[var(--muted)] hover:text-[var(--text)]"><Icon name="navigate" size={14} /></a>
                     <button type="button" onClick={() => setSkipFor(s)} aria-label="Skip" className="grid place-items-center h-5 w-5 text-[var(--muted)] hover:text-[var(--text)]"><Icon name="skip" size={14} /></button>
@@ -291,7 +320,7 @@ export default function CrewRun({ data, meId, owner, payType }: { data: RunData;
               </li>
             ))}
           </ul>
-          <p className="text-xs text-[var(--muted)] px-1">Tap the camera to add an optional photo of the cans.</p>
+          <p className="text-xs text-[var(--muted)] px-1">Tap the camera to add or retake the photo the customer sees.</p>
         </section>
       )}
 

@@ -8,6 +8,7 @@ import { PAYMENT_METHODS, isoDate, money, prettyDate, todayISO } from "@/lib/uti
 import ClientForm from "@/components/ClientForm";
 import CansPhotoCard from "@/components/CansPhotoCard";
 import HoldsCard from "@/components/HoldsCard";
+import PortalCard from "@/components/PortalCard";
 import PinUnlock from "@/components/PinUnlock";
 import { editUnlocked } from "@/lib/pin";
 import { cancelClient, deleteClient, deletePayment, recordPayment, resolveProblem, setSignedBy } from "../../../actions";
@@ -25,6 +26,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const services = await sql`select s.*, u.name as who from services s left join users u on u.id=s.user_id where client_id=${c.id} order by service_date desc, kind limit 12`;
   const people = owner ? await sql<{ id: number; name: string }[]>`select id, name from users where active or id = ${c.signed_by ?? 0} order by name` : [];
   const portal = await isOwnerSide();
+  const [acct] = owner ? await sql<{ created_at: Date | null; last_login_at: Date | null }[]>`select created_at, last_login_at from customer_accounts where client_id=${c.id}` : [];
   const unlocked = owner && (await editUnlocked(me.id));
   const holds = owner ? await sql<{ id: number; start_date: string; end_date: string; note: string | null }[]>`select id, to_char(start_date,'YYYY-MM-DD') as start_date, to_char(end_date,'YYYY-MM-DD') as end_date, note from customer_holds where client_id=${c.id} order by start_date desc limit 10` : [];
   const problems = owner ? await sql<{ id: number; kind: string; note: string | null; status: string; created_at: Date; who: string | null }[]>`select p.id, p.kind, p.note, p.status, p.created_at, u.name as who from problem_reports p left join users u on u.id=p.user_id where p.client_id=${c.id} order by p.created_at desc limit 10` : [];
@@ -85,6 +87,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       </div>
 
       <CansPhotoCard clientId={c.id} photo={c.cans_photo ?? null} canEdit={owner} />
+
+      {owner && c.status !== "cancelled" && <PortalCard clientId={c.id} hasAccount={!!acct} lastLogin={acct?.last_login_at ? prettyDate(acct.last_login_at) : null} sentAt={c.welcome_sent_at ? prettyDate(c.welcome_sent_at) : null} autopay={!!c.stripe_subscription_id} hasEmail={!!c.email} hasPhone={!!c.phone} />}
 
       {owner && c.status !== "cancelled" && <HoldsCard clientId={c.id} holds={holds} today={today} />}
 

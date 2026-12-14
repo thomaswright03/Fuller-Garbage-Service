@@ -1,0 +1,36 @@
+"use client";
+import { useState, useTransition } from "react";
+import Icon from "./Icon";
+import { sendPortalLink } from "@/app/actions";
+
+/** Owner's view of a customer's online account: whether they've set it up, autopay, and a way to send the link again. */
+export default function PortalCard({ clientId, hasAccount, lastLogin, sentAt, autopay, hasEmail, hasPhone }: { clientId: number; hasAccount: boolean; lastLogin: string | null; sentAt: string | null; autopay: boolean; hasEmail: boolean; hasPhone: boolean }) {
+  const [res, setRes] = useState<{ email?: boolean; sms?: boolean; link?: string; error?: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [pending, start] = useTransition();
+  const sent = res && !res.error ? [res.email && "email", res.sms && "text"].filter(Boolean).join(" and ") : "";
+  return (
+    <div className="card space-y-3">
+      <h2 className="h2 flex items-center gap-2"><Icon name="user" size={18} className="text-[var(--muted)]" />Customer account</h2>
+      <ul className="space-y-1 text-sm">
+        <li className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${hasAccount ? "bg-emerald-500" : "bg-amber-500"}`} />{hasAccount ? `Account set up${lastLogin ? ` · last signed in ${lastLogin}` : ""}` : sentAt ? `Link sent ${sentAt}, password not set yet` : "No account yet"}</li>
+        <li className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${autopay ? "bg-emerald-500" : "bg-[var(--border-strong)]"}`} />{autopay ? "Card on autopay: charged on the 1st" : "Not on autopay"}</li>
+      </ul>
+      <p className="text-xs text-[var(--muted)]">They sign in at /my/login with their email or phone number.{!hasEmail && !hasPhone ? " This customer has no email or phone on file, so add one first." : ""}</p>
+      <button type="button" disabled={pending} className="btn-secondary w-full py-2 text-sm"
+        onClick={() => start(async () => { setCopied(false); setRes(await sendPortalLink(clientId)); })}>
+        {pending ? "Sending…" : hasAccount ? "Send a new sign-in link" : "Send the sign-up link again"}
+      </button>
+      {res?.error && <p className="text-sm text-red-600">{res.error}</p>}
+      {res?.link && (
+        <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm">
+          <p>{sent ? `Sent by ${sent}.` : "Nothing was sent (no email or text set up for this customer). Copy the link and give it to them:"}</p>
+          <div className="flex gap-2">
+            <input readOnly value={res.link} aria-label="Sign-up link" className="input min-w-0 flex-1 py-2 text-xs" onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" className="btn-secondary shrink-0 py-2 text-sm" onClick={async () => { try { await navigator.clipboard.writeText(res.link!); setCopied(true); } catch { /* they can copy by hand */ } }}>{copied ? "Copied" : "Copy"}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
