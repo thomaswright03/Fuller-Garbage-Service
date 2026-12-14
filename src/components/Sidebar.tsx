@@ -27,7 +27,7 @@ function profile(role: string): Item {
 function groupsFor(role: string, payType: string, portal: string, ownerView = false): Group[] {
   if (portal === "owner") return OWNER_PORTAL;
   // An owner using the knocker or crew portal sees exactly what a knocker / crew member sees, minus pay.
-  if (ownerView) {
+  if (ownerView || role === "owner") {
     const g = groupsFor(portal === "crew" ? "employee" : "knocker", "none", portal);
     return g.map((x) => ({ ...x, items: x.items.map((i) => (i.children ? { ...i, children: i.children.filter((c) => !c.href.endsWith("/payouts")) } : i)) }));
   }

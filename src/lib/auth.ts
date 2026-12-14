@@ -112,6 +112,15 @@ async function userFrom(cookie: string): Promise<User | null> {
   }
 }
 
+/** An owner signed in through the knocker or crew page (older sign-ins), if any. */
+export async function ownerFromOtherSides(): Promise<User | null> {
+  for (const c of [MAIN_COOKIE, CREW_COOKIE]) {
+    const u = await userFrom(c);
+    if (u?.role === "owner") return u;
+  }
+  return null;
+}
+
 /**
  * The signed-in person for this side. Crew side: the crew sign-in (crew or owner), or an owner already
  * signed in on the main side. Main side: the main sign-in only.

@@ -49,6 +49,7 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
   const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username}`;
   if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
   if (u.role === "employee") return { error: "Can crew sign in on the crew page: /crew/login" };
+  if (u.role === "owner") { await startSession(u.id, "owner"); redirect("/owner"); }
   await startSession(u.id);
   redirect("/");
 }
@@ -73,6 +74,7 @@ export async function crewLogin(_: FormState, f: FormData): Promise<FormState> {
   const [u] = await sql<{ id: number; password_hash: string; active: boolean; role: string }[]>`select id, password_hash, active, role from users where username = ${username}`;
   if (!u || !u.active || !(await bcrypt.compare(password, u.password_hash))) return { error: "Wrong username or password." };
   if (u.role === "knocker") return { error: "This login is for the can crew. Door knockers sign in at /login." };
+  if (u.role === "owner") { await startSession(u.id, "owner"); redirect("/owner"); }
   await startSession(u.id, "crew");
   redirect("/crew");
 }

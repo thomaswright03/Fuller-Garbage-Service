@@ -3,6 +3,7 @@ import { bottlenecks } from "@/lib/bottleneck";
 import Nav from "@/components/Nav";
 import Sidebar from "@/components/Sidebar";
 import CountUp from "@/components/CountUp";
+import { redirect } from "next/navigation";
 import { isOwnerView, portalSide, requireUser } from "@/lib/auth";
 import { stragglerCount, unstaffedZoneCount } from "@/lib/zones";
 
@@ -12,6 +13,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await requireUser();
   const portal = await portalSide();
   const ownerView = me.role === "owner" && (await isOwnerView());
+  // Owners use the owner portal; the knocker and crew portals are only for "Work as me".
+  if (me.role === "owner" && portal !== "owner" && !ownerView) redirect("/to-owner");
   // Status page warning: zones with no crew plus houses with no zone.
   const unstaffed = portal === "owner" ? (await unstaffedZoneCount()) + (await stragglerCount()) : 0;
   // Bottleneck warning: how many things are holding the business back.

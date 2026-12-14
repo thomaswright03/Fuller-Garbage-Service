@@ -36,7 +36,7 @@ export default function Nav({ role, payType = "none", portal = "main", ownerView
   const path = usePathname();
   // An owner working as a knocker / crew member: same bar, Pay swapped for a way back to the owner portal.
   const back = { href: "/owner", label: "Owner", icon: "arrowLeft" };
-  const items = ownerView
+  const items = ownerView || (role === "owner" && portal !== "owner")
     ? portal === "crew" ? [...employee("none").filter((i) => i.href !== "/crew/profile/payouts"), back] : [...KNOCKER, back]
     : portal === "owner" ? OWNER_PORTAL : role === "owner" ? OWNER : role === "knocker" ? KNOCKER : employee(payType);
   // The most specific link wins, so /crew/map doesn't also light up Today.
