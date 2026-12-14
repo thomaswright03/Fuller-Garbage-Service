@@ -4,6 +4,7 @@ import type * as L from "leaflet";
 import { deleteTurf, deleteZone, saveTurf, saveZone } from "@/app/actions";
 import { MIN_CORNERS, inPoly, polyInside } from "@/lib/geo";
 import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM, ZONE_PALETTE, drawKnockStreets } from "@/lib/util";
+import { ask as confirmBox, tell } from "@/components/Ask";
 
 type Zone = { id: number; name: string; color: string; flat_rate: number; polygon: [number, number][]; employees: number[]; clients: number; pins?: number };
 type Pin = { id: number; name: string; address: string; lat: number; lng: number; zone_color: string | null; status?: string };
@@ -33,13 +34,16 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
   const [kind, setKind] = useState<"area" | "boundary">("area");
   const minCorners = turf ? MIN_CORNERS : 3;
   const drawingRef = useRef(false);
-  drawingRef.current = drawing;
   const clickRef = useRef<(p: [number, number]) => void>(() => {});
-  clickRef.current = (p) => {
-    if (turf && kind === "area" && boundary && !inPoly(p, boundary)) return setErr("Outside the general boundary. Tap inside the thick line.");
-    setErr("");
-    setPoints((x) => [...x, p]);
-  };
+  // The map's click handler is attached once, so it reads the latest state through these refs.
+  useEffect(() => {
+    drawingRef.current = drawing;
+    clickRef.current = (p) => {
+      if (turf && kind === "area" && boundary && !inPoly(p, boundary)) return setErr("Outside the general boundary. Tap inside the thick line.");
+      setErr("");
+      setPoints((x) => [...x, p]);
+    };
+  });
   const outside = (z: Zone) => turf && !!boundary && z.polygon.length >= 3 && !polyInside(z.polygon, boundary);
 
   // init map
@@ -110,7 +114,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
     cl.clearLayers();
     clients.forEach((c) => {
       Lm.circleMarker([c.lat, c.lng], { radius: 7, color: "#fff", weight: 2, fillColor: c.zone_color || "#111827", fillOpacity: 1 })
-        .bindPopup(`<b>${escapeHtml(c.name)}</b><br>${escapeHtml(c.address)}<br><a href="/clients/${c.id}">Open client →</a>`)
+        .bindPopup(`<b>${escapeHtml(c.name)}</b><br>${escapeHtml(c.address)}<br><a href="/clients/${c.id}">Open customer →</a>`)
         .addTo(cl);
     });
   }, [ready, zones, clients, editing?.id, streets, boundary, drawing, kind]);
@@ -192,14 +196,14 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
       if (r.error.startsWith("locked:")) return setAsk({ act: "save", pins: Number(r.error.slice(7)) });
       return setErr(r.error);
     }
-    if (r && "warning" in r && r.warning) window.alert(r.warning);
+    if (r && "warning" in r && r.warning) await tell(String(r.warning));
     setAsk(null); setPw("");
     cancel();
   }
   async function remove(password?: string) {
     if (!editing?.id) return;
     if (turf && editing.pins && !password) return setAsk({ act: "delete", pins: editing.pins });
-    if (!password && !window.confirm(turf ? `Delete knocking area "${editing.name}"?` : `Delete zone "${editing.name}"? Clients stay, they just won't have a zone.`)) return;
+    if (!password && !(await confirmBox(turf ? `Delete knocking area "${editing.name}"?` : `Delete zone "${editing.name}"? Customers stay, they just won't have a zone.`, { yes: "Delete", danger: true }))) return;
     setBusy(true);
     const r = turf ? await deleteTurf(editing.id, password) : await deleteZone(editing.id);
     setBusy(false);
@@ -285,7 +289,7 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
               })}
             </div>
           </div>
-          {editing.id && !turf && <p className="muted">{editing.clients} clients in this zone.</p>}
+          {editing.id && !turf && <p className="muted">{editing.clients} customers in this zone.</p>}
           {err && <p className="text-red-700 text-sm">{err}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-secondary" onClick={redraw}>Redraw shape</button>
@@ -304,8 +308,8 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
             {zones.map((z) => (
               <li key={z.id}>
                 <button className="w-full flex justify-between items-center py-3 text-left" onClick={() => { setEditing({ ...z }); mapRef.current?.fitBounds(LRef.current!.latLngBounds(z.polygon), { padding: [30, 30] }); }}>
-                  <span className="flex items-center gap-2"><span className="h-4 w-4 rounded-full" style={{ background: z.color }} />{z.name}{turf && !!z.pins && <span title="Has pins: changing it needs your password" className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>Locked: has {z.pins} pins</span>}{outside(z) && <span title="Outside the general boundary" className="grid h-5 w-5 place-items-center rounded-full bg-amber-400 text-xs font-black text-amber-950">!</span>}{outside(z) && <span className="text-xs font-medium text-amber-600">outside boundary</span>}</span>
-                  <span className="muted">{turf ? "" : `${z.clients} clients • `}{employees.filter((e) => z.employees.includes(e.id)).map((e) => e.name.split(" ")[0]).join(", ") || "nobody assigned"}</span>
+                  <span className="flex items-center gap-2"><span className="h-4 w-4 rounded-full" style={{ background: z.color }} />{z.name}{turf && !!z.pins && <span title="Has pins: changing it needs your password" className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-semibold text-[var(--muted)]"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>Locked: has {z.pins} pins</span>}{outside(z) && <span title="Outside the general boundary" className="grid h-5 w-5 place-items-center rounded-full bg-amber-400 text-xs font-black text-amber-950">!</span>}{outside(z) && <span className="text-xs font-medium text-amber-600">outside boundary</span>}</span>
+                  <span className="muted">{turf ? "" : `${z.clients} customers • `}{employees.filter((e) => z.employees.includes(e.id)).map((e) => e.name.split(" ")[0]).join(", ") || "nobody assigned"}</span>
                 </button>
               </li>
             ))}

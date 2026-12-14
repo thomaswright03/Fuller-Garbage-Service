@@ -5,7 +5,7 @@ import MyShell from "@/components/MyShell";
 import { MyLoginForm } from "@/components/MyForms";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Sign in · The Garbage Service" };
+export const metadata = { title: "Sign in" };
 
 /** Customers' front door. Staff use /login, /crew/login and /owner/login. */
 export default async function MyLogin() {

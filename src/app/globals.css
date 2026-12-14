@@ -395,7 +395,7 @@ html[data-theme="dark"] .hero-card { background: linear-gradient(135deg, #166534
 
 /* ---------- Can crew: map popups ---------- */
 .crew-pop { font-family: inherit; color: var(--text); }
-.crew-pop-k { font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); }
+.crew-pop-k { font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); }
 .crew-pop-a { margin-top: 2px; font-size: 15px; font-weight: 700; line-height: 1.25; }
 .crew-pop-n { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
 .crew-pop-note { margin-top: 8px; padding: 6px 8px; border-radius: 8px; font-size: 12.5px; background: #fffbeb; color: #92400e; }
@@ -415,9 +415,9 @@ html[data-theme="dark"] .crew-pin-todo { background: #cbd5e1; color: #0f172a; }
 html[data-theme="dark"] .crew-pin, html[data-theme="dark"] .crew-pin-badge { border-color: #0f1512; }
 .crew-pop-photo { position: relative; display: block; margin-top: 8px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
 .crew-pop-photo img { display: block; width: 100%; height: 120px; object-fit: cover; }
-.crew-pop-photo span { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; border-radius: 9999px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; font-weight: 600; }
+.crew-pop-photo span { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; border-radius: 9999px; background: rgba(0,0,0,.65); color: #fff; font-size: 12px; font-weight: 600; }
 html[data-theme="dark"] .crew-new-chip { color: #7dd3fc; }
-.leaflet-tooltip.zone-label { background: rgba(17,24,39,.82); color: #fff; border: 0; border-radius: 8px; font-weight: 600; font-size: 11px; padding: 1px 6px; box-shadow: none; }
+.leaflet-tooltip.zone-label { background: rgba(17,24,39,.82); color: #fff; border: 0; border-radius: 8px; font-weight: 600; font-size: 12px; padding: 1px 6px; box-shadow: none; }
 .leaflet-tooltip.zone-label::before { display: none; }
 .labels-off .leaflet-tooltip.zone-label { display: none; }
 /* Zone picker hover: the picked zone's label stays readable even when zoomed out; others fade. */

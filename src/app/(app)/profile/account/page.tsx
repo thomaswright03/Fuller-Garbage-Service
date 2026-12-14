@@ -5,6 +5,8 @@ import AvatarForm from "@/components/AvatarForm";
 import NicknameForm from "@/components/NicknameForm";
 import ProfileHeader, { CardTitle } from "@/components/ProfileHeader";
 
+export const metadata = { title: "Account" };
+
 export default async function Account() {
   const me = await requireUser();
   const crewSide = me.role === "employee" || (await isCrewSide());

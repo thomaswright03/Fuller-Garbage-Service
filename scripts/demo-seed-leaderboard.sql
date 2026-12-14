@@ -9,7 +9,7 @@ delete from leads where notes = 'demo-leaderboard';
 insert into users (name, username, password_hash, role, royalty_monthly)
 select n, u, (select password_hash from users where username = 'grant'), 'knocker', 10
 from (values ('Maya Torres','maya'),('Luis Ortega','luis'),('Hannah Kim','hannah'),('Devon Price','devon'),('Sofia Ruiz','sofia'),('Eli Carter','eli')) v(n, u)
-on conflict (username) do nothing;
+where not exists (select 1 from users x where x.username = v.u);
 
 -- Signups per person: today, earlier this week, earlier this month, older.
 create temp table plan(u text, d0 int, d1 int, d2 int, d3 int) on commit drop;

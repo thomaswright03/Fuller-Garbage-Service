@@ -4,6 +4,7 @@ import { currentUser } from "@/lib/auth";
 import CrewLoginForm from "./CrewLoginForm";
 import BrandLogo from "@/components/BrandLogo";
 
+export const metadata = { title: "Can crew sign in" };
 export const dynamic = "force-dynamic";
 
 /** The can crew's own front door. Door knockers and owners use /login. */

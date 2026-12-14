@@ -6,6 +6,7 @@ import Icon from "@/components/Icon";
 import Dispatch from "../../crew/dispatch/page";
 import { PHOENIX_HOLIDAY_SOURCE, cityHolidays } from "@/lib/holidays";
 
+export const metadata = { title: "Can crew" };
 export const dynamic = "force-dynamic";
 
 /** Can crew operations: holiday shift switch on top, then the live dispatch board. */

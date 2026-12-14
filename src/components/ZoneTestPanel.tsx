@@ -6,6 +6,7 @@ import { TZ, colorName } from "@/lib/util";
 import ZonesOverviewMap from "./ZonesOverviewMap";
 import Link from "next/link";
 import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, undoZoning, type Method, type Preview } from "@/app/zoneTest";
+import { ask } from "@/components/Ask";
 
 /**
  * Test zoning: drop random customers on real Arcadia houses, let "Suggest zones" group them with the
@@ -108,7 +109,7 @@ export default function ZoneTestPanel({ real = false, orTools = true, minSize = 
       {real && lastRun && !preview && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 text-sm">
           <span>Last save: {lastRun.zones} {lastRun.zones === 1 ? "zone" : "zones"} with {lastRun.houses} {lastRun.houses === 1 ? "house" : "houses"}, {new Date(lastRun.at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: TZ })}.</span>
-          <button type="button" className="btn-secondary py-1.5 text-sm" disabled={pending} onClick={() => { if (window.confirm(`Undo the last save? Its ${lastRun.zones} ${lastRun.zones === 1 ? "zone is" : "zones are"} removed (with any crew on them) and ${lastRun.houses} ${lastRun.houses === 1 ? "house goes" : "houses go"} back to needing a zone.`)) act(() => undoZoning()); }}>Undo</button>
+          <button type="button" className="btn-secondary py-1.5 text-sm" disabled={pending} onClick={async () => { if (await ask(`Undo the last save? Its ${lastRun.zones} ${lastRun.zones === 1 ? "zone is" : "zones are"} removed (with any crew on them) and ${lastRun.houses} ${lastRun.houses === 1 ? "house goes" : "houses go"} back to needing a zone.`, { yes: "Undo" })) act(() => undoZoning()); }}>Undo</button>
         </div>
       )}
 
@@ -162,7 +163,7 @@ export default function ZoneTestPanel({ real = false, orTools = true, minSize = 
                 <td className="py-1.5 pr-3 font-medium"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: z.color }} />({colorName(z.color)}) {z.name}</td>
                 <td className="pr-3">{z.day.slice(0, 3)}</td>
                 <td className="pr-3 num">{z.n >= rules.cap ? <span className="pill bg-emerald-100 text-emerald-800 text-xs font-semibold">{z.n}/{rules.cap}</span> : <span className="pill bg-amber-100 text-amber-800 text-xs font-semibold">{z.n}/{rules.cap} leftover</span>}</td>
-                <td className="pr-3 num">{z.span} mi{z.span > rules.maxMiles && <span className="ml-1.5 pill bg-red-100 text-red-700 text-[11px]">over {rules.maxMiles}</span>}</td>
+                <td className="pr-3 num">{z.span} mi{z.span > rules.maxMiles && <span className="ml-1.5 pill bg-red-100 text-red-700 text-xs">over {rules.maxMiles}</span>}</td>
                 <td className="text-[var(--muted)]">{z.streets.join(", ")}</td>
               </tr>
             ))}</tbody>
@@ -183,7 +184,7 @@ export default function ZoneTestPanel({ real = false, orTools = true, minSize = 
       {!real && <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
         <div className="text-sm font-semibold">3. Clear test data</div>
         {demoCount > 0 && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={alsoDemo} onChange={(e) => setAlsoDemo(e.target.checked)} />Also remove the {demoCount} pretend door-knocking customers (changes the demo leaderboard and payouts)</label>}
-        <button type="button" className="btn-secondary py-2 text-red-600" disabled={pending} onClick={() => { if (confirm(`Remove all test customers and test zones${alsoDemo ? ` and ${demoCount} pretend door-knocking customers` : ""}?`)) act(() => clearTestData(alsoDemo), () => setPreview(null)); }}>Clear test data</button>
+        <button type="button" className="btn-secondary py-2 text-red-600" disabled={pending} onClick={async () => { if (await ask(`Remove all test customers and test zones${alsoDemo ? ` and ${demoCount} pretend door-knocking customers` : ""}?`, { yes: "Remove", danger: true })) act(() => clearTestData(alsoDemo), () => setPreview(null)); }}>Clear test data</button>
       </div>}
 
       {msg?.ok && <p className="text-sm font-medium text-emerald-700">{msg.ok}</p>}

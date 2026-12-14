@@ -58,12 +58,12 @@ export default async function CrewStatsSection({ userId }: { userId: number }) {
         <div className="flex items-end gap-1 sm:gap-1.5 h-40">
           {days.map((x, i) => (
             <div key={x.d} className="flex-1 flex flex-col items-center justify-end h-full" title={`${x.d}: ${x.done} done, ${x.skipped} skipped`}>
-              <div className="text-[10px] text-[var(--accent-text)] font-bold">{x.done || ""}</div>
+              <div className="text-xs text-[var(--accent-text)] font-bold">{x.done || ""}</div>
               <div className="w-full rounded-md overflow-hidden flex flex-col justify-end origin-bottom" style={{ height: `${((x.done + x.skipped) / max) * 100}%`, minHeight: x.done + x.skipped ? 4 : 0, animation: `grow-y 500ms var(--ease-out-quick) ${i * 25}ms both` }}>
                 {x.skipped > 0 && <div className="bg-amber-500" style={{ height: `${(x.skipped / (x.done + x.skipped)) * 100}%` }} />}
                 <div className="bg-[var(--accent)] flex-1" />
               </div>
-              <div className={`text-[10px] mt-1 ${x.d === today ? "font-bold text-[var(--text)]" : "text-[var(--muted)]"}`}>{Number(x.d.slice(8))}</div>
+              <div className={`text-xs mt-1 ${x.d === today ? "font-bold text-[var(--text)]" : "text-[var(--muted)]"}`}>{Number(x.d.slice(8))}</div>
             </div>
           ))}
         </div>
@@ -81,7 +81,7 @@ function Highlight({ icon, label, value, sub }: { icon: string; label: string; v
     <div className="card p-3 sm:p-4">
       <span className="grid place-items-center h-8 w-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)]"><Icon name={icon} size={16} /></span>
       <div className="mt-2 text-2xl font-bold num leading-none">{value}{sub && <span className="ml-1 text-xs font-medium text-[var(--muted)]">{sub}</span>}</div>
-      <div className="mt-1 text-[11px] sm:text-xs text-[var(--muted)] leading-tight">{label}</div>
+      <div className="mt-1 text-xs sm:text-xs text-[var(--muted)] leading-tight">{label}</div>
     </div>
   );
 }

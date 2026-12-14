@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ownerSettings } from "@/lib/owner";
 import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { money, prettyDate, todayISO } from "@/lib/util";
@@ -8,6 +9,8 @@ import Toast from "@/components/Toast";
 import Icon from "@/components/Icon";
 
 type Row = { id: number; name: string; address: string; phone: string | null; email: string | null; status: string; monthly_price: number; start_date: string | null; signed: string | null; paid_to: string | null };
+
+export const metadata = { title: "Customers" };
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ q?: string; added?: string }> }) {
   const me = await requireKnocking();
@@ -23,7 +26,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
     where (${owner} or c.signed_by = ${me.id})
       and (${q}::text is null or c.name ilike ${q} or c.address ilike ${q} or c.phone ilike ${q} or c.email ilike ${q} or c.notes ilike ${q} or c.access_notes ilike ${q})
     order by c.created_at desc, c.id desc`;
-  const [p] = await sql<{ price: number | null }[]>`select (select monthly_price from clients order by id desc limit 1) as price`;
+  const p = { price: (await ownerSettings()).monthly_price };
   const today = todayISO();
   const pill: Record<string, string> = { active: "bg-green-100 text-green-800", paused: "bg-amber-100 text-amber-800", cancelled: "bg-gray-100 text-gray-600" };
 

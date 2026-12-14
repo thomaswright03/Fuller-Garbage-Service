@@ -6,6 +6,7 @@ import FinanceHeader from "@/components/FinanceHeader";
 import ExpenseForm from "./ExpenseForm";
 import ExpenseRow from "./ExpenseRow";
 
+export const metadata = { title: "Costs" };
 export const dynamic = "force-dynamic";
 
 const PARTS = [

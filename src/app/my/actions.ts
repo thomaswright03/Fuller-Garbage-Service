@@ -1,6 +1,7 @@
 "use server";
 
 import bcrypt from "bcryptjs";
+import { stopped } from "@/lib/switches";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -68,7 +69,7 @@ export async function requestReset(_: MyState, f: FormData): Promise<MyState> {
       button: { label: "Choose a new password", url: link },
       footer: BRAND,
     });
-    await sendEmail({ to: c.email, subject: `${BRAND}: reset your password`, ...mail });
+    await sendEmail({ to: c.email, subject: `${BRAND}: reset your password`, ...mail, clientId: c.id, what: "A password reset email didn't send" });
   }
   return { ok: "If we have that on file, we just emailed a link to pick a new password. It can take a minute, and check your spam folder." };
 }
@@ -115,6 +116,7 @@ export async function startCheckout(_: MyState, f: FormData): Promise<MyState> {
   if (!me) return { error: "You're signed out." };
   if (!stripeOn()) return { error: "Card payments aren't set up yet." };
   if (me.status === "cancelled") return { error: "This account is cancelled." };
+  if (await stopped("payments")) return { error: "Card payments are paused right now. Nothing was charged. Please try again later." };
   let url: string;
   try {
     url = await checkoutUrl(me, f.get("autopay") === "1");

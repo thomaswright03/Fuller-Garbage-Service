@@ -5,7 +5,7 @@ import { customerById, tokenClient } from "@/lib/customer";
 import { stripeOn } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Set your password · The Garbage Service", robots: { index: false } };
+export const metadata = { title: "Set your password", robots: { index: false } };
 
 /** Where the sign-up link and the forgot-password link land: pick a password, and the account is open. */
 export default async function MyStart({ params }: { params: Promise<{ token: string }> }) {

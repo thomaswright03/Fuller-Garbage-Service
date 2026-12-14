@@ -7,6 +7,8 @@ import { isoDate, prettyDate, todayISO } from "@/lib/util";
 import KnockForm from "../../knock/KnockForm";
 import { deleteLead } from "../../../actions";
 
+export const metadata = { title: "Door" };
+
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireKnocking();
   const { id } = await params;
@@ -21,7 +23,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       <h1 className="h1">Edit lead</h1>
       <p className="muted">Knocked {prettyDate(lead.created_at)}{lead.knocker ? ` by ${lead.knocker}` : ""}</p>
       {lead.status === "client" && !lead.client_id && (
-        <Link href={`/clients/new?lead=${lead.id}`} className="btn-primary w-full">Finish client signup →</Link>
+        <Link href={`/clients/new?lead=${lead.id}`} className="btn-primary w-full">Finish customer sign-up →</Link>
       )}
       <KnockForm
         today={todayISO()}

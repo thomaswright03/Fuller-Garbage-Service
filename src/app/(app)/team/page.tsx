@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { PAY_TYPE_LABEL, payroll } from "@/lib/pay";
 import { money, startOfWeek, todayISO } from "@/lib/util";
 
+export const metadata = { title: "Team" };
+
 export default async function TeamPage() {
   await requireOwner();
   const sql = await db();

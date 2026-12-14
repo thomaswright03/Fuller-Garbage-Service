@@ -7,6 +7,7 @@ import { CardTitle } from "@/components/ProfileHeader";
 import MyInfoForm from "./MyInfoForm";
 import PlansForm from "./PlansForm";
 
+export const metadata = { title: "Profile" };
 export const dynamic = "force-dynamic";
 
 /** Owner portal: your own profile (picture, contact, how you get paid, ownership, password). */

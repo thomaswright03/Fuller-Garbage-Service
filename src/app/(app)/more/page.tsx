@@ -17,6 +17,8 @@ const LINKS = [
   { href: "/profile", icon: "user", t: "Profile", d: "Payouts, personal stats, username and password" },
 ];
 
+export const metadata = { title: "More" };
+
 export default async function More() {
   await requireOwner();
   return (

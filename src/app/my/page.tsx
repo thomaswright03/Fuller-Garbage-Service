@@ -8,7 +8,7 @@ import { DAYS, money, todayISO } from "@/lib/util";
 import { customerLogout, setUpdates } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "My cans · The Garbage Service" };
+export const metadata = { title: "My cans" };
 
 type Update = { id: number; kind: "out" | "in"; status: string; skip_reason: string | null; created_at: Date; has_photo: boolean; photo_at: Date | null };
 

@@ -13,6 +13,7 @@ import PinUnlock from "@/components/PinUnlock";
 import ProgressRing from "@/components/ProgressRing";
 import { removePayout } from "../../../actions";
 
+export const metadata = { title: "Payouts" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -93,7 +94,7 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
                 {c.stats.map((x) => (
                   <div key={x.t} className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.04))] px-2 py-1.5 text-center">
                     <div className={`text-lg font-bold num ${x.warn ? "text-amber-600" : ""}`}>{x.n}</div>
-                    <div className="text-[10px] leading-tight text-[var(--muted)]">{x.t}</div>
+                    <div className="text-xs leading-tight text-[var(--muted)]">{x.t}</div>
                   </div>
                 ))}
               </div>
@@ -176,15 +177,15 @@ function PayCard({ u, rate, earned, paid, paidOn, frozen, owed, kind, pay, note,
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <Link href={`/owner/people/${u.id}`} className="truncate font-semibold hover:underline">{u.name}</Link>
-            {u.role === "owner" && <span className="rounded-full bg-[var(--text)] px-2 py-0.5 text-[11px] font-semibold text-[var(--surface)]">Owner</span>}
-            {!u.active && <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]">Deactivated</span>}
+            {u.role === "owner" && <span className="rounded-full bg-[var(--text)] px-2 py-0.5 text-xs font-semibold text-[var(--surface)]">Owner</span>}
+            {!u.active && <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-semibold text-[var(--muted)]">Deactivated</span>}
           </div>
           <div className="text-sm font-medium text-[var(--text-2)]">{rate}</div>
           <div className="mt-0.5 text-xs text-[var(--muted)]"><PayLink method={u.payout_method} handle={u.payout_handle} amount={!inProgress && unlocked ? owed : undefined} note={note} /></div>
         </div>
         <div className="text-right">
           <div className="text-2xl font-bold num">{money(earned)}</div>
-          <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.c}`}>{status.t}</span>
+          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${status.c}`}>{status.t}</span>
         </div>
       </div>
       {children}

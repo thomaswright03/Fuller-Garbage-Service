@@ -7,6 +7,8 @@ import { stopsFor } from "@/lib/stops";
 import { addDays, prettyDate, todayISO, weekdayOf, TZ, startOfWeek } from "@/lib/util";
 import { clock } from "../actions";
 
+export const metadata = { title: "Home" };
+
 export default async function Today() {
   const me = await requireUser();
   if (me.role === "knocker") redirect("/knock");
@@ -67,7 +69,7 @@ export default async function Today() {
         <div className="grid grid-cols-3 text-center mt-3">
           <div><div className="text-2xl font-bold">{k.today}</div><div className="muted">today</div></div>
           <div><div className="text-2xl font-bold">{k.week}</div><div className="muted">this week</div></div>
-          <div><div className="text-2xl font-bold text-green-700">{k.clients}</div><div className="muted">new clients</div></div>
+          <div><div className="text-2xl font-bold text-green-700">{k.clients}</div><div className="muted">new customers</div></div>
         </div>
       </div>
 

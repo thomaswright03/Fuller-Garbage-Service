@@ -8,9 +8,7 @@ const url =
   process.env.STORAGE_URL;
 
 declare global {
-  // eslint-disable-next-line no-var
   var __sql: ReturnType<typeof postgres> | undefined;
-  // eslint-disable-next-line no-var
   var __migrated: Promise<void> | undefined;
 }
 
@@ -322,6 +320,24 @@ update services set photo_at = created_at where photo is not null and photo_at i
 -- Stripe charge behind a payment (payment intent or invoice id), so the same charge is never recorded twice.
 alter table payments add column if not exists stripe_ref text;
 create unique index if not exists payments_stripe_ref on payments (stripe_ref) where stripe_ref is not null;
+-- Things that failed on their own (a Stripe message, an email, a text): owners see them in Settings (2026-12-14).
+create table if not exists failures (
+  id serial primary key,
+  kind text not null,
+  client_id int references clients(id) on delete set null,
+  what text not null,
+  error text,
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz
+);
+create index if not exists failures_open on failures (created_at) where resolved_at is null;
+-- The status page (/admin) has its own sign-in, apart from owners, crew and door knockers.
+create table if not exists admin_users (
+  id serial primary key,
+  username text not null unique,
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
 `;
 
 export async function db() {

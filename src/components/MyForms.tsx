@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { changeCustomerPassword, customerLogin, requestReset, setPassword, startCheckout, stopAutopay, type MyState } from "@/app/my/actions";
+import { confirmSubmit } from "@/components/Ask";
 
 function Note({ state }: { state: MyState }) {
   if (state?.error) return <p role="alert" className="animate-fade-in rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>;
@@ -87,7 +88,7 @@ export function MyPayButtons({ show, price, month }: { show: "both" | "once" | "
 export function MyStopAutopay() {
   const [state, action, pending] = useActionState(stopAutopay, undefined);
   return (
-    <form action={action} className="space-y-2" onSubmit={(e) => { if (!window.confirm("Turn autopay off? You'll pay each month yourself.")) e.preventDefault(); }}>
+    <form action={action} className="space-y-2" onSubmit={confirmSubmit("Turn autopay off? You'll pay each month yourself.", { yes: "Turn autopay off" })}>
       {!state?.ok && <button className="text-sm font-semibold text-[var(--muted)] underline underline-offset-2 hover:text-[var(--text)]" disabled={pending}>{pending ? "Turning off…" : "Turn autopay off"}</button>}
       <Note state={state} />
     </form>

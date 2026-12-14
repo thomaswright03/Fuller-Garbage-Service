@@ -9,6 +9,7 @@ import ProgressRing from "@/components/ProgressRing";
 import PinUnlock from "@/components/PinUnlock";
 import { deletePayment, recordPayment } from "../../../actions";
 
+export const metadata = { title: "Payments" };
 export const dynamic = "force-dynamic";
 
 type Row = { id: number; name: string; address: string; price: number; method: string | null; handle: string | null; phone: string | null; since: string; autopay: boolean; last_paid: string | null; due: string; days_late: number };
@@ -134,7 +135,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
           <ul className="card divide-y divide-[var(--border)] py-1">
             {paidUp.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
-                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-500 text-[11px] font-bold text-white">✓</span>
+                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-500 text-xs font-bold text-white">✓</span>
                 <span className="min-w-0 flex-1"><Link href={`/owner/customers/${r.id}`} className="font-medium hover:underline">{r.name}</Link><span className="block truncate text-xs text-[var(--muted)]">{r.address.split(",")[0]}{r.autopay ? " · autopay" : ""}</span></span>
                 <span className="text-right text-xs text-[var(--muted)]">Next payment<br /><b className="text-sm text-[var(--text)]">{short(r.due)}</b></span>
               </li>

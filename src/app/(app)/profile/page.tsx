@@ -4,6 +4,8 @@ import { isCrewSide, isOwnerView, requireUser } from "@/lib/auth";
 import { logout } from "../../actions";
 import ThemePicker from "@/components/ThemePicker";
 
+export const metadata = { title: "Profile" };
+
 export default async function Profile() {
   const me = await requireUser();
   const crew = me.role === "employee" || (await isCrewSide());

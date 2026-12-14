@@ -6,6 +6,7 @@ import Icon from "@/components/Icon";
 import { holidayInWeek } from "@/lib/holidays";
 import { addDays } from "@/lib/util";
 
+export const metadata = { title: "Owner" };
 export const dynamic = "force-dynamic";
 
 /** Owner dashboard: the business at a glance. */

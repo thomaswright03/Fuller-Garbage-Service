@@ -55,7 +55,7 @@ export default async function KnockStatsSection({ me, u, basePath }: { me: { id:
               <circle cx="40" cy="40" r={R} fill="none" stroke="var(--accent)" strokeWidth="8" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} style={{ transition: "stroke-dashoffset 600ms var(--ease-out-quick)" }} />
             </svg>
             <div className="absolute inset-0 grid place-items-center text-center">
-              <div><div className="text-xl font-bold num leading-none">{pct}%</div><div className="text-[10px] text-[var(--muted)] mt-0.5">of goal</div></div>
+              <div><div className="text-xl font-bold num leading-none">{pct}%</div><div className="text-xs text-[var(--muted)] mt-0.5">of goal</div></div>
             </div>
           </div>
           <div className="min-w-0 flex-1 space-y-2">
@@ -93,11 +93,11 @@ export default async function KnockStatsSection({ me, u, basePath }: { me: { id:
         <div className="flex items-end gap-1 sm:gap-1.5 h-40">
           {days.map((d, i) => (
             <div key={d.d} className="flex-1 flex flex-col items-center justify-end h-full" title={`${d.d}: ${d.doors} doors, ${d.signups} signups`}>
-              <div className="text-[10px] text-[var(--accent-text)] font-bold">{d.signups || ""}</div>
+              <div className="text-xs text-[var(--accent-text)] font-bold">{d.signups || ""}</div>
               <div className="w-full rounded-md relative overflow-hidden bg-[var(--accent-soft)] origin-bottom" style={{ height: `${(d.doors / maxDoors) * 100}%`, minHeight: d.doors ? 4 : 0, animation: `grow-y 500ms var(--ease-out-quick) ${i * 25}ms both` }}>
                 <div className="absolute bottom-0 inset-x-0 bg-[var(--accent)]" style={{ height: d.doors ? `${(d.signups / d.doors) * 100}%` : 0 }} />
               </div>
-              <div className={`text-[10px] mt-1 ${d.d === today ? "font-bold text-[var(--text)]" : "text-[var(--muted)]"}`}>{Number(d.d.slice(8))}</div>
+              <div className={`text-xs mt-1 ${d.d === today ? "font-bold text-[var(--text)]" : "text-[var(--muted)]"}`}>{Number(d.d.slice(8))}</div>
             </div>
           ))}
         </div>
@@ -115,7 +115,7 @@ function Highlight({ icon, label, value, sub }: { icon: string; label: string; v
     <div className="card p-3 sm:p-4">
       <span className="grid place-items-center h-8 w-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)]"><Icon name={icon} size={16} /></span>
       <div className="mt-2 text-2xl font-bold num leading-none">{value}{sub && <span className="ml-1 text-xs font-medium text-[var(--muted)]">{sub}</span>}</div>
-      <div className="mt-1 text-[11px] sm:text-xs text-[var(--muted)] leading-tight">{label}</div>
+      <div className="mt-1 text-xs sm:text-xs text-[var(--muted)] leading-tight">{label}</div>
     </div>
   );
 }

@@ -106,7 +106,7 @@ export default async function EmployeeHistory({ userId }: { userId: number }) {
           <h2 className="h2">Recent stops</h2>
           {stops.length === 0 ? <p className="muted">No stops yet.</p> : (
             <ul className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto text-sm">
-              {stops.map((s) => <li key={s.id} className="flex items-center gap-2 py-1.5"><span className="w-14 shrink-0 text-xs text-[var(--muted)]">{short(s.date)}</span><span className="min-w-0 flex-1 truncate">{s.address.split(",")[0]}</span><span className="text-xs text-[var(--muted)]">{s.kind === "in" ? "back-up" : "curb"}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.status === "done" ? "bg-emerald-500/15 text-emerald-700" : "bg-amber-400/25 text-amber-800"}`}>{s.status === "done" ? "Done" : `Skipped${s.skip_reason ? `: ${s.skip_reason}` : ""}`}</span></li>)}
+              {stops.map((s) => <li key={s.id} className="flex items-center gap-2 py-1.5"><span className="w-14 shrink-0 text-xs text-[var(--muted)]">{short(s.date)}</span><span className="min-w-0 flex-1 truncate">{s.address.split(",")[0]}</span><span className="text-xs text-[var(--muted)]">{s.kind === "in" ? "back-up" : "curb"}</span><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.status === "done" ? "bg-emerald-500/15 text-emerald-700" : "bg-amber-400/25 text-amber-800"}`}>{s.status === "done" ? "Done" : `Skipped${s.skip_reason ? `: ${s.skip_reason}` : ""}`}</span></li>)}
             </ul>
           )}
         </section>

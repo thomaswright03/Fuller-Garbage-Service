@@ -7,6 +7,7 @@ import { TZ, money, startOfMonth, todayISO } from "@/lib/util";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
 
+export const metadata = { title: "Employees" };
 export const dynamic = "force-dynamic";
 
 const TABS = [["", "Everyone"], ["employee", "Can crew"], ["knocker", "Door knockers"], ["owner", "Owners"]] as const;
@@ -86,7 +87,7 @@ export default async function People({ searchParams }: { searchParams: Promise<{
                   <div className="font-semibold truncate">{p.name}</div>
                   <div className="text-xs text-[var(--muted)] truncate">@{p.username}{!p.active ? " · deactivated" : ""}{p.twin_id ? ` · also ${p.role === "employee" ? "knocks" : "crew"}` : ""}</div>
                 </div>
-                <span className={`pill text-[11px] ${r.look}`}>{r.label}</span>
+                <span className={`pill text-xs ${r.look}`}>{r.label}</span>
               </div>
               <div className="mt-3 text-sm text-[var(--text-2)]">{pay}</div>
               {p.role !== "owner" && p.payout_method && <div className="text-xs text-[var(--muted)]">{p.payout_method}{p.payout_handle ? ` · ${p.payout_handle}` : ""}</div>}
@@ -107,7 +108,7 @@ export default async function People({ searchParams }: { searchParams: Promise<{
               <div className="text-xs text-[var(--muted)]">{p.last_at ? `Last worked ${p.idle_days === 0 ? "today" : p.idle_days === 1 ? "yesterday" : p.last_at}` : "No work logged yet"}</div>
               {warns.length > 0 && (
                 <ul className="mt-2 space-y-1 border-t border-[var(--border)] pt-2">
-                  {warns.map((w) => <li key={w} className="flex items-start gap-1.5 text-xs font-medium text-amber-700"><span className="mt-px grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-amber-400 text-[9px] font-bold text-white">!</span>{w}</li>)}
+                  {warns.map((w) => <li key={w} className="flex items-start gap-1.5 text-xs font-medium text-amber-700"><span className="mt-px grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-amber-400 text-xs font-bold text-white">!</span>{w}</li>)}
                 </ul>
               )}
             </Link>

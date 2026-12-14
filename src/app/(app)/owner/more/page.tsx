@@ -6,6 +6,8 @@ import { stragglerCount } from "@/lib/zones";
 import { statusAlerts } from "@/lib/crewStatus";
 import Icon from "@/components/Icon";
 
+export const metadata = { title: "More" };
+
 /** Phone: everything that doesn't fit in the bottom bar. */
 export default async function OwnerMore() {
   const me = await requireOwner();

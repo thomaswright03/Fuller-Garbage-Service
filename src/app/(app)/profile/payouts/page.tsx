@@ -9,6 +9,8 @@ import RoyaltyDetail from "@/components/RoyaltyDetail";
 import ProfileHeader, { CardTitle } from "@/components/ProfileHeader";
 import Link from "next/link";
 
+export const metadata = { title: "My payouts" };
+
 export default async function Payouts() {
   const me = await requireUser();
   const crewSide = me.role === "employee" || (await isCrewSide());

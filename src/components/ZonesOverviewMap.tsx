@@ -55,7 +55,7 @@ export default function ZonesOverviewMap({ zones, pins, compact = false }: { zon
         const dot = Lm.circleMarker([p.lat, p.lng], { radius: p.id ? 5 : 4.5, color: "#fff", weight: 1.5, fillColor: p.color, fillOpacity: 1 }).bindTooltip(esc(p.title)).addTo(map!);
         if (p.id) {
           dots.set(p.id, dot);
-          if (p.info) dot.bindPopup(`<div style="min-width:180px">${esc(p.info).replace(/\n/g, "<br/>")}<div style="margin-top:6px;font-size:11px;opacity:.7">Picked. Use the bar at the bottom to move it.</div></div>`, { autoPan: false });
+          if (p.info) dot.bindPopup(`<div style="min-width:180px">${esc(p.info).replace(/\n/g, "<br/>")}<div style="margin-top:6px;font-size:12px;opacity:.7">Picked. Use the bar at the bottom to move it.</div></div>`, { autoPan: false });
           dot.on("click", () => window.dispatchEvent(new CustomEvent("house-pick", { detail: p.id })));
         }
       });

@@ -4,6 +4,8 @@ import { requireCrew } from "@/lib/auth";
 import { runData } from "@/lib/crew";
 import CrewMap from "@/components/CrewMap";
 
+export const metadata = { title: "Crew map" };
+
 export default async function CrewMapPage({ searchParams }: { searchParams: Promise<{ run?: string; u?: string }> }) {
   const me = await requireCrew();
   const sp = await searchParams;

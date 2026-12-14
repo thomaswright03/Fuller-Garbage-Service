@@ -47,7 +47,7 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
   const tile = (value: React.ReactNode, label: string, strong = false) => (
     <div className={`stat-tile min-w-0 px-2 py-3 text-center ${strong ? "!bg-[var(--accent-soft)] !border-transparent" : ""}`}>
       <div className={`text-xl sm:text-2xl font-bold num ${strong ? "text-[var(--accent-text)]" : ""}`}>{value}</div>
-      <div className="text-[11px] sm:text-xs text-[var(--muted)] leading-tight">{label}</div>
+      <div className="text-xs sm:text-xs text-[var(--muted)] leading-tight">{label}</div>
     </div>
   );
   const planCard = (
@@ -70,7 +70,7 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
   const customersCard = (
     <details className="card group" open={clients.length <= 5}>
       <summary className="cursor-pointer">
-        <CardTitle icon="customers" right={<span className="flex items-center gap-2 text-xs text-[var(--muted)]"><span className="pill bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] py-0.5">{clients.length - cancelled} active</span>{cancelled ? <span className="pill bg-red-100 text-red-800 text-[11px] py-0.5">{cancelled} canceled</span> : null}</span>}>Customers {self ? "I" : "they"} signed</CardTitle>
+        <CardTitle icon="customers" right={<span className="flex items-center gap-2 text-xs text-[var(--muted)]"><span className="pill bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs py-0.5">{clients.length - cancelled} active</span>{cancelled ? <span className="pill bg-red-100 text-red-800 text-xs py-0.5">{cancelled} canceled</span> : null}</span>}>Customers {self ? "I" : "they"} signed</CardTitle>
       </summary>
       {clients.length === 0 && <p className="muted mt-3">None yet. Signups show up here.</p>}
       <ul className="mt-3 space-y-1.5">
@@ -86,10 +86,10 @@ export default async function RoyaltyDetail({ userId, self }: { userId: number; 
                 <div className={`text-xs text-[var(--muted)] truncate ${gone ? "line-through" : ""}`}>{c.address.split(",")[0]} · since {prettyDate(c.start_date)}{gone && c.ended_on ? ` · ended ${prettyDate(c.ended_on)}` : ""}</div>
               </div>
               <div className="text-right shrink-0">
-                {gone ? <span className="pill bg-red-100 text-red-800 text-[11px] py-0.5">Canceled</span>
-                  : waiting.has(key) ? <span className="pill bg-amber-100 text-amber-800 text-[11px] py-0.5">No card yet</span>
+                {gone ? <span className="pill bg-red-100 text-red-800 text-xs py-0.5">Canceled</span>
+                  : waiting.has(key) ? <span className="pill bg-amber-100 text-amber-800 text-xs py-0.5">No card yet</span>
                   : amount > 0 ? <><div className="font-semibold num">{money(amount)}</div><div className="text-xs text-[var(--muted)]">this payday</div></>
-                  : <span className="pill bg-emerald-100 text-emerald-800 text-[11px] py-0.5">Paying</span>}
+                  : <span className="pill bg-emerald-100 text-emerald-800 text-xs py-0.5">Paying</span>}
               </div>
             </li>
           );

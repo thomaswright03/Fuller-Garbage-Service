@@ -188,6 +188,8 @@ export default function KnockForm({
 
   useEffect(() => {
     if (state?.ok && !lead?.id) {
+      // A saved door clears the form for the next one.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setStatus("");
       setNote("");
       setPicked(null);

@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { isOwnerView, requireUser, ROLE_LABEL } from "@/lib/auth";
 import ThemePicker from "@/components/ThemePicker";
 import { logout } from "../../actions";
+
+export const metadata = { title: "Settings" };
 
 export default async function Settings() {
   const me = await requireUser();

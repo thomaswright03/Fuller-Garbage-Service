@@ -11,6 +11,8 @@ import PinUnlock from "@/components/PinUnlock";
 import { editUnlocked, pinOn } from "@/lib/pin";
 import { addOtherJob, setEmployeeActive } from "../../../actions";
 
+export const metadata = { title: "Employee" };
+
 export default async function EmployeePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   const me = await requireOwner();
   const { id } = await params;

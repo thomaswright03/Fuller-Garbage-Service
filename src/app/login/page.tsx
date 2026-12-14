@@ -5,6 +5,7 @@ import Link from "next/link";
 import LoginForm from "./LoginForm";
 import BrandLogo from "@/components/BrandLogo";
 
+export const metadata = { title: "Door knocker sign in" };
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {

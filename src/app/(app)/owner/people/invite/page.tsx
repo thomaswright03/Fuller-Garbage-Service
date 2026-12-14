@@ -5,6 +5,7 @@ import { colorName } from "@/lib/util";
 import Icon from "@/components/Icon";
 import InviteForm from "@/components/InviteForm";
 
+export const metadata = { title: "Sign-up links" };
 export const dynamic = "force-dynamic";
 
 /** New employee: fill in what you know, then make a sign-up link to text them. */

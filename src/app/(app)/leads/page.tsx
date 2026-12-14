@@ -3,6 +3,8 @@ import { requireKnocking } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { LEAD_STATUS, prettyDate } from "@/lib/util";
 
+export const metadata = { title: "Doors" };
+
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const me = await requireKnocking();
   const { status } = await searchParams;
