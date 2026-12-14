@@ -4,14 +4,14 @@ import { db } from "@/lib/db";
 import { ownerSettings } from "@/lib/owner";
 import { ownerControlsOpen, pinOn } from "@/lib/pin";
 import { SWITCHES, SWITCH_LABEL, switches } from "@/lib/switches";
-import { FAILURE_LABEL, autopayMissing, openFailures } from "@/lib/failures";
+import { FAILURE_LABEL, alertRoutes, autopayMissing, openFailureCount, openFailures } from "@/lib/failures";
 import { LATEST_UPDATE } from "@/lib/latestUpdate";
 import { TZ, prettyDate } from "@/lib/util";
 import ThemePicker from "@/components/ThemePicker";
 import OwnerSettingsForm from "@/components/OwnerSettingsForm";
 import SafetySwitches from "@/components/SafetySwitches";
 import PinUnlock from "@/components/PinUnlock";
-import { dismissAutopayMissing, dismissFailure, logout } from "@/app/actions";
+import { dismissAutopayMissing, dismissFailure, logout, retryFailure, setAlertTexts } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
@@ -31,6 +31,8 @@ export default async function OwnerSettingsPage() {
   };
   const failed = open ? await openFailures() : [];
   const noAutopay = open ? await autopayMissing() : [];
+  const routes = open ? await alertRoutes() : null;
+  const waiting = open ? 0 : await openFailureCount();
   return (
     <div className="space-y-4 max-w-2xl">
       <h1 className="h1">Settings</h1>
@@ -49,6 +51,7 @@ export default async function OwnerSettingsPage() {
         )}
       </section>
 
+      {!open && waiting > 0 && <p role="status" className="rounded-xl border border-amber-500/60 bg-amber-500/10 px-3 py-2.5 text-sm font-medium">{waiting} {waiting === 1 ? "thing needs" : "things need"} a look: a payment, email or text didn&apos;t go through. Enter the owner PIN below to see {waiting === 1 ? "it" : "them"}.</p>}
       {!open && (pinOn() ? <PinUnlock what="the stop switches, the list of things that failed and the status page" /> : (
         <section className="card"><h2 className="h2">Owner controls are locked</h2><p className="muted">The stop switches and the list of things that failed need the owner PIN, and no PIN is set yet. Add a 4-digit PIN in Vercel (setting name PIN) and they will show here.</p></section>
       ))}
@@ -72,14 +75,25 @@ export default async function OwnerSettingsPage() {
               <div className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-semibold">{FAILURE_LABEL[f.kind] ?? f.kind}</span><span className="text-xs text-[var(--muted)]">{when(f.created_at)}</span></div>
               <p className="text-sm text-[var(--text-2)]">{f.what}</p>
               {f.error && <p className="mt-1 break-words text-xs text-[var(--muted)]">What the system said: {f.error}</p>}
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex flex-wrap gap-2">
                 {f.client_id && <Link href={`/owner/customers/${f.client_id}`} className="btn-secondary py-1.5 text-sm">Open {f.client_name || "customer"}</Link>}
+                {f.client_id && (f.kind === "email" || f.kind === "text") && <form action={retryFailure}><input type="hidden" name="id" value={f.id} /><input type="hidden" name="client" value={f.client_id} /><button className="btn-secondary py-1.5 text-sm">Send their link again</button></form>}
                 <form action={dismissFailure}><input type="hidden" name="id" value={f.id} /><button className="btn-secondary py-1.5 text-sm">Dismiss</button></form>
               </div>
             </li>
           ))}
         </ul>
-        <p className="text-xs text-[var(--muted)]">To send a customer their sign-up link again, open the customer and tap &quot;Send the sign-up link&quot;.</p>
+        {routes && (
+          <div className="rounded-xl border border-[var(--border)] p-3 text-sm">
+            <div className="font-semibold">Who gets told</div>
+            <p className="text-[var(--text-2)]">{routes.withEmail === 0 ? "No owner has an email on their profile, so nobody is emailed. Add one under Profile." : `${routes.withEmail} of ${routes.owners} ${routes.owners === 1 ? "owner has" : "owners have"} an email on their profile and ${routes.withEmail === 1 ? "is" : "are"} emailed about payment problems.`}</p>
+            <form action={setAlertTexts} className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <input type="hidden" name="on" value={routes.texts ? "0" : "1"} />
+              <span className="min-w-0 flex-1 basis-56 text-[var(--text-2)]">{routes.texts ? `Owners are also texted (${routes.withPhone} with a phone number). This still works when email is down.` : "Owners are not texted. Turn this on for a second way to hear about it that doesn't depend on email."}</span>
+              <button className="btn-secondary py-1.5 text-sm">{routes.texts ? "Stop texting owners" : "Text owners too"}</button>
+            </form>
+          </div>
+        )}
       </section>
 
       <section className="card space-y-3" aria-labelledby="stop-switches">

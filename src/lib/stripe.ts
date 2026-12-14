@@ -227,6 +227,33 @@ export async function cancelAutopay(c: Customer) {
   await sql`update clients set stripe_subscription_id = null where id = ${c.id}`;
 }
 
+/**
+ * The card payments stop switch, for autopay that is already running: pauses (or resumes) collection on every
+ * customer's Stripe subscription, so nobody is charged while payments are stopped. A paused month is not
+ * charged later; billing simply starts again at the customer's next renewal after payments are restarted.
+ * One that Stripe refuses is recorded for the owners, and the rest still go through.
+ */
+export async function pauseAllAutopay(pause: boolean): Promise<{ done: number; failed: number }> {
+  if (!stripeOn()) return { done: 0, failed: 0 };
+  const sql = await db();
+  const subs = await sql<{ id: number; name: string; sub: string }[]>`select id, name, stripe_subscription_id as sub from clients where stripe_subscription_id is not null and stripe_mode = ${mode()}`;
+  let done = 0, failed = 0;
+  for (let i = 0; i < subs.length; i += 5) {
+    await Promise.all(subs.slice(i, i + 5).map(async (c) => {
+      try {
+        // An empty pause_collection takes the pause off again.
+        await stripe(`subscriptions/${c.sub}`, pause ? { "pause_collection[behavior]": "void" } : { pause_collection: "" });
+        done++;
+      } catch (e) {
+        if ((e as { code?: string }).code === "resource_missing") { await sql`update clients set stripe_subscription_id = null where id = ${c.id}`; return; }
+        failed++;
+        await recordFailure({ kind: "autopay", clientId: c.id, what: pause ? `${c.name}'s autopay could not be paused while card payments are stopped. Pause it in Stripe or they will still be charged.` : `${c.name}'s autopay could not be started again. Resume it in Stripe or they won't be charged.`, error: e });
+      }
+    }));
+  }
+  return { done, failed };
+}
+
 /** Checks Stripe's signature on a webhook body. */
 export function verifyWebhook(body: string, header: string | null): Obj | null {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;

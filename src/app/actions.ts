@@ -10,8 +10,8 @@ import { PIN_NEEDED, editUnlocked, ownerControlsOpen, unlockWithPin } from "@/li
 import { currentUser, endSession, isOwnerSide, portalPaths, requireKnocking, requireOwner, requireUser, startSession } from "@/lib/auth";
 import { canMoveInto, knockBoundary, geocode, reassignAllClients, spanMiles, zoneFor, zoneRules, pinsInPolygon } from "@/lib/zones";
 import { after } from "next/server";
-import { customerById, notifyStop, sendWelcome } from "@/lib/customer";
-import { cancelAutopay } from "@/lib/stripe";
+import { customerById, notifyStop, sendWelcome, sendMissedNotices } from "@/lib/customer";
+import { cancelAutopay, pauseAllAutopay } from "@/lib/stripe";
 import { recordFailure, resolveFailure } from "@/lib/failures";
 import { SWITCHES, setSwitch, type Switch } from "@/lib/switches";
 import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, todayISO } from "@/lib/util";
@@ -358,23 +358,43 @@ export async function saveClient(_: FormState, f: FormData): Promise<FormState> 
   redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${clientId}${lat == null ? "?nogeo=1" : ""}`);
 }
 
-/** A customer who leaves must not keep being charged: turns their card autopay off. */
-async function stopCard(clientId: number) {
+/** A customer who leaves must not keep being charged: turns their card autopay off. False if Stripe would not do it. */
+async function stopCard(clientId: number): Promise<boolean> {
   try {
     const c = await customerById(clientId);
     if (c?.stripe_subscription_id) await cancelAutopay(c);
+    return true;
   } catch (e) {
     console.error("Could not turn autopay off for customer", clientId, e);
     await recordFailure({ kind: "autopay", clientId, what: "A customer left but their autopay could not be turned off. Cancel their subscription in Stripe so they are not charged again.", error: e });
+    return false;
   }
+}
+
+/** Owner: turn one customer's autopay off without cancelling their service. Needs the owner PIN. */
+export async function ownerStopAutopay(clientId: number): Promise<{ ok?: boolean; error?: string }> {
+  const me = await requireOwner();
+  if (!(await editUnlocked(me.id))) return { error: PIN_NEEDED };
+  const c = await customerById(clientId);
+  if (!c) return { error: "That customer is gone." };
+  try {
+    await cancelAutopay(c);
+  } catch (e) {
+    console.error("Owner could not turn autopay off for customer", clientId, e);
+    return { error: "Stripe wouldn't turn autopay off. Try again in a minute, or cancel the subscription in Stripe." };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function deleteClient(f: FormData) {
   const me = await requireOwner();
   if (!(await editUnlocked(me.id))) return;
   const sql = await db();
-  if (n(f, "id")) await stopCard(n(f, "id")!);
-  await sql`delete from clients where id=${n(f, "id")}`;
+  const id = n(f, "id");
+  // Never delete someone whose card would keep being charged: the customer stays until autopay is really off.
+  if (id && !(await stopCard(id))) redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${id}?autopay_stuck=1`);
+  await sql`delete from clients where id=${id}`;
   revalidatePath("/", "layout");
   redirect((await isOwnerSide()) ? "/owner/customers" : "/clients");
 }
@@ -609,7 +629,8 @@ export async function markStop(clientId: number, date: string, kind: "out" | "in
   // Tell the customer (email, once per stop). Runs after the crew's tap has been answered.
   // It waits out the Undo window first, and sends nothing if the stop was undone or changed in the meantime.
   const stamp = new Date(row.created_at).toISOString();
-  after(async () => { await new Promise((r) => setTimeout(r, NOTIFY_DELAY_MS)); await notifyStop(clientId, date, kind, stamp); });
+  // First it catches up on any earlier stop whose email never went out.
+  after(async () => { await sendMissedNotices(); await new Promise((r) => setTimeout(r, NOTIFY_DELAY_MS)); await notifyStop(clientId, date, kind, stamp); });
   revalidatePath("/", "layout");
   return { ok: true, at: new Date(row.created_at).toISOString() };
 }
@@ -1310,14 +1331,42 @@ export async function sendPortalLink(clientId: number): Promise<{ email?: boolea
 /* ---------- stop switches and things that failed (owner Settings) ---------- */
 
 /** Owner: stop or restart card payments, customer emails or the sign-up text. Needs the owner PIN. Works at once. */
-export async function flipSwitch(which: string, stop: boolean): Promise<{ ok?: boolean; error?: string }> {
+export async function flipSwitch(which: string, stop: boolean): Promise<{ ok?: boolean; error?: string; note?: string }> {
   const me = await requireOwner();
   // Thomas, 2026-12-14: these controls are for the PIN holder only, so with no PIN set they stay locked.
   if (!(await ownerControlsOpen(me.id))) return { error: PIN_NEEDED };
   if (!(SWITCHES as readonly string[]).includes(which)) return { error: "Something went wrong." };
-  await setSwitch(which as Switch, stop, me.name);
+  let note: string | undefined;
+  if (which === "payments") {
+    // Stopping: shut the door first, then pause what is already running. Starting: the other way round.
+    if (stop) await setSwitch("payments", true, me.name);
+    const r = await pauseAllAutopay(stop);
+    if (!stop) await setSwitch("payments", false, me.name);
+    const n = (x: number) => `${x} ${x === 1 ? "customer's" : "customers'"} autopay`;
+    note = r.failed ? `${n(r.failed)} could not be ${stop ? "paused" : "started again"}. See Needs a look above.` : r.done ? `${n(r.done)} ${stop ? "paused" : "started again"} in Stripe.` : undefined;
+  } else await setSwitch(which as Switch, stop, me.name);
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, note };
+}
+
+/** Owner: also text the owners when a payment problem or a pile of failed sends is found. Needs the owner PIN. */
+export async function setAlertTexts(f: FormData) {
+  const me = await requireOwner();
+  if (!(await ownerControlsOpen(me.id))) return;
+  const sql = await db();
+  await sql`insert into settings (key, value) values ('alert_texts', ${s(f, "on") === "1" ? "1" : "0"}) on conflict (key) do update set value = excluded.value`;
+  revalidatePath("/owner/settings");
+}
+
+/** Owner: send a customer their sign-up link again from the failures list, and clear the failure if it went. */
+export async function retryFailure(f: FormData) {
+  const me = await requireOwner();
+  if (!(await ownerControlsOpen(me.id))) return;
+  const id = n(f, "id"), clientId = n(f, "client");
+  if (!id || !clientId) return;
+  const r = await sendWelcome(clientId);
+  if (r && (r.email || r.sms)) await resolveFailure(id);
+  revalidatePath("/owner/settings");
 }
 
 /** Owner: clear a failed payment message, email or text off the list once it's been looked at. */

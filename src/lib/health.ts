@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { BRAND, emailOn, smsOn } from "./notify";
+import { missedNotices } from "./customer";
 import { stripeOn } from "./stripe";
 import { SWITCHES, SWITCH_LABEL, type Switch } from "./switches";
 import { currentPay, periodPay } from "./payouts";
@@ -82,6 +83,18 @@ const CHECKS: Check[] = [
       const [c] = await sql<{ n: number }[]>`select count(*)::int as n from users where role in ('employee','owner') and active`;
       if (!c.n) return { status: "down", detail: "Nobody can sign in to the crew side. Add a can crew member in Employees.", lastSuccess: r.last };
       return { status: "ok", lastSuccess: r.last };
+    },
+  },
+  {
+    id: "updates", tier: "important", name: "Customers get an email when their cans go out and come back",
+    run: async () => {
+      const sql = await db();
+      const [last] = await sql<{ at: Date | null }[]>`select max(sent_at) as at from customer_notices`.catch(() => [{ at: null }]);
+      if (!emailOn()) return { status: "down", detail: "Email isn't set up, so no can updates go out. Add RESEND_API_KEY in Vercel." };
+      if (await isStopped("emails")) return { status: "warning", detail: "Customer emails are stopped by an owner. Start them again in owner Settings.", lastSuccess: last?.at };
+      const waiting = (await missedNotices(50)).length;
+      if (waiting > 0) return { status: "warning", detail: `${waiting} can update email${waiting === 1 ? " has" : "s have"} not gone out yet. They are sent with the crew's next tap; if this number stays, check Resend.`, lastSuccess: last?.at };
+      return { status: "ok", lastSuccess: last?.at };
     },
   },
   {

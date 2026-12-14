@@ -39,13 +39,17 @@ async function alertOwners(subject: string, lines: string[]) {
   const key = `alert_sent:${subject}`;
   const [last] = await sql<{ value: string }[]>`select value from settings where key = ${key}`;
   if (last && Date.now() - Date.parse(last.value) < 30 * 60_000) return;
-  const owners = await sql<{ email: string }[]>`select email from users where role = 'owner' and active and email is not null and email <> ''`;
-  if (!owners.length) return;
+  const owners = await sql<{ email: string | null; phone: string | null }[]>`select email, phone from users where role = 'owner' and active`;
+  const [texts] = await sql<{ value: string }[]>`select value from settings where key = 'alert_texts'`;
+  const byText = texts?.value === "1";
+  if (!owners.some((o) => o.email || (byText && o.phone))) return;
   await sql`insert into settings (key, value) values (${key}, ${new Date().toISOString()}) on conflict (key) do update set value = excluded.value`;
-  const { BRAND, appUrl, emailHtml, sendEmail } = await import("./notify");
+  const { BRAND, appUrl, emailHtml, sendEmail, sendSms } = await import("./notify");
   const mail = emailHtml({ heading: subject, lines: [...lines.filter(Boolean), "Open Settings in the owner portal to see it, try it again or dismiss it."], button: { label: "Open Settings", url: `${appUrl()}/owner/settings` }, footer: `${BRAND} · sent to owners only` });
   // An alert goes out even when customer emails are stopped, and a failed alert is not itself recorded (no loops).
-  for (const o of owners) await sendEmail({ to: o.email, subject: `${BRAND}: ${subject}`, ...mail, internal: true });
+  for (const o of owners) if (o.email) await sendEmail({ to: o.email, subject: `${BRAND}: ${subject}`, ...mail, internal: true });
+  // A second way to reach the owners that doesn't depend on email working. Off until an owner turns it on in Settings.
+  if (byText) for (const o of owners) if (o.phone) await sendSms(o.phone, `${BRAND}: ${subject}. Open Settings in the owner portal.`, { internal: true });
 }
 
 export async function openFailures(limit = 50): Promise<Failure[]> {
@@ -62,6 +66,25 @@ export async function autopayMissing(): Promise<{ id: number; name: string; paid
     where p.note = 'Paid online, autopay set up' and p.paid_on > current_date - 60 and c.stripe_subscription_id is null and c.status = 'active'
       and not exists (select 1 from settings s where s.key = 'autopay_ok:' || c.id)
     group by c.id, c.name order by 3 desc`;
+}
+
+/** How many failures are waiting. Shown as a number on Settings; the details stay behind the owner PIN. */
+export async function openFailureCount(): Promise<number> {
+  try {
+    const sql = await db();
+    const [r] = await sql<{ n: number }[]>`select count(*)::int as n from failures where resolved_at is null`;
+    return r.n;
+  } catch {
+    return 0;
+  }
+}
+
+/** Where owner alerts go: how many owners have an email, how many a phone, and whether texting them is on. */
+export async function alertRoutes(): Promise<{ owners: number; withEmail: number; withPhone: number; texts: boolean }> {
+  const sql = await db();
+  const [r] = await sql<{ owners: number; e: number; p: number }[]>`select count(*)::int as owners, count(*) filter (where email is not null and email <> '')::int as e, count(*) filter (where phone is not null and phone <> '')::int as p from users where role = 'owner' and active`;
+  const [t] = await sql<{ value: string }[]>`select value from settings where key = 'alert_texts'`;
+  return { owners: r.owners, withEmail: r.e, withPhone: r.p, texts: t?.value === "1" };
 }
 
 export async function resolveFailure(id: number) {

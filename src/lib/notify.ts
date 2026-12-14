@@ -22,7 +22,7 @@ export const emailOn = () => !!process.env.RESEND_API_KEY;
 export const smsOn = () => !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
 
 /** Who a message is for and what it is, so a failed one can be shown to the owners in plain words. */
-export type SendInfo = { clientId?: number | null; what?: string };
+export type SendInfo = { clientId?: number | null; what?: string; /** An alert to an owner: ignores the stop switch and is never recorded. */ internal?: boolean };
 
 /**
  * Sends one email. Returns false (never throws) when email is off, stopped by an owner, or the send failed;
@@ -66,8 +66,8 @@ export async function sendSms(to: string | null | undefined, body: string, info:
   const sid = process.env.TWILIO_ACCOUNT_SID, token = process.env.TWILIO_AUTH_TOKEN, from = process.env.TWILIO_FROM_NUMBER;
   const num = e164(to);
   if (!sid || !token || !from || !num) return false;
-  if (await stopped("texts")) return false;
-  const failed = (error: unknown) => recordFailure({ kind: "text", clientId: info.clientId, what: info.what || "A text didn't send", error });
+  if (!info.internal && (await stopped("texts"))) return false;
+  const failed = async (error: unknown) => { if (!info.internal) await recordFailure({ kind: "text", clientId: info.clientId, what: info.what || "A text didn't send", error }); };
   try {
     const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
       method: "POST",
