@@ -26,7 +26,7 @@ export default async function MyStart({ params }: { params: Promise<{ token: str
   return (
     <MyShell title={welcome ? `Welcome, ${first}` : "Pick a new password"} sub={welcome ? `Your account for ${c.address.split(",")[0]} is ready. Just choose a password.` : `For the account at ${c.address.split(",")[0]}.`}>
       {username && <p className="mb-4 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm">You&apos;ll sign in with <b className="break-all">{c.email && c.phone ? `${c.email} or ${c.phone}` : username}</b></p>}
-      <MyStartForm token={token} username={username} welcome={welcome} card={stripeOn()} />
+      <MyStartForm token={token} username={username} welcome={welcome} card={stripeOn() && c.status !== "cancelled"} price={`$${Number(c.price).toFixed(0)}`} />
     </MyShell>
   );
 }

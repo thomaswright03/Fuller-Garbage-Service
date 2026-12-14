@@ -41,7 +41,7 @@ export function MyForgotForm() {
   );
 }
 
-export function MyStartForm({ token, username, welcome, card }: { token: string; username: string; welcome: boolean; card: boolean }) {
+export function MyStartForm({ token, username, welcome, card, price }: { token: string; username: string; welcome: boolean; card: boolean; price?: string }) {
   const [state, action, pending] = useActionState(setPassword, undefined);
   return (
     <form action={action} className="space-y-4">
@@ -57,9 +57,15 @@ export function MyStartForm({ token, username, welcome, card }: { token: string;
         <label className="label" htmlFor="my-again">Type it again</label>
         <input id="my-again" name="again" type="password" className="input" required minLength={8} autoComplete="new-password" />
       </div>
+      {welcome && card && (
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-3 text-sm">
+          <input type="checkbox" name="autopay" value="1" defaultChecked className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]" />
+          <span><b>Put my card on autopay</b><br /><span className="text-[var(--muted)]">{price ? `${price} today, then ${price} on this day each month.` : "Charged today, then on this day each month."} Turn it off any time. Leave this unticked to pay just this month.</span></span>
+        </label>
+      )}
       <Note state={state} />
       <button className="btn-primary w-full" disabled={pending}>{pending ? "One moment…" : "Continue"}</button>
-      {welcome && card && <p className="text-center text-xs text-[var(--muted)]">Next: add your card on Stripe&apos;s secure page.</p>}
+      {welcome && card && <p className="text-center text-xs text-[var(--muted)]">Next: pay with your card on Stripe&apos;s secure page.</p>}
     </form>
   );
 }

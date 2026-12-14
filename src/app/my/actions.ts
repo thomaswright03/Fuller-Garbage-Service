@@ -90,7 +90,7 @@ export async function setPassword(_: MyState, f: FormData): Promise<MyState> {
   if (t.kind === "welcome" && stripeOn()) {
     const c = await customerById(t.client_id);
     if (c && c.status !== "cancelled") {
-      try { next = await checkoutUrl(c, true); } catch (e) { console.error("Checkout after sign-up failed:", e); next = "/my?card=1"; }
+      try { next = await checkoutUrl(c, f.get("autopay") === "1"); } catch (e) { console.error("Checkout after sign-up failed:", e); next = "/my?card=1"; }
     }
   }
   redirect(next);
