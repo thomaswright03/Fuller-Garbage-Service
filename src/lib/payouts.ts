@@ -38,7 +38,8 @@ export type KnockLine = { k: Person; plan: ReturnType<typeof knockPlan>; firsts:
 export async function periodPay(pay: string) {
   const sql = await db();
   const st = await ownerSettings();
-  const per = period(pay, st.payout_day || 10);
+  const day = st.payout_day || 10;
+  const per = period(pay, day);
   const today = todayISO();
   const inProgress = per.to >= today;
 
@@ -90,7 +91,8 @@ export async function periodPay(pay: string) {
       const months = x.months || [];
       const c = { id: x.id, address: x.address, start: x.start };
       if (!months.includes(pay)) waiting.push(c);
-      else if (months.every((m) => m >= pay)) firsts.push(c);
+      // First-month amount: the first payday on or after they signed up that finds them paid.
+      else if (!months.some((m) => m < pay && period(m, day).payDate >= x.start)) firsts.push(c);
       else staying.push(c);
     }
     const paid = paidFor.find((x) => x.user_id === k.id && x.kind === "royalty");
@@ -131,4 +133,25 @@ export async function earlierOwed(pay: string, back = 6) {
     p = per.prev;
   }
   return out;
+}
+
+/** A door knocker's own view: what is owed from finished periods, and what the next payday looks like so far. */
+export async function knockerSummary(userId: number) {
+  const st = await ownerSettings();
+  const day = st.payout_day || 10;
+  const today = todayISO();
+  const next = await periodPay(currentPay(today, day));
+  const line = next.kn.find((c) => c.k.id === userId);
+  let owed = 0;
+  let p = latestPay(today, day);
+  for (let i = 0; i < 6; i++) {
+    const r = await periodPay(p);
+    const mine = r.kn.find((c) => c.k.id === userId);
+    if (mine) owed += r.owedOf(mine);
+    p = r.per.prev;
+  }
+  return {
+    owed, payDate: next.per.payDate, billMonth: next.per.pay,
+    plan: line?.plan ?? null, firsts: line?.firsts ?? [], staying: line?.staying ?? [], waiting: line?.waiting ?? [], onTrack: line?.earned ?? 0,
+  };
 }

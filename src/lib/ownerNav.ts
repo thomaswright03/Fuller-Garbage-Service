@@ -24,6 +24,7 @@ export const OWNER_PORTAL: NavGroup[] = [
     { href: "/owner/leaderboard", label: "Leaderboard", icon: "trophy" },
   ] },
   { title: "Operations", items: [
+    { href: "/owner/customers", label: "Customers", icon: "customers" },
     { href: "/owner/people", label: "Employees", icon: "users" },
     { href: "/owner/bottleneck", label: "Bottleneck", icon: "flag" },
   ] },
