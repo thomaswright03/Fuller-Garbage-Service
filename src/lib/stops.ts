@@ -68,8 +68,8 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
   const rows = await sql<Stop[]>`
     select c.id, c.name, c.address, c.lat, c.lng, c.cans, c.access_notes, c.phone, c.zone_id,
       z.name as zone_name, z.color as zone_color,
-      concat_ws(' + ', case when c.garbage_day = ${pickupDay} then 'trash' end, case when c.recycling_day = ${pickupDay} then 'recycling' end) as why,
-      (c.garbage_day = ${pickupDay}) as garbage, (c.recycling_day = ${pickupDay}) as recycling,
+      concat_ws(' + ', case when coalesce(z.pickup_day, c.garbage_day) = ${pickupDay} then 'trash' end, case when c.recycling_day = ${pickupDay} then 'recycling' end) as why,
+      (coalesce(z.pickup_day, c.garbage_day) = ${pickupDay}) as garbage, (c.recycling_day = ${pickupDay}) as recycling,
       case when s.status = 'done' then u.name end as done_by,
       coalesce(s.status, 'todo') as status, s.skip_reason, s.note, (s.photo is not null) as has_photo,
       s.created_at as done_at, u.name as worker, s.user_id as worker_id,
@@ -85,7 +85,8 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
     left join users au on au.id = a.user_id
     left join route_positions rp on rp.client_id = c.id
     where c.status = 'active'
-      and (c.garbage_day = ${pickupDay} or c.recycling_day = ${pickupDay})
+      -- A house in a zone goes out on the zone's run day (the owner can put a house in a zone with another day).
+      and (coalesce(z.pickup_day, c.garbage_day) = ${pickupDay} or c.recycling_day = ${pickupDay})
       and (c.start_date is null or c.start_date <= ${pickupDate})
       and not exists (select 1 from customer_holds h where h.client_id = c.id and ${pickupDate}::date between h.start_date and h.end_date)
       and (${zoneId ?? null}::int is null or c.zone_id = ${zoneId ?? null}::int)

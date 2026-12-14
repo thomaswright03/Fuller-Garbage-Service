@@ -6,7 +6,7 @@ import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
-type Row = { id: number; name: string; address: string; status: string; garbage_day: string | null; zone_name: string | null; zone_color: string | null; signer: string | null; start_date: string | null; monthly_price: number; has_photo: boolean; hold_until: string | null };
+type Row = { id: number; name: string; address: string; status: string; garbage_day: string | null; zone_name: string | null; zone_color: string | null; zone_day: string | null; signer: string | null; start_date: string | null; monthly_price: number; has_photo: boolean; hold_until: string | null };
 type SP = { q?: string; zone?: string; day?: string; status?: string; by?: string };
 
 /** Every customer, with search and filters. */
@@ -20,7 +20,7 @@ export default async function OwnerCustomers({ searchParams }: { searchParams: P
   const zones = await sql<{ id: number; name: string }[]>`select id, name from zones order by name`;
   const signers = await sql<{ id: number; name: string }[]>`select distinct u.id, u.name from users u join clients c on c.signed_by = u.id order by u.name`;
   const rows = await sql<Row[]>`
-    select c.id, c.name, c.address, c.status, c.garbage_day, z.name as zone_name, z.color as zone_color, su.name as signer,
+    select c.id, c.name, c.address, c.status, c.garbage_day, z.name as zone_name, z.color as zone_color, z.pickup_day as zone_day, su.name as signer,
       c.start_date, c.monthly_price, c.cans_photo is not null as has_photo,
       (select max(h.end_date) from customer_holds h where h.client_id = c.id and ${today}::date between h.start_date and h.end_date) as hold_until
     from clients c left join zones z on z.id = c.zone_id left join users su on su.id = c.signed_by
@@ -68,7 +68,7 @@ export default async function OwnerCustomers({ searchParams }: { searchParams: P
               <tr key={r.id} className="hover:bg-[var(--surface-2)]">
                 <td className="px-4 py-2.5"><Link href={`/owner/customers/${r.id}`} className="block"><span className="font-semibold">{r.name}</span>{!r.has_photo && <span className="ml-1.5 text-[var(--muted)]" title="No can photo yet"><Icon name="camera" size={12} className="inline" /></span>}<span className="block text-xs text-[var(--muted)] truncate max-w-72">{r.address}</span></Link></td>
                 <td className="px-3 py-2.5">{r.zone_name ? <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: r.zone_color || "#999" }} />{r.zone_name}</span> : <span className="text-amber-700">None</span>}</td>
-                <td className="px-3 py-2.5">{r.garbage_day || "—"}</td>
+                <td className="px-3 py-2.5">{r.garbage_day || "—"}{r.zone_day && r.garbage_day && r.zone_day !== r.garbage_day && <span className="ml-1.5 pill bg-amber-100 text-amber-800 text-[11px]">Runs {r.zone_day.slice(0, 3)}, city pickup {r.garbage_day.slice(0, 3)}</span>}</td>
                 <td className="px-3 py-2.5">{r.signer || "—"}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap">{prettyDate(r.start_date)}</td>
                 <td className="px-3 py-2.5"><StatusPill status={r.status} hold={r.hold_until} /></td>

@@ -74,7 +74,7 @@ export function ZonePicker({ options, onPick, house, placeholder = "Assign to zo
       <button key={o.id} type="button" role="option" aria-selected={i === active} data-i={i}
         onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)}
         onClick={() => { close(); onPick(o.id); }}
-        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${i === active ? "bg-[var(--surface-2,rgba(0,0,0,.05))]" : ""} ${o.sameDay && !full ? "" : "opacity-60"}`}>
+        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${i === active ? "bg-[var(--surface-2,rgba(0,0,0,.05))]" : ""} ${o.sameDay ? "" : "opacity-75"}`}>
         <span className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white/60" style={{ background: o.color }} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{o.name}</span>
@@ -103,7 +103,7 @@ export function ZonePicker({ options, onPick, house, placeholder = "Assign to zo
           style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxH }}>
           {grouped && same > 0 && <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Same pickup day</div>}
           {ordered.slice(0, same).map((o, i) => row(o, i))}
-          {grouped && ordered.length > same && <div className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Other days (won&apos;t fit)</div>}
+          {grouped && ordered.length > same && <div className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Other pickup days (asks first)</div>}
           {ordered.slice(same).map((o, i) => row(o, same + i))}
           {!ordered.length && <p className="px-3 py-2 text-sm text-[var(--muted)]">No zones yet.</p>}
         </div>, document.body)}
@@ -111,15 +111,16 @@ export function ZonePicker({ options, onPick, house, placeholder = "Assign to zo
   );
 }
 
-/** "Needs a zone" row: nearby zones (same pickup day first). Over the cap or distance: confirm to override. */
+/** "Needs a zone" row: nearby zones (same pickup day first). Going over the cap or distance is allowed by hand. */
 export function PlaceCustomer({ clientId, options, house }: { clientId: number; options: Option[]; house?: [number, number] | null }) {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const put = (zoneId: number) => start(async () => {
     setErr(null);
-    let r = await moveClientZone(clientId, zoneId);
-    if (r.error && r.canForce && window.confirm(`${r.error}\n\nPut them in anyway? (owner override)`)) r = await moveClientZone(clientId, zoneId, true);
+    // Owner placing by hand: full or spread-out zones are fine (it just goes over 20). Only a different pickup day is blocked.
+    let r = await moveClientZone(clientId, zoneId, true);
+    if (r.error && r.dayConflict && window.confirm(`${r.error}\n\nPut them in anyway? They'll be picked up on the zone's day with the rest of the run.`)) r = await moveClientZone(clientId, zoneId, "day");
     if (r.error) setErr(r.error); else router.refresh();
   });
   return (

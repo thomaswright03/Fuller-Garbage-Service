@@ -99,7 +99,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
         <section id="needs" className="card space-y-3 border-red-300">
           <div>
             <h2 className="h2 flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-red-500" />{needs.length} need a zone</h2>
-            <p className="text-sm text-[var(--muted)]">Red pins on the map. Run zoning couldn&apos;t fit these (leftover, wrong day, too far). Pick a nearby zone: same pickup day first, closest first, with how full it is. You can go past {cap} if you confirm. They aren&apos;t on any crew run until you place them.</p>
+            <p className="text-sm text-[var(--muted)]">Red pins on the map. Run zoning couldn&apos;t fit these (leftover, wrong day, too far). Pick a nearby zone: same pickup day first, closest first, with how full it is. Full zones are fine: you can go past {cap} by hand. A zone on another day asks first, then the house runs on that zone&apos;s day. They aren&apos;t on any crew run until you place them.</p>
           </div>
           <ul className="divide-y divide-[var(--border)]">
             {needs.slice(0, 60).map((c) => (
@@ -131,8 +131,8 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
                   <div className="mt-1"><ZoneDay zoneId={c.z.id} value={c.z.pickup_day} /></div>
                 </div>
                 <div className="text-right">
-                  <div className="text-2xl font-bold num">{c.n} <span className="text-base text-[var(--muted)] font-medium">/ {cap}</span></div>
-                  {c.n >= cap && <span className="pill bg-red-100 text-red-700 text-[11px]">Full</span>}
+                  <div className={`text-2xl font-bold num ${c.n > cap ? "text-red-600" : ""}`}>{c.n} <span className="text-base text-[var(--muted)] font-medium">/ {cap}</span></div>
+                  {c.n > cap ? <span className="pill bg-red-100 text-red-700 text-[11px]">Over by {c.n - cap}</span> : c.n === cap && <span className="pill bg-red-100 text-red-700 text-[11px]">Full</span>}
                 </div>
               </div>
               <div className="h-2.5 overflow-hidden rounded-full bg-[var(--border)]"><span className={`block h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} /></div>
@@ -142,7 +142,9 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
                 <div className="stat-tile px-2 py-1.5"><div className={`font-bold num ${c.span > maxMiles ? "text-red-600" : ""}`}>{c.span.toFixed(2)} / {maxMiles}</div><div className="text-[0.7rem] text-[var(--muted)]">mi across</div></div>
               </div>
               {heavy && <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700"><Icon name="flag" size={13} />Much heavier than your other zones ({c.n} vs about {median}). Think about splitting it.</p>}
-              {c.days.length > 1 && <p className="text-xs font-medium text-red-600">Mixed pickup days here ({c.days.join(", ")}). Move customers so the zone has one day.</p>}
+              {c.days.length > 1 && (c.z.pickup_day
+                ? <p className="text-xs font-medium text-amber-700 dark:text-amber-400">{c.mine.filter((m) => m.garbage_day && m.garbage_day !== c.z.pickup_day).map((m) => `${m.address.split(",")[0]} (city pickup ${m.garbage_day!.slice(0, 3)})`).join(", ")}: {c.mine.filter((m) => m.garbage_day && m.garbage_day !== c.z.pickup_day).length === 1 ? "runs" : "run"} {c.z.pickup_day.slice(0, 3)} with this zone.</p>
+                : <p className="text-xs font-medium text-red-600">Mixed pickup days here ({c.days.join(", ")}). Set the zone&apos;s day so they all run together.</p>)}
               <div><div className="text-xs font-semibold text-[var(--muted)] mb-1 flex items-center gap-2">Crew{c.crewIds.length === 0 && <span className="pill bg-amber-100 text-amber-800 text-[11px]">Nobody assigned</span>}</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
               <p className="text-xs text-[var(--muted)]">Crew pay: <b className="text-[var(--text)]">${runPay}</b> per run (curb run and back-up run each). Change it in Settings.</p>
               <div className="flex items-center gap-4 text-sm">
