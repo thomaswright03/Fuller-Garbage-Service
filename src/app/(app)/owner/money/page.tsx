@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** The month's money: revenue minus payouts, and each owner's share. */
 export default async function Money({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  await requireOwner();
+  const me = await requireOwner();
   const sql = await db();
   const st = await ownerSettings();
   const today = todayISO();
@@ -53,7 +53,7 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="space-y-5 max-w-3xl">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">Financial status</h1><p className="muted">What came in, what went out, what&apos;s still owed, and each owner&apos;s share.</p></div>
+        <div><h1 className="h1">Financial status</h1><p className="muted">What came in, what went out, what&apos;s still owed, and your share.</p></div>
         <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] p-1">
           <a href={`?m=${prev}`} className="px-2.5 py-1 rounded-lg hover:bg-[var(--surface-2)]" aria-label="Previous month">‹</a>
           <span className="px-2 text-sm font-semibold">{label}</span>
@@ -94,9 +94,10 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
       </section>
 
       <section className="space-y-3">
-        <h2 className="h2">Owner split</h2>
+        <h2 className="h2">Your share</h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          {owners.map((o) => (
+          {/* Ownership is private: each owner only sees their own share. */}
+          {owners.filter((o) => o.id === me.id).map((o) => (
             <div key={o.id} className="card flex items-center gap-3">
               <Avatar name={o.name} src={o.avatar} className="h-12 w-12 bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold" />
               <div className="flex-1 min-w-0"><div className="font-semibold">{o.name}</div><div className="text-sm text-[var(--muted)]">{Math.round(pct(o) * 10) / 10}% owner</div></div>

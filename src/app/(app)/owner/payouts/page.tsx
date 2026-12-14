@@ -107,22 +107,20 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">Payouts</h1><p className="muted">Work from the {day}th to the {day - 1}th is paid on the {day}th.</p></div>
-        <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
-          <Link href={`?p=${per.prev}`} className="rounded-lg px-2.5 py-1 hover:bg-[var(--surface-2)]" aria-label="Earlier period">‹</Link>
-          <span className="px-2 text-center text-sm font-semibold">{short(per.from)} – {short(per.to)}</span>
-          <Link href={`?p=${per.next}`} className="rounded-lg px-2.5 py-1 hover:bg-[var(--surface-2)]" aria-label="Later period">›</Link>
+      <div className="text-center"><h1 className="h1">Payouts</h1><p className="muted">Work from the {day}th to the {day - 1}th is paid on the {day}th.</p></div>
+      {/* The pay period: big and centered, arrows on each side. */}
+      <div className="flex items-center justify-center gap-3 sm:gap-6">
+        <Link href={`?p=${per.prev}`} className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-2xl font-bold hover:bg-[var(--surface-2)]" aria-label="Earlier period">‹</Link>
+        <div className="min-w-0 text-center">
+          <div className="text-xs font-bold uppercase tracking-widest text-[var(--muted)]">Pay period{inProgress ? " · still running" : ""}</div>
+          <div className="text-3xl font-extrabold tracking-tight num sm:text-5xl">{short(per.from)} – {short(per.to)}</div>
+          <div className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--accent)_15%,var(--surface))] px-3 py-1 text-sm font-semibold text-[var(--accent-text)]">{inProgress ? "Will be paid" : "Paid"} {prettyDate(per.payDate)}</div>
         </div>
+        <Link href={`?p=${per.next}`} className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-2xl font-bold hover:bg-[var(--surface-2)]" aria-label="Later period">›</Link>
       </div>
 
       <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--accent)_22%,var(--surface)),var(--surface))] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{inProgress ? "Pay day (period still running)" : "Pay day"}</div>
-            <div className="text-2xl font-bold">{prettyDate(per.payDate)}</div>
-            <div className="text-xs text-[var(--muted)]">for {prettyDate(per.from)} – {prettyDate(per.to)}</div>
-          </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-3 text-center">
           <Big n={money(crewTotal)} t="can crew earned" />
           <Big n={money(knTotal)} t="door knockers earned" />
           <Big n={money(left)} t="still to pay" accent />
@@ -131,7 +129,7 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <section className="space-y-3">
-          <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="truck" size={18} className="text-[var(--muted)]" />Can crew</h2><span className="text-sm text-[var(--muted)]">{crewShown.length} people</span></div>
+          <div className="text-center"><h2 className="h2 inline-flex items-center gap-2"><Icon name="truck" size={18} className="text-[var(--muted)]" />Can crew</h2><div className="text-sm text-[var(--muted)]">{crewShown.length} people</div></div>
           {crewShown.map(({ u, earned, paid, paidOn, rate, stats }) => (
             <PayCard key={u.id} owner={u.role === "owner"} id={u.id} name={u.name} avatar={u.avatar} method={u.payout_method} handle={u.payout_handle}
               badge={PAY_STYLE[u.pay_type] || { label: "No pay set", tone: "bg-[var(--surface-2)] text-[var(--muted)] ring-[var(--border)]" }} rate={rate}
@@ -150,7 +148,7 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
         </section>
 
         <section className="space-y-3">
-          <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="door" size={18} className="text-[var(--muted)]" />Door knockers</h2><span className="text-sm text-[var(--muted)]">{knShown.length} people</span></div>
+          <div className="text-center"><h2 className="h2 inline-flex items-center gap-2"><Icon name="door" size={18} className="text-[var(--muted)]" />Door knockers</h2><div className="text-sm text-[var(--muted)]">{knShown.length} people</div></div>
           {knShown.map(({ k, plan, mine, staying, earned, paid, paidOn }) => (
             <PayCard key={k.id} owner={k.role === "owner"} id={k.id} name={k.name} avatar={k.avatar} method={k.payout_method} handle={k.payout_handle}
               badge={plan.monthly ? PAY_STYLE.royalty : PAY_STYLE.signup} rate={plan.label}

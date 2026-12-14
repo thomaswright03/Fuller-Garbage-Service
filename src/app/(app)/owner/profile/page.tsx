@@ -27,7 +27,7 @@ export default async function OwnerProfile() {
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5"><div className="text-xs text-[var(--muted)]">Username</div><div className="font-mono text-sm font-semibold">{me.username}</div></div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5"><div className="text-xs text-[var(--muted)]">Ownership</div><div className="text-sm font-semibold">{x?.equity_pct != null ? `${x.equity_pct}%` : "Not set"}</div></div>
         </div>
-        <p className="flex items-center gap-1 text-xs text-[var(--muted)]"><Icon name="lock" size={13} />Username and ownership are changed on the Employees page.</p>
+        <p className="flex items-center gap-1 text-xs text-[var(--muted)]"><Icon name="lock" size={13} />Only you can see your ownership %. Usernames are changed on the Employees page.</p>
       </div>
       <PasswordForm />
     </div>
