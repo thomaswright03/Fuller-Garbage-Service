@@ -1,12 +1,13 @@
 "use client";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { acceptInvite } from "@/app/actions";
 import { PAYMENT_METHODS } from "@/lib/util";
 
 export default function JoinForm({ token, name, phone, email }: { token: string; name: string; phone: string; email: string }) {
   const [state, action, pending] = useActionState(acceptInvite, undefined);
+  // Submit by hand so a mistake (like mismatched passwords) doesn't wipe what they typed.
   return (
-    <form action={action} className="space-y-3">
+    <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }} className="space-y-3">
       <input type="hidden" name="token" value={token} />
       <div><label className="label" htmlFor="j-name">Full name</label><input id="j-name" name="name" className="input" defaultValue={name} required autoComplete="name" /></div>
       <div className="grid gap-3 sm:grid-cols-2">
