@@ -219,6 +219,33 @@ create table if not exists stop_assignments (
   created_at timestamptz not null default now(),
   primary key (client_id, service_date, kind)
 );
+alter table users add column if not exists email text;
+alter table users add column if not exists hired_on date;
+-- Door knocker pay plan: knock_first for each new customer (their first month), royalty_monthly for each later
+-- month they stay. Null knock_first = the older plan (royalty_monthly every month, first month included).
+alter table users add column if not exists knock_first numeric;
+create table if not exists invites (
+  id serial primary key,
+  token text not null unique,
+  role text not null,
+  name text,
+  phone text,
+  email text,
+  pay_type text not null default 'none',
+  hourly_rate numeric not null default 0,
+  per_can_rate numeric not null default 0,
+  royalty_monthly numeric not null default 0,
+  knock_first numeric not null default 0,
+  zone_ids int[] not null default '{}',
+  turf_ids int[] not null default '{}',
+  note text,
+  created_by int references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '7 days',
+  used_at timestamptz,
+  revoked_at timestamptz,
+  user_id int references users(id) on delete set null
+);
 update clients c set signed_by = l.knocked_by from leads l where c.signed_by is null and l.client_id = c.id and l.knocked_by is not null;
 update leads set owner_id = knocked_by where owner_id is null and status = 'come_back' and knocked_by is not null;
 update clients set monthly_price = 25 where monthly_price is distinct from 25;

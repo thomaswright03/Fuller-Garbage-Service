@@ -2,7 +2,7 @@
 import { useActionState, useState } from "react";
 import { saveEmployee } from "@/app/actions";
 
-type Emp = { id?: number; name?: string; username?: string; phone?: string | null; role?: string; pay_type?: string; hourly_rate?: number; per_can_rate?: number; royalty_monthly?: number; knock_goal?: number };
+type Emp = { id?: number; name?: string; username?: string; phone?: string | null; role?: string; pay_type?: string; hourly_rate?: number; per_can_rate?: number; royalty_monthly?: number; knock_first?: number | null; knock_goal?: number };
 type Zone = { id: number; name: string; color: string; flat_rate: number; assigned: boolean; override: number | null };
 
 export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: Zone[]; isSelf?: boolean }) {
@@ -56,15 +56,19 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
           <h2 className="h2">Door knocking</h2>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label">Royalty ($ per customer per month)</label>
-              <input name="royalty_monthly" inputMode="decimal" className="input" defaultValue={emp.royalty_monthly ?? (emp.id ? 0 : 10)} />
+              <label className="label">$ per new customer (first month)</label>
+              <input name="knock_first" inputMode="decimal" className="input" defaultValue={emp.knock_first ?? emp.royalty_monthly ?? (emp.id ? 0 : 10)} />
+            </div>
+            <div>
+              <label className="label">Then $ per month while they stay</label>
+              <input name="royalty_monthly" inputMode="decimal" className="input" defaultValue={emp.royalty_monthly ?? 0} />
             </div>
             <div>
               <label className="label">Daily door goal</label>
               <input name="knock_goal" inputMode="numeric" className="input" defaultValue={emp.knock_goal ?? 30} />
             </div>
           </div>
-          <p className="muted">They earn the royalty every month for each customer they signed, while that customer is active. Put 0 for no royalty.</p>
+          <p className="muted">Each person can have their own plan. One-time per signup: put the amount first and 0 for monthly. Monthly royalty: put the same amount in both. Or mix, like $10 first month then $5/mo.</p>
         </div>
         <div className={`card space-y-3 ${role === "knocker" ? "hidden" : ""}`}>
           <span className="label">How do they get paid?</span>

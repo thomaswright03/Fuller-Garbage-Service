@@ -29,3 +29,6 @@ from (values
   ('Sofia Ruiz','Venmo','@sofia-ruiz'), ('Eli Carter','Zelle','eli.c@example.com'), ('Luis Ortega','Venmo','@luis-o'), ('Maya Torres','PayPal','maya.t@example.com')
 ) as m(name, method, handle)
 where users.name = m.name and users.payout_method is null;
+
+-- Demo knocker pay plans: $10 once per new customer; Grant $10 first month then $10/mo.
+update users set knock_first = 10, royalty_monthly = case when name = 'Grant' then 10 else 0 end where role = 'knocker' and knock_first is null;

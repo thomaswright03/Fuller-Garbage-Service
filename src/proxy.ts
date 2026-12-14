@@ -21,6 +21,13 @@ function isOwnerPortal(req: NextRequest) {
 
 export function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
+  // New-hire sign-up links are public: the token in the link is the key.
+  if (path.startsWith("/join/")) {
+    const h = new Headers(req.headers);
+    h.delete("x-crm-side");
+    h.delete("x-owner-view");
+    return NextResponse.next({ request: { headers: h } });
+  }
   if (isOwnerPortal(req)) {
     // Dashboard is hidden for now: the owner portal opens on Zones.
     if ((path === "/" && ownSite(req)) || path === "/owner") return NextResponse.redirect(new URL("/owner/zones/run", req.url));

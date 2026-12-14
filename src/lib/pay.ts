@@ -82,3 +82,15 @@ export const PAY_TYPE_LABEL: Record<string, string> = {
   flat_zone: "Flat zone rate",
   none: "No pay (owner)",
 };
+
+/** A door knocker's pay plan: `first` for each new customer (their first month), `monthly` for each later month they stay. */
+export function knockPlan(u: { knock_first: number | string | null; royalty_monthly: number | string }) {
+  const monthly = Number(u.royalty_monthly) || 0;
+  const first = u.knock_first == null ? monthly : Number(u.knock_first) || 0;
+  const m = (n: number) => "$" + (n % 1 ? n.toFixed(2) : String(n));
+  const label = !first && !monthly ? "No pay set"
+    : !monthly ? `${m(first)} per new customer`
+    : first === monthly ? `${m(monthly)}/mo per active customer`
+    : `${m(first)} first month, then ${m(monthly)}/mo`;
+  return { first, monthly, label };
+}

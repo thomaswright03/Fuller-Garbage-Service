@@ -315,6 +315,7 @@ export async function saveEmployee(_: FormState, f: FormData): Promise<FormState
     role: ["owner", "knocker"].includes(s(f, "role") ?? "") ? s(f, "role")! : "employee",
     pay_type: s(f, "role") === "knocker" ? "none" : s(f, "pay_type") ?? "per_can",
     royalty_monthly: n(f, "royalty_monthly") ?? 0,
+    knock_first: n(f, "knock_first") ?? null,
     knock_goal: n(f, "knock_goal") ?? 30,
     hourly_rate: n(f, "hourly_rate") ?? 0,
     per_can_rate: n(f, "per_can_rate") ?? 0,
@@ -882,4 +883,72 @@ export async function mergeZones(aId: number, bId: number): Promise<{ ok?: boole
   });
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/* ---------- new employee sign-up links ---------- */
+
+export type InviteInput = { role: "employee" | "knocker"; name: string; phone: string; email: string; pay_type: string; rate: number; first: number; monthly: number; zone_ids: number[]; turf_ids: number[]; note: string };
+
+/** Owner: make a one-time sign-up link (good for 7 days) for a new can crew member or door knocker. */
+export async function createInvite(i: InviteInput): Promise<{ token?: string; error?: string }> {
+  const me = await requireOwner();
+  const sql = await db();
+  const role = i.role === "knocker" ? "knocker" : "employee";
+  const name = (i.name || "").trim().slice(0, 80);
+  if (!name) return { error: "Type their name." };
+  const rate = Number(i.rate) || 0, first = Number(i.first) || 0, monthly = Number(i.monthly) || 0;
+  if (rate < 0 || first < 0 || monthly < 0) return { error: "Pay can't be negative." };
+  const pay = role === "knocker" ? "none" : ["per_zone", "per_can", "hourly", "flat_zone"].includes(i.pay_type) ? i.pay_type : "per_zone";
+  const { randomBytes } = await import("node:crypto");
+  const token = randomBytes(18).toString("base64url");
+  await sql`insert into invites (token, role, name, phone, email, pay_type, hourly_rate, per_can_rate, royalty_monthly, knock_first, zone_ids, turf_ids, note, created_by)
+    values (${token}, ${role}, ${name}, ${(i.phone || "").trim() || null}, ${(i.email || "").trim() || null}, ${pay},
+      ${pay === "hourly" ? rate : 0}, ${pay === "per_can" ? rate : 0}, ${role === "knocker" ? monthly : 0}, ${role === "knocker" ? first : 0},
+      ${(i.zone_ids || []).map(Number).filter(Boolean)}, ${(i.turf_ids || []).map(Number).filter(Boolean)}, ${(i.note || "").trim() || null}, ${me.id})`;
+  revalidatePath("/owner/people");
+  return { token };
+}
+
+export async function revokeInvite(id: number) {
+  await requireOwner();
+  const sql = await db();
+  await sql`update invites set revoked_at = now() where id = ${id} and used_at is null`;
+  revalidatePath("/owner/people");
+}
+
+/** New hire: fill in the sign-up link. Creates their account with the role and pay the owner set, then signs them in. */
+export async function acceptInvite(_: FormState, f: FormData): Promise<FormState> {
+  const sql = await db();
+  const token = s(f, "token") || "";
+  const [inv] = await sql<{ id: number; role: string; pay_type: string; hourly_rate: number; per_can_rate: number; royalty_monthly: number; knock_first: number; zone_ids: number[]; turf_ids: number[] }[]>`
+    select id, role, pay_type, hourly_rate, per_can_rate, royalty_monthly, knock_first, zone_ids, turf_ids from invites
+    where token = ${token} and used_at is null and revoked_at is null and expires_at > now()`;
+  if (!inv) return { error: "This link has expired or was already used. Ask for a new one." };
+  const name = s(f, "name"), username = s(f, "username")?.toLowerCase().replace(/\s+/g, ""), password = s(f, "password");
+  const phone = s(f, "phone"), email = s(f, "email"), method = s(f, "payout_method"), handle = s(f, "payout_handle");
+  if (!name || !username || !password || !phone || !method || !handle) return { error: "Fill in every field." };
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) return { error: "Username: 3 to 30 letters or numbers, no spaces." };
+  if (password.length < 6) return { error: "Password needs at least 6 characters." };
+  if (password !== s(f, "password2")) return { error: "The two passwords don't match." };
+  const [taken] = await sql`select 1 from users where username = ${username}`;
+  if (taken) return { error: "That username is taken. Try another." };
+  const hash = await bcrypt.hash(password, 10);
+  let uid = 0;
+  try {
+    await sql.begin(async (tx) => {
+      const [used] = await tx`update invites set used_at = now() where id = ${inv.id} and used_at is null returning id`;
+      if (!used) throw new Error("used");
+      const [u] = await tx<{ id: number }[]>`insert into users (name, username, password_hash, role, phone, email, pay_type, hourly_rate, per_can_rate, royalty_monthly, knock_first, payout_method, payout_handle, hired_on)
+        values (${name}, ${username}, ${hash}, ${inv.role}, ${phone}, ${email}, ${inv.pay_type}, ${inv.hourly_rate}, ${inv.per_can_rate}, ${inv.royalty_monthly}, ${inv.role === "knocker" ? inv.knock_first : null}, ${method}, ${handle}, ${todayISO()}) returning id`;
+      uid = u.id;
+      await tx`update invites set user_id = ${u.id} where id = ${inv.id}`;
+      for (const z of inv.zone_ids || []) await tx`insert into employee_zones (user_id, zone_id) values (${u.id}, ${z}) on conflict do nothing`;
+      for (const t of inv.turf_ids || []) await tx`insert into knocker_turfs (user_id, turf_id) values (${u.id}, ${t}) on conflict do nothing`;
+    });
+  } catch {
+    return { error: "This link was just used. Ask for a new one." };
+  }
+  revalidatePath("/owner/people");
+  await startSession(uid, inv.role === "employee" ? "crew" : "main");
+  redirect(inv.role === "employee" ? "/crew" : "/");
 }

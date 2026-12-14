@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { payroll } from "@/lib/pay";
+import { knockPlan, payroll } from "@/lib/pay";
 import { ownerSettings } from "@/lib/owner";
 import { TZ, money, prettyDate, todayISO } from "@/lib/util";
 import { addPayout } from "@/app/actions";
@@ -26,6 +26,7 @@ const PAY_STYLE: Record<string, { label: string; tone: string }> = {
   hourly: { label: "Hourly", tone: "bg-amber-500/15 text-amber-700 ring-amber-500/30" },
   flat_zone: { label: "Flat weekly", tone: "bg-emerald-500/15 text-emerald-700 ring-emerald-500/30" },
   royalty: { label: "Royalty", tone: "bg-rose-500/15 text-rose-700 ring-rose-500/30" },
+  signup: { label: "Per signup", tone: "bg-fuchsia-500/15 text-fuchsia-700 ring-fuchsia-500/30" },
 };
 
 /**
@@ -59,19 +60,18 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
     select user_id, sum(amount)::float as amt, max(paid_on)::text as on from payouts where note like ${"%" + per.tag} group by user_id`;
 
   // Door knockers: new customers they signed in the period (their own signups, or their pins that became customers).
-  const knockers = await sql<{ id: number; name: string; avatar: string | null; payout_method: string | null; payout_handle: string | null; royalty_monthly: number }[]>`
-    select id, name, avatar, payout_method, payout_handle, royalty_monthly from users where active and role = 'knocker' order by name`;
-  const signups = await sql<{ user_id: number; id: string; address: string; status: string; start: string }[]>`
-    select distinct on (x.user_id, c.id) x.user_id, 'c' || c.id as id, c.address, c.status, coalesce(c.start_date, c.created_at::date)::text as start
+  const knockers = await sql<{ id: number; name: string; avatar: string | null; payout_method: string | null; payout_handle: string | null; royalty_monthly: number; knock_first: number | null }[]>`
+    select id, name, avatar, payout_method, payout_handle, royalty_monthly, knock_first from users where active and role = 'knocker' order by name`;
+  // Every customer each knocker ever signed (their own signups, or their pins that became customers).
+  const signups = await sql<{ user_id: number; id: string; address: string; status: string; start: string; ended: string | null }[]>`
+    select distinct on (x.user_id, c.id) x.user_id, 'c' || c.id as id, c.address, c.status, coalesce(c.start_date, c.created_at::date)::text as start, c.ended_on::text as ended
     from (select signed_by as user_id, id as client_id from clients where signed_by is not null
           union select knocked_by, client_id from leads where knocked_by is not null and client_id is not null) x
     join clients c on c.id = x.client_id
-    where coalesce(c.start_date, c.created_at::date) between ${per.from} and ${per.to}
     union all
-    -- Pins marked "Client" that aren't linked to a customer record yet count on the day they were marked.
-    select l.knocked_by, 'l' || l.id, l.address, 'active', (l.created_at at time zone ${TZ})::date::text
-    from leads l where l.status = 'client' and l.client_id is null and l.knocked_by is not null
-      and (l.created_at at time zone ${TZ})::date between ${per.from} and ${per.to}`;
+    -- Pins marked "Client" that aren't linked to a customer record yet count from the day they were marked.
+    select l.knocked_by, 'l' || l.id, l.address, 'active', (l.created_at at time zone ${TZ})::date::text, null
+    from leads l where l.status = 'client' and l.client_id is null and l.knocked_by is not null`;
 
   const crew = crewUsers.map((u) => {
     const l = lines.find((x) => x.user_id === u.id);
@@ -87,10 +87,14 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
     return { u, earned: l?.earned || 0, paid: paid?.amt || 0, paidOn: paid?.on, rate, stats };
   });
   const kn = knockers.map((k) => {
-    const mine = signups.filter((x) => x.user_id === k.id);
+    const plan = knockPlan(k);
+    const all = signups.filter((x) => x.user_id === k.id && x.start <= per.to);
+    // New this period: their first-month amount. Older customers still with us: the monthly amount.
+    const mine = all.filter((x) => x.start >= per.from);
     const kept = mine.filter((x) => x.status !== "cancelled");
+    const staying = all.filter((x) => x.start < per.from && (!x.ended || x.ended >= per.from) && !(x.status === "cancelled" && !x.ended));
     const paid = paidFor.find((x) => x.user_id === k.id);
-    return { k, mine, earned: kept.length * Number(k.royalty_monthly), paid: paid?.amt || 0, paidOn: paid?.on };
+    return { k, plan, mine, staying: staying.length, earned: kept.length * plan.first + staying.length * plan.monthly, paid: paid?.amt || 0, paidOn: paid?.on };
   });
   const crewTotal = crew.reduce((a, c) => a + c.earned, 0);
   const knTotal = kn.reduce((a, c) => a + c.earned, 0);
@@ -142,12 +146,13 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
 
         <section className="space-y-3">
           <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="door" size={18} className="text-[var(--muted)]" />Door knockers</h2><span className="text-sm text-[var(--muted)]">{kn.length} people</span></div>
-          {kn.map(({ k, mine, earned, paid, paidOn }) => (
+          {kn.map(({ k, plan, mine, staying, earned, paid, paidOn }) => (
             <PayCard key={k.id} id={k.id} name={k.name} avatar={k.avatar} method={k.payout_method} handle={k.payout_handle}
-              badge={PAY_STYLE.royalty} rate={`${money(k.royalty_monthly)} / new customer`}
+              badge={plan.monthly ? PAY_STYLE.royalty : PAY_STYLE.signup} rate={plan.label}
               earned={earned} paid={paid} paidOn={paidOn} kind="royalty" note={`${short(per.from)} – ${short(per.to)} new customers ${per.tag}`} inProgress={inProgress}>
               <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.04))] px-3 py-2">
                 <div className="flex items-baseline justify-between"><span className="text-sm"><b className="text-lg num">{mine.filter((m) => m.status !== "cancelled").length}</b> new customers</span>{mine.some((m) => m.status === "cancelled") && <span className="text-xs text-red-600">{mine.filter((m) => m.status === "cancelled").length} cancelled (not paid)</span>}</div>
+                {plan.monthly > 0 && <div className="text-xs text-[var(--muted)]"><b className="text-[var(--text)]">{staying}</b> earlier customers still active × {money(plan.monthly)}</div>}
                 {mine.length > 0 ? (
                   <ul className="mt-1 space-y-0.5 text-xs text-[var(--text-2)]">
                     {mine.slice(0, 5).map((m) => <li key={m.id} className={`flex justify-between gap-2 ${m.status === "cancelled" ? "line-through opacity-60" : ""}`}><span className="truncate">{m.address.split(",")[0]}</span><span className="shrink-0 text-[var(--muted)]">{short(m.start)}</span></li>)}
