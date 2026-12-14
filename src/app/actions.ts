@@ -1,6 +1,6 @@
 "use server";
 
-import { MIN_CORNERS, polyInside, type LL } from "@/lib/geo";
+import { MIN_CORNERS, polyInside } from "@/lib/geo";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -613,22 +613,15 @@ export async function saveTurf(payload: { id?: number; name: string; color: stri
 }
 
 /** Save the general door-knocking boundary (areas already outside it get a "!" on the map, not deleted). */
-export async function saveKnockBoundary(polygon: LL[]): Promise<{ ok?: boolean; error?: string }> {
+/** The general knocking boundary is locked (Thomas, 2026-12-14): it can't be redrawn or deleted. */
+export async function saveKnockBoundary(): Promise<{ ok?: boolean; error?: string }> {
   await requireOwner();
-  const sql = await db();
-  if (!Array.isArray(polygon) || polygon.length < MIN_CORNERS) return { error: `The boundary needs at least ${MIN_CORNERS} corners.` };
-  await sql`insert into settings (key, value) values ('knock_boundary', ${JSON.stringify(polygon)}) on conflict (key) do update set value = excluded.value`;
-  revalidatePath("/", "layout");
-  return { ok: true };
+  return { error: "The general boundary is locked and can't be changed." };
 }
 
-export async function deleteKnockBoundary(): Promise<{ ok?: boolean }> {
+export async function deleteKnockBoundary(): Promise<{ ok?: boolean; error?: string }> {
   await requireOwner();
-  const sql = await db();
-  // Kept as an empty row so the built-in default boundary doesn't come back.
-  await sql`insert into settings (key, value) values ('knock_boundary', '[]') on conflict (key) do update set value = excluded.value`;
-  revalidatePath("/", "layout");
-  return { ok: true };
+  return { error: "The general boundary is locked and can't be deleted." };
 }
 
 export async function deleteTurf(id: number) {

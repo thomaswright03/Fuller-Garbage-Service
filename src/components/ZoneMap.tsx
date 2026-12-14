@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type * as L from "leaflet";
-import { deleteKnockBoundary, deleteTurf, deleteZone, saveKnockBoundary, saveTurf, saveZone } from "@/app/actions";
+import { deleteTurf, deleteZone, saveTurf, saveZone } from "@/app/actions";
 import { MIN_CORNERS, inPoly, polyInside } from "@/lib/geo";
 import { LEAD_STATUS, SERVICE_CENTER, SERVICE_ZOOM, ZONE_PALETTE, drawKnockStreets } from "@/lib/util";
 
@@ -145,19 +145,6 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
     pts.forEach((p) => Lm.circleMarker(p, { radius: 6, color, fillColor: "#fff", fillOpacity: 1, weight: 3 }).addTo(dl));
   }, [ready, points, drawing, editing, kind]);
 
-  function startBoundary() {
-    setKind("boundary");
-    setEditing(null);
-    setPoints(boundary ? [...boundary] : []);
-    setDrawing(true);
-    setErr("");
-  }
-  async function removeBoundary() {
-    if (!window.confirm("Delete the general boundary? Knocking areas stay, but you can't draw new ones until you draw a boundary again.")) return;
-    setBusy(true);
-    await deleteKnockBoundary();
-    setBusy(false);
-  }
   function startNew() {
     setKind("area");
     setEditing({ name: "", color: COLORS[zones.length % COLORS.length], flat_rate: 0, employees: [], polygon: [] });
@@ -172,13 +159,6 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
   }
   async function finishDrawing() {
     if (points.length < minCorners) return setErr(`Tap at least ${minCorners} corners on the map (${points.length} so far).`);
-    if (turf && kind === "boundary") {
-      setBusy(true);
-      const r = await saveKnockBoundary(points);
-      setBusy(false);
-      if (r.error) return setErr(r.error);
-      return cancel();
-    }
     if (turf && boundary && !polyInside(points, boundary)) return setErr("Outside the general boundary: a side of this area crosses the thick line. Undo and move the corners inside.");
     setEditing((e) => ({ ...e, polygon: points }));
     setDrawing(false);
@@ -242,13 +222,8 @@ export default function ZoneMap({ zones, clients, leads, employees, mode = "zone
 
       {!drawing && !editing && (
         <div className="space-y-2">
-          {turf && (
-            <div className="flex flex-wrap gap-2">
-              <button onClick={startBoundary} className={`${boundary ? "btn-secondary" : "btn-primary"} flex-1`}><span className="mr-1.5 inline-block h-1.5 w-5 rounded-full bg-[#0f172a] align-middle ring-2 ring-white" />{boundary ? "Redraw general boundary" : "Draw general boundary"}</button>
-              {boundary && <button onClick={removeBoundary} disabled={busy} className="btn-secondary">Delete boundary</button>}
-            </div>
-          )}
-          {turf && !boundary && <p className="rounded-xl bg-amber-400/20 px-3 py-2 text-sm font-medium">Draw the general boundary first (the thick line around where you knock). Knocking areas go inside it.</p>}
+          {/* The general boundary is locked: it can't be redrawn or deleted here. */}
+          {turf && <p className="flex items-center gap-2 text-xs text-[var(--muted)]"><span className="inline-block h-1.5 w-5 rounded-full bg-[#0f172a] ring-2 ring-white" />The thick line is the general boundary. It&apos;s locked; draw knocking areas inside it.</p>}
           <div className="flex gap-2">
             <button onClick={startNew} disabled={turf && !boundary} className="btn-primary flex-1 disabled:opacity-50">+ Draw a {turf ? "knocking area" : word}</button>
             <button onClick={() => setShowLeads((s) => !s)} className="btn-secondary flex-1">{showLeads ? "Hide" : "Show"} door knocks</button>

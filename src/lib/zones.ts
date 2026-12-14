@@ -132,5 +132,6 @@ export async function knockBoundary(): Promise<[number, number][] | null> {
   const [r] = await sql<{ value: string }[]>`select value from settings where key = 'knock_boundary'`;
   // Not drawn on this database yet: use the boundary Thomas drew (src/data/knock-boundary.json).
   if (!r) return DEFAULT_BOUNDARY as [number, number][];
-  try { const p = JSON.parse(r.value); return Array.isArray(p) && p.length >= 3 ? p : null; } catch { return null; }
+  // An emptied boundary (from before it was locked) falls back to Thomas's drawn boundary too.
+  try { const p = JSON.parse(r.value); return Array.isArray(p) && p.length >= 3 ? p : (DEFAULT_BOUNDARY as [number, number][]); } catch { return DEFAULT_BOUNDARY as [number, number][]; }
 }
