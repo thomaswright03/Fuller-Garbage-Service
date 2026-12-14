@@ -1044,3 +1044,40 @@ export async function deletePin(id: number): Promise<{ ok?: boolean; error?: str
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+/* ---------- business expenses (Financial status > Costs) ---------- */
+
+function expenseFields(f: FormData) {
+  const name = s(f, "name"), amount = n(f, "amount"), spent_on = s(f, "spent_on");
+  if (!name) return { error: "Give the expense a name." } as const;
+  if (amount == null || amount <= 0) return { error: "Enter an amount above $0." } as const;
+  if (spent_on && !/^\d{4}-\d{2}-\d{2}$/.test(spent_on)) return { error: "Pick a date." } as const;
+  return { row: { name, amount, spent_on: spent_on ?? todayISO(), category: s(f, "category"), note: s(f, "note") } } as const;
+}
+
+export async function addExpense(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireOwner();
+  const v = expenseFields(f);
+  if ("error" in v) return { error: v.error };
+  const sql = await db();
+  await sql`insert into expenses ${sql({ ...v.row, created_by: me.id })}`;
+  revalidatePath("/owner/money", "layout");
+  return { ok: `Added ${v.row.name}.` };
+}
+
+export async function updateExpense(_: FormState, f: FormData): Promise<FormState> {
+  await requireOwner();
+  const v = expenseFields(f);
+  if ("error" in v) return { error: v.error };
+  const sql = await db();
+  await sql`update expenses set ${sql(v.row)} where id = ${n(f, "id")}`;
+  revalidatePath("/owner/money", "layout");
+  return { ok: "Saved." };
+}
+
+export async function deleteExpense(f: FormData) {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from expenses where id = ${n(f, "id")}`;
+  revalidatePath("/owner/money", "layout");
+}

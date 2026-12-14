@@ -28,7 +28,11 @@ export const OWNER_PORTAL: NavGroup[] = [
   ] },
   { title: "Finances", items: [
     { href: "/owner/payouts", label: "Payouts", icon: "dollar" },
-    { href: "/owner/money", label: "Financial status", icon: "chart" },
+    { href: "/owner/money", label: "Financial status", icon: "chart", children: [
+      { href: "/owner/money", label: "Overview", icon: "chart" },
+      { href: "/owner/money/revenue", label: "Revenue", icon: "dollar" },
+      { href: "/owner/money/costs", label: "Costs", icon: "bars" },
+    ] },
   ] },
   { items: [{ href: "/owner/profile", label: "Profile", icon: "user" }, { href: "/owner/settings", label: "Settings", icon: "settings" }] },
 ];

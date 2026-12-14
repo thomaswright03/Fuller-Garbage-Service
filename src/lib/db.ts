@@ -250,6 +250,18 @@ alter table invites add column if not exists equity_pct numeric;
 update clients c set signed_by = l.knocked_by from leads l where c.signed_by is null and l.client_id = c.id and l.knocked_by is not null;
 update leads set owner_id = knocked_by where owner_id is null and status = 'come_back' and knocked_by is not null;
 update clients set monthly_price = 25 where monthly_price is distinct from 25;
+-- Business expenses the owners enter by hand (gas, bags, flyers...) (2026-12-14)
+create table if not exists expenses (
+  id serial primary key,
+  name text not null,
+  amount numeric not null,
+  spent_on date not null default current_date,
+  category text,
+  note text,
+  created_by int references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists expenses_spent_on on expenses (spent_on);
 `;
 
 export async function db() {

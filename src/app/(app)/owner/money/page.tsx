@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { ownerSettings } from "@/lib/owner";
 import { money, todayISO } from "@/lib/util";
 import Avatar from "@/components/Avatar";
+import FinanceHeader from "@/components/FinanceHeader";
+import { activeCount, costsFor } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
 
@@ -21,12 +23,11 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
   const prev = new Date(Date.UTC(y, mo - 2, 15)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(y, mo, 15)).toISOString().slice(0, 7);
 
-  const [r] = await sql<{ active: number; collected: number; royalties: number; pay: number }[]>`
+  const [r] = await sql<{ active: number; collected: number }[]>`
     select
       (select count(*)::int from clients where coalesce(start_date, created_at::date) <= ${to} and (ended_on is null or ended_on >= ${from}) and status <> 'paused') as active,
-      (select coalesce(sum(amount),0)::float from payments where paid_on between ${from} and ${to}) as collected,
-      (select coalesce(sum(amount),0)::float from payouts where kind = 'royalty' and paid_on between ${from} and ${to}) as royalties,
-      (select coalesce(sum(amount),0)::float from payouts where kind <> 'royalty' and paid_on between ${from} and ${to}) as pay`;
+      (select coalesce(sum(amount),0)::float from payments where paid_on between ${from} and ${to}) as collected`;
+  const cost = await costsFor(from, to);
   const owners = await sql<{ id: number; name: string; avatar: string | null; equity_pct: number | null }[]>`select id, name, avatar, equity_pct from users where role = 'owner' and active order by id`;
   const revenue = r.active * st.monthly_price;
   // Customers and the last 6 months.
@@ -38,33 +39,25 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
   const trend = await Promise.all(months.map(async (mm) => {
     const [yy, mn] = mm.split("-").map(Number);
     const f = `${mm}-01`, t = new Date(Date.UTC(yy, mn, 0)).toISOString().slice(0, 10);
-    const [x] = await sql<{ active: number; out: number }[]>`select
-      (select count(*)::int from clients where coalesce(start_date, created_at::date) <= ${t} and (ended_on is null or ended_on >= ${f}) and status <> 'paused') as active,
-      (select coalesce(sum(amount),0)::float from payouts where paid_on between ${f} and ${t}) as out`;
+    const x = { active: await activeCount(f, t), out: (await costsFor(f, t)).total };
     const rev = x.active * st.monthly_price;
     return { mm, label: new Date(Date.UTC(yy, mn - 1, 15)).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }), active: x.active, rev, out: x.out, left: rev - x.out };
   }));
   const top = Math.max(1, ...trend.map((t) => t.rev));
-  const payouts = r.royalties + r.pay;
-  const profit = revenue - payouts;
+  const profit = revenue - cost.total;
   const set = owners.filter((o) => o.equity_pct != null);
   const pct = (o: (typeof owners)[number]) => (set.length ? Number(o.equity_pct ?? 0) : 100 / Math.max(1, owners.length));
 
   return (
     <div className="space-y-5 max-w-3xl">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="h1">Financial status</h1><p className="muted">What came in, what went out, what&apos;s still owed, and your share.</p></div>
-        <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] p-1">
-          <a href={`?m=${prev}`} className="px-2.5 py-1 rounded-lg hover:bg-[var(--surface-2)]" aria-label="Previous month">‹</a>
-          <span className="px-2 text-sm font-semibold">{label}</span>
-          <a href={`?m=${next}`} className="px-2.5 py-1 rounded-lg hover:bg-[var(--surface-2)]" aria-label="Next month">›</a>
-        </div>
-      </div>
+      <FinanceHeader tab="overview" title="Financial status" sub="What came in, what went out, and your share." month={month} label={label} prev={prev} next={next} />
 
       <div className="card space-y-1">
         <Line l={`Revenue · ${r.active} customers × ${money(st.monthly_price)}`} v={money(revenue)} />
-        <Line l="Door knocker royalties paid" v={`− ${money(r.royalties)}`} muted />
-        <Line l="Can crew pay paid" v={`− ${money(r.pay)}`} muted />
+        <Line l="Can crew pay" v={`− ${money(cost.crew)}`} muted />
+        <Line l="Door knocker pay" v={`− ${money(cost.royalties)}`} muted />
+        {cost.owners > 0 && <Line l="Owner pay (crew / knocking work)" v={`− ${money(cost.owners)}`} muted />}
+        <Line l="Expenses (gas, bags, flyers…)" v={`− ${money(cost.expenses)}`} muted />
         <div className="border-t border-[var(--border)] my-2" />
         <Line l="Left over" v={money(profit)} big />
         <p className="text-xs text-[var(--muted)] pt-1">Payments you recorded from customers this month: {money(r.collected)}. Revenue above is what active customers owe for the month.</p>
@@ -77,7 +70,7 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
       </div>
 
       <section className="card space-y-3">
-        <div className="flex items-baseline justify-between gap-2"><h2 className="h2">Last 6 months</h2><span className="text-xs text-[var(--muted)]">bar = revenue · dark part = paid out</span></div>
+        <div className="flex items-baseline justify-between gap-2"><h2 className="h2">Last 6 months</h2><span className="text-xs text-[var(--muted)]">bar = revenue · dark part = costs</span></div>
         <ul className="space-y-2">
           {trend.map((t) => (
             <li key={t.mm} className="grid grid-cols-[2.5rem_1fr_auto] items-center gap-3 text-sm">
@@ -90,7 +83,7 @@ export default async function Money({ searchParams }: { searchParams: Promise<{ 
             </li>
           ))}
         </ul>
-        <p className="text-xs text-[var(--muted)]">Revenue is an estimate: active customers that month × {money(st.monthly_price)}. Paid out is what you marked paid on Payouts.</p>
+        <p className="text-xs text-[var(--muted)]">Revenue is an estimate: active customers that month × {money(st.monthly_price)}. Costs are pay marked paid on Payouts plus expenses on the Costs page.</p>
       </section>
 
       <section className="space-y-3">
