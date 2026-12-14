@@ -39,6 +39,7 @@ export default function ZonesOverviewMap({ zones, pins, compact = false }: { zon
           z.lines.forEach((l, i) => {
             all.push(...l);
             const line = Lm.polyline(l, { color, weight: 9, opacity: 0.8, lineCap: "round" }).bindPopup(pop).addTo(map!);
+            line.on("click", () => document.getElementById(`zone-${z.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
             keep(z.id, line, l, false);
             if (i === 0) line.bindTooltip(esc(z.label), { permanent: true, direction: "center", className: "zone-label" });
           });

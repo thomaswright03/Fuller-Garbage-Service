@@ -215,3 +215,14 @@ export function MergeZones({ zones, cap }: { zones: ZoneLite[]; cap: number }) {
     </div>
   );
 }
+
+/** Zone card wrapper: hovering it highlights the zone on the zones map. */
+export function HoverZone({ id, children, className }: { id: number; children: React.ReactNode; className?: string }) {
+  return (
+    <section id={`zone-${id}`} className={className}
+      onMouseEnter={() => window.dispatchEvent(new CustomEvent("zone-hover", { detail: { id, house: null } }))}
+      onMouseLeave={() => window.dispatchEvent(new CustomEvent("zone-hover", { detail: null }))}>
+      {children}
+    </section>
+  );
+}

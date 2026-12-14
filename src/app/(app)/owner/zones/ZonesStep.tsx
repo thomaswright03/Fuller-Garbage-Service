@@ -5,7 +5,8 @@ import { miles, spanMiles, zoneRules } from "@/lib/zones";
 import { colorName, streetOrder, type LatLng } from "@/lib/util";
 import Icon from "@/components/Icon";
 import ZonesOverviewMap from "@/components/ZonesOverviewMap";
-import { MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } from "@/components/ZoneTools";
+import { HoverZone, MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } from "@/components/ZoneTools";
+import ZoneMiniMap from "@/components/ZoneMiniMap";
 import ZoneTestPanel from "@/components/ZoneTestPanel";
 import MoveHouses from "@/components/MoveHouses";
 import { houseCounts, knockStreetNames } from "@/lib/knockStreets";
@@ -88,8 +89,8 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
         ))}
       </ol>
 
-      {step < 3 && <div className={step === 2 ? "md:sticky md:top-2 z-10 rounded-2xl bg-[var(--bg,var(--surface))]" : ""}><ZonesOverviewMap compact={step === 2}
-        zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n), title: c.z.name, day: c.z.pickup_day || c.days[0] || null, lines: c.z.lines }))}
+      {<div className={step > 1 ? "md:sticky md:top-2 z-10 rounded-2xl bg-[var(--bg,var(--surface))]" : ""}><ZonesOverviewMap compact={step > 1}
+        zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n) + (step === 3 ? ` · ${crew.filter((u) => c.crewIds.includes(u.id)).map((u) => u.name.split(" ")[0]).join(", ") || "nobody"}` : ""), title: c.z.name, day: c.z.pickup_day || c.days[0] || null, lines: c.z.lines }))}
         pins={[
           // Step 2: every house as a dot in its zone's color (tap to pick it for a move); red = needs a zone.
           ...(step === 2 ? clients.filter((c) => c.zone_id != null && c.lat != null).map((c) => { const z = cards.find((k) => k.z.id === c.zone_id)?.z; const k = cards.find((x) => x.z.id === c.zone_id); return { id: c.id, lat: c.lat!, lng: c.lng!, color: z?.color || "#6b7280", title: `${c.address.split(",")[0]} · ${z?.name || ""} · tap to move`, day: z?.pickup_day || c.garbage_day, info: `${c.address.split(",")[0]}\n${c.name} · city pickup ${c.garbage_day || "unknown"}\nZone: ${z?.name || ""}\n${z?.pickup_day || "Any day"} · ${k?.n ?? 0}/${cap}` }; }) : []),
@@ -134,7 +135,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
           const tone = c.n >= cap ? "bg-red-500" : c.n >= cap - 2 ? "bg-amber-500" : "bg-[var(--accent)]";
           const heavy = cards.length > 1 && median > 0 && c.n >= median * 1.5 && c.n - median >= 4;
           return (
-            <section key={c.z.id} className="card space-y-3">
+            <HoverZone key={c.z.id} id={c.z.id} className="card space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="font-semibold flex items-center gap-2"><span className="h-3 w-3 rounded-full shrink-0" style={{ background: c.z.color }} />{c.z.name}</h2>
@@ -145,6 +146,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
                   {c.n > cap ? <span className="pill bg-red-100 text-red-700 text-[11px]">Over by {c.n - cap}</span> : c.n === cap && <span className="pill bg-red-100 text-red-700 text-[11px]">Full</span>}
                 </div>
               </div>
+              <ZoneMiniMap color={c.z.color} lines={c.z.lines} polygon={c.z.polygon} houses={c.mine.filter((m) => m.lat != null).map((m) => [m.lat!, m.lng!] as LatLng)} />
               <div className="h-2.5 overflow-hidden rounded-full bg-[var(--border)]"><span className={`block h-full rounded-full ${tone}`} style={{ width: `${pct}%` }} /></div>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="stat-tile px-2 py-1.5"><div className="font-bold num">{c.cans}</div><div className="text-[0.7rem] text-[var(--muted)]">cans</div></div>
@@ -161,7 +163,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
                 <Link href={`/owner/crew/routes?zone=${c.z.id}`} className="font-semibold text-[var(--accent-text)]">Stop order</Link>
                 <SplitZone zone={lite.find((l) => l.id === c.z.id)!} houses={c.mine.map((m) => ({ id: m.id, address: m.address, name: m.name, garbage_day: m.garbage_day }))} />
               </div>
-            </section>
+            </HoverZone>
           );
         })}
       </div>}
