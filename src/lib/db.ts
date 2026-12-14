@@ -267,6 +267,13 @@ create index if not exists expenses_spent_on on expenses (spent_on);
 alter table users add column if not exists twin_id int references users(id) on delete set null;
 alter table users drop constraint if exists users_username_key;
 create unique index if not exists users_username_side on users (username, (role = 'employee'));
+-- Payments by month, payouts by pay period (2026-12-14)
+alter table payments add column if not exists for_month text;
+update payments set for_month = to_char(paid_on, 'YYYY-MM') where for_month is null;
+create index if not exists payments_month on payments (for_month, client_id);
+alter table payouts add column if not exists period_from date;
+alter table payouts add column if not exists earned numeric;
+update payouts set period_from = substring(note from '\\(period:(\\d{4}-\\d{2}-\\d{2})\\)')::date where period_from is null and note ~ '\\(period:\\d{4}-\\d{2}-\\d{2}\\)';
 `;
 
 export async function db() {

@@ -16,13 +16,17 @@ export type OwnerSettings = {
   zone_run_pay: number;
   /** Smallest zone allowed (houses). */
   zone_min: number;
+  /** Share of a zone (percent) that must be handled for a zone run to be paid. */
+  run_done_share: number;
+  /** Day of the month unpaid customers come off the crew's routes (bills are due on the 1st). */
+  unpaid_off_day: number;
 };
 
-const DEFAULTS: OwnerSettings = { business_name: "The Garbage Service", monthly_price: MONTHLY_PRICE, payout_day: PAYOUT_DAY, alert_out: "21:00", alert_in: "19:00", zone_cap: 20, zone_max_miles: 0.5, zone_run_pay: 20, zone_min: 5 };
+const DEFAULTS: OwnerSettings = { business_name: "The Garbage Service", monthly_price: MONTHLY_PRICE, payout_day: PAYOUT_DAY, alert_out: "21:00", alert_in: "19:00", zone_cap: 20, zone_max_miles: 0.5, zone_run_pay: 20, zone_min: 5, run_done_share: 80, unpaid_off_day: 5 };
 
 export async function ownerSettings(): Promise<OwnerSettings> {
   const sql = await db();
-  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('business_name','monthly_price','payout_day','alert_out','alert_in','zone_cap','zone_max_miles','zone_run_pay','zone_min')`;
+  const rows = await sql<{ key: string; value: string }[]>`select key, value from settings where key in ('business_name','monthly_price','payout_day','alert_out','alert_in','zone_cap','zone_max_miles','zone_run_pay','zone_min','run_done_share','unpaid_off_day')`;
   const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
     business_name: m.business_name || DEFAULTS.business_name,
@@ -33,6 +37,8 @@ export async function ownerSettings(): Promise<OwnerSettings> {
     zone_cap: Number(m.zone_cap) || DEFAULTS.zone_cap,
     zone_max_miles: Number(m.zone_max_miles) || DEFAULTS.zone_max_miles,
     zone_min: Number(m.zone_min) > 0 ? Number(m.zone_min) : DEFAULTS.zone_min,
+    unpaid_off_day: Number(m.unpaid_off_day) >= 1 ? Math.min(28, Number(m.unpaid_off_day)) : DEFAULTS.unpaid_off_day,
+    run_done_share: Number(m.run_done_share) > 0 ? Math.min(100, Number(m.run_done_share)) : DEFAULTS.run_done_share,
     zone_run_pay: m.zone_run_pay != null && m.zone_run_pay !== "" ? Number(m.zone_run_pay) : DEFAULTS.zone_run_pay,
   };
 }

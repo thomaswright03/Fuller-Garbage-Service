@@ -60,11 +60,24 @@ export type StopOpts = { forUserId?: number | null };
  * Crew see stops in their zones, plus any an owner moved to them for that day, minus any moved away.
  * Owners see everything, or one crew member's run with opts.forUserId.
  */
+/** Unpaid customers come off routes from this month on (the rule was agreed mid-December 2026). */
+export const UNPAID_RULE_FROM = "2027-01-01";
+
+/** True when, on this pickup date, customers who haven't paid the month's bill are left off routes. */
+export async function unpaidCut(pickupDate: string): Promise<boolean> {
+  if (pickupDate < UNPAID_RULE_FROM) return false;
+  const sql = await db();
+  const [r] = await sql<{ value: string }[]>`select value from settings where key = 'unpaid_off_day'`;
+  const day = r && Number(r.value) >= 1 ? Number(r.value) : 5;
+  return Number(pickupDate.slice(8, 10)) >= day;
+}
+
 export async function stopsFor(date: string, kind: "out" | "in", user: User, zoneId?: number | null, opts: StopOpts = {}): Promise<Stop[]> {
   const sql = await db();
   const pickupDate = kind === "out" ? addDays(date, 1) : date;
   const { day: pickupDay } = await scheduledDay(pickupDate);
   const who = user.role === "owner" ? opts.forUserId ?? null : user.id;
+  const cut = await unpaidCut(pickupDate);
   const rows = await sql<Stop[]>`
     select c.id, c.name, c.address, c.lat, c.lng, c.cans, c.access_notes, c.phone, c.zone_id,
       z.name as zone_name, z.color as zone_color,
@@ -90,6 +103,9 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
       and (c.start_date is null or c.start_date <= ${pickupDate})
       and not exists (select 1 from customer_holds h where h.client_id = c.id and ${pickupDate}::date between h.start_date and h.end_date)
       and (${zoneId ?? null}::int is null or c.zone_id = ${zoneId ?? null}::int)
+      -- Past the grace day, customers who haven't paid this month's bill are off the route (their sign-up month is free of this).
+      and not (${cut}::boolean and coalesce(c.start_date, c.created_at::date) < date_trunc('month', ${pickupDate}::date)
+        and not exists (select 1 from payments p where p.client_id = c.id and p.for_month = to_char(${pickupDate}::date, 'YYYY-MM')))
       and (${who}::int is null
         or a.user_id = ${who}::int
         or (a.user_id is null and c.zone_id in (select zone_id from employee_zones where user_id = ${who}::int)))

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { UNPAID_RULE_FROM } from "./stops";
 import { TZ, daysBetween, todayISO } from "./util";
 
 export type PayLine = {
@@ -12,16 +13,56 @@ export type PayLine = {
   houses: number;
   zoneWeekly: number;
   runs: number;
+  /** Every zone run they led in the range, counted for pay or not. */
+  runList: Run[];
   earned: number;
   paidOut: number;
 };
+
+export type Run = { zone: string; date: string; kind: "out" | "in"; handled: number; size: number; counted: boolean };
+
+/**
+ * Zone runs in a date range. A run belongs to whoever marked the most stops done in it, and it only
+ * counts for pay when enough of the zone was handled (done or skipped with a reason): Settings, 80% to start.
+ * Houses on hold that night are left out of the zone's size.
+ */
+export async function zoneRuns(from: string, to: string): Promise<(Run & { user_id: number })[]> {
+  const sql = await db();
+  const [sh] = await sql<{ value: string }[]>`select value from settings where key = 'run_done_share'`;
+  const share = sh && Number(sh.value) > 0 ? Math.min(100, Number(sh.value)) / 100 : 0.8;
+  const [od] = await sql<{ value: string }[]>`select value from settings where key = 'unpaid_off_day'`;
+  const offDay = od && Number(od.value) >= 1 ? Number(od.value) : 5;
+  return sql<(Run & { user_id: number })[]>`
+    with st as (
+      select c.zone_id, s.service_date, s.kind, s.user_id, count(*) filter (where s.status = 'done') as done, count(*) as handled
+      from services s join clients c on c.id = s.client_id
+      where s.service_date between ${from} and ${to} and s.user_id is not null and c.zone_id is not null
+      group by 1, 2, 3, 4),
+    run as (
+      select st.zone_id, st.service_date, st.kind, sum(st.handled)::int as handled, max(st.done) as top,
+        (array_agg(st.user_id order by st.done desc, st.user_id))[1] as user_id
+      from st group by 1, 2, 3),
+    sized as (
+      select run.*, (select count(*)::int from clients c2 where c2.zone_id = run.zone_id
+          and coalesce(c2.start_date, c2.created_at::date) <= run.service_date
+          and (c2.ended_on is null or c2.ended_on >= run.service_date) and not (c2.status = 'cancelled' and c2.ended_on is null)
+          and not exists (select 1 from customer_holds h where h.client_id = c2.id and run.service_date between h.start_date and h.end_date)
+          -- Unpaid customers past the grace day aren't on the route, so they don't count against the run.
+          and not (run.service_date >= ${UNPAID_RULE_FROM}::date and extract(day from run.service_date) >= ${offDay}
+            and coalesce(c2.start_date, c2.created_at::date) < date_trunc('month', run.service_date)
+            and not exists (select 1 from payments p where p.client_id = c2.id and p.for_month = to_char(run.service_date, 'YYYY-MM')))) as size
+      from run where run.top > 0)
+    select sized.user_id, z.name as zone, sized.service_date::text as date, sized.kind, sized.handled, greatest(sized.size, sized.handled) as size,
+      (sized.handled >= ceil(greatest(sized.size, sized.handled) * ${share}::float)) as counted
+    from sized join zones z on z.id = sized.zone_id order by sized.service_date, z.name, sized.kind`;
+}
 
 /** Earnings for every employee (or one) between from..to (inclusive ISO dates). */
 export async function payroll(from: string, to: string, onlyUser?: number): Promise<PayLine[]> {
   const sql = await db();
   const users = await sql<{ id: number; name: string; pay_type: string; hourly_rate: number; per_can_rate: number; since: string }[]>`
     select id, name, pay_type, hourly_rate, per_can_rate, ((created_at at time zone ${TZ})::date)::text as since from users
-    where active and (${onlyUser ?? null}::int is null or id = ${onlyUser ?? null}::int)
+    where (${onlyUser ?? null}::int is null or id = ${onlyUser ?? null}::int)
     order by role desc, name`;
   const hours = await sql<{ user_id: number; hours: number }[]>`
     select user_id, coalesce(sum(extract(epoch from (coalesce(end_at, now()) - start_at)) / 3600), 0)::float as hours
@@ -35,11 +76,8 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
   const zones = await sql<{ user_id: number; weekly: number }[]>`
     select ez.user_id, coalesce(sum(coalesce(ez.flat_rate, z.flat_rate)), 0)::float as weekly
     from employee_zones ez join zones z on z.id = ez.zone_id group by ez.user_id`;
-  // Zone runs: each zone + night + run (curb or back-up) where they marked at least one stop done.
-  const runs = await sql<{ user_id: number; runs: number }[]>`
-    select s.user_id, count(distinct (c.zone_id, s.service_date, s.kind))::int as runs from services s join clients c on c.id = s.client_id
-    where s.service_date between ${from} and ${to} and s.user_id is not null and s.status = 'done' and c.zone_id is not null
-    group by s.user_id`;
+  const runList = await zoneRuns(from, to);
+  const runs = (id: number) => runList.filter((r) => r.user_id === id && r.counted).length;
   const [rp] = await sql<{ value: string }[]>`select value from settings where key = 'zone_run_pay'`;
   const runPay = rp && rp.value !== "" ? Number(rp.value) : 20;
   const paid = await sql<{ user_id: number; amt: number }[]>`
@@ -57,7 +95,7 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
     let earned = 0;
     if (u.pay_type === "hourly") earned = h * u.hourly_rate;
     else if (u.pay_type === "per_can") earned = houses * u.per_can_rate;
-    else if (u.pay_type === "per_zone") earned = (runs.find((x) => x.user_id === u.id)?.runs || 0) * runPay;
+    else if (u.pay_type === "per_zone") earned = runs(u.id) * runPay;
     else if (u.pay_type === "flat_zone") {
       const begin = from > u.since ? from : u.since;
       const days = Math.max(0, daysBetween(begin, end) + 1);
@@ -72,7 +110,8 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
       cans: c,
       houses,
       zoneWeekly: zw,
-      runs: runs.find((x) => x.user_id === u.id)?.runs || 0,
+      runs: runs(u.id),
+      runList: runList.filter((r) => r.user_id === u.id),
       earned: Math.round(earned * 100) / 100,
       paidOut: paid.find((x) => x.user_id === u.id)?.amt || 0,
     };
