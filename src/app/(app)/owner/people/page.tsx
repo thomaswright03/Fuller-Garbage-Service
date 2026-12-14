@@ -63,7 +63,7 @@ export default async function People({ searchParams }: { searchParams: Promise<{
         {people.map((p) => {
           const r = ROLE[p.role] || ROLE.knocker;
           const pay = p.role === "employee"
-            ? `${PAY_TYPE_LABEL[p.pay_type] || "No pay"}${p.pay_type === "hourly" ? ` · ${money(p.hourly_rate)}/hr` : p.pay_type === "per_can" ? ` · ${money(p.per_can_rate)}/can` : ""}`
+            ? `${PAY_TYPE_LABEL[p.pay_type] || "No pay"}${p.pay_type === "hourly" ? ` · ${money(p.hourly_rate)}/hr` : p.pay_type === "per_can" ? ` · ${money(p.per_can_rate)}/house` : ""}`
             : p.role === "owner" ? "Owner" : knockPlan(p).label;
           return (
             <Link key={p.id} href={`/owner/people/${p.id}`} className={`card block hover:border-[var(--border-strong)] transition-colors ${p.active ? "" : "opacity-55"}`}>
