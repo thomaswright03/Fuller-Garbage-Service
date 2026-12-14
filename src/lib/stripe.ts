@@ -7,14 +7,14 @@ import { TZ, todayISO } from "./util";
 
 /**
  * Card payments through Stripe. Off until STRIPE_SECRET_KEY is set in Vercel; STRIPE_WEBHOOK_SECRET lets
- * Stripe tell us about charges (autopay on the 1st, failures, refunds).
+ * Stripe tell us about charges (autopay each month, failures, refunds).
  *
  * Every successful charge becomes a row in `payments` with for_month set, which is the same thing the owner's
  * Payments page ticks off by hand. So door knocker pay and the crew's unpaid-customer rule follow along.
  *
- * Autopay is a Stripe subscription that bills on the 1st of each month. Checkout can't both charge this
- * month's bill and start a subscription on the 1st in one go, so when this month is still unpaid the customer
- * pays it as a normal payment that saves the card, and the subscription is created right after from that card.
+ * Autopay is a Stripe subscription that renews one month after the customer's payment, on that same day
+ * each month (Thomas, 2026-12-14: not on the 1st). When this month is still unpaid the customer pays it as a
+ * normal payment that saves the card, and the subscription is created right after from that card.
  */
 export const stripeOn = () => !!process.env.STRIPE_SECRET_KEY;
 const mode = () => ((process.env.STRIPE_SECRET_KEY || "").startsWith("sk_live") || (process.env.STRIPE_SECRET_KEY || "").startsWith("rk_live") ? "live" : "test");
@@ -40,12 +40,40 @@ export async function stripe(path: string, params?: Params, opts: { method?: "GE
   return j;
 }
 
+export const prettyDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 export const monthLabel = (month: string) => new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
-/** Unix time of the next 1st of the month, 9am Phoenix time: when autopay charges. */
-function nextFirst(): number {
-  const [y, m] = todayISO().split("-").map(Number);
-  return Math.floor(Date.UTC(y, m, 1, 16, 0, 0) / 1000);
+/**
+ * When autopay next charges: the same day of the month as the payment it follows, in the first month after
+ * today (9am Phoenix time). Paid December 14 -> January 14, then the 14th of every month. A day the month
+ * doesn't have (the 31st in a 30-day month) falls on that month's last day.
+ */
+export function renewDate(paidOn: string): string {
+  const day = Number(paidOn.slice(8, 10)) || 1;
+  const today = todayISO();
+  let [y, m] = today.split("-").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const iso = `${y}-${String(m).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+    if (iso > today && iso > paidOn) return iso;
+    m += 1;
+    if (m > 12) { m = 1; y += 1; }
+  }
+  return today;
+}
+const renewAnchor = (paidOn: string) => Math.floor(Date.parse(`${renewDate(paidOn)}T16:00:00Z`) / 1000);
+
+/** The day Stripe will next charge this customer's autopay, read from Stripe (null if it can't be read). */
+export async function nextAutopayCharge(c: Customer): Promise<string | null> {
+  if (!autopayOn(c)) return null;
+  try {
+    const sub = await stripe(`subscriptions/${c.stripe_subscription_id}`);
+    const end = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end ?? sub.billing_cycle_anchor;
+    return typeof end === "number" ? new Date(end * 1000).toLocaleDateString("en-CA", { timeZone: TZ }) : null;
+  } catch (e) {
+    console.error("Reading the autopay date failed:", e);
+    return null;
+  }
 }
 
 /** The customer's Stripe record, made the first time. Test-mode and live-mode records are kept apart. */
@@ -67,13 +95,14 @@ export async function monthPaid(clientId: number, month: string): Promise<{ paid
 }
 
 /**
- * Sends the customer to Stripe's checkout page. `autopay` saves the card and bills on the 1st from then on.
+ * Sends the customer to Stripe's checkout page. `autopay` saves the card and bills again a month later, then monthly.
  * If this month's bill is unpaid it is charged now either way.
  */
 export async function checkoutUrl(c: Customer, autopay: boolean): Promise<string> {
   const customer = await stripeCustomer(c);
   const month = todayISO().slice(0, 7);
-  const owes = !(await monthPaid(c.id, month));
+  const paidRow = await monthPaid(c.id, month);
+  const owes = !paidRow;
   const cents = Math.round(c.price * 100);
   const base: Params = {
     customer,
@@ -94,7 +123,7 @@ export async function checkoutUrl(c: Customer, autopay: boolean): Promise<string
       "line_items[0][price_data][product_data][name]": `${BRAND}: ${monthLabel(month)}`,
       "payment_intent_data[description]": `${BRAND} ${monthLabel(month)} · ${c.name}`,
       "payment_intent_data[metadata][client_id]": c.id,
-      ...(autopay ? { "payment_intent_data[setup_future_usage]": "off_session", "custom_text[submit][message]": `Autopay: your card is charged $${c.price.toFixed(2)} on the 1st of each month. Turn it off any time in your account.` } : {}),
+      ...(autopay ? { "payment_intent_data[setup_future_usage]": "off_session", "custom_text[submit][message]": `Autopay: your card is charged $${c.price.toFixed(2)} again on ${prettyDay(renewDate(todayISO()))}, then the same day each month. Turn it off any time in your account.` } : {}),
     });
     return s.url as string;
   }
@@ -104,7 +133,7 @@ export async function checkoutUrl(c: Customer, autopay: boolean): Promise<string
     mode: "subscription",
     "line_items[0][price_data][product_data][name]": `${BRAND}: monthly can service`,
     "line_items[0][price_data][recurring][interval]": "month",
-    "subscription_data[billing_cycle_anchor]": nextFirst(),
+    "subscription_data[billing_cycle_anchor]": renewAnchor(paidRow!.paid_on),
     "subscription_data[proration_behavior]": "none",
     "subscription_data[metadata][client_id]": c.id,
   });
@@ -127,7 +156,7 @@ async function recordPayment(clientId: number, amount: number, month: string, re
     values (${clientId}, ${amount}, ${todayISO()}, 'Card', ${note}, ${month}, ${ref}) on conflict (stripe_ref) where stripe_ref is not null do nothing`;
 }
 
-/** A finished checkout: record the payment and, if they asked for autopay, start billing on the 1st. Safe to run twice. */
+/** A finished checkout: record the payment and, if they asked for autopay, start monthly billing a month from now. Safe to run twice. */
 export async function handleSession(s: Obj): Promise<number | null> {
   const clientId = Number(s?.metadata?.client_id);
   if (!clientId) return null;
@@ -149,7 +178,7 @@ export async function handleSession(s: Obj): Promise<number | null> {
           "items[0][price_data][product]": await productId(),
           "items[0][price_data][unit_amount]": Math.round(c.price * 100),
           "items[0][price_data][recurring][interval]": "month",
-          billing_cycle_anchor: nextFirst(),
+          billing_cycle_anchor: renewAnchor(todayISO()),
           proration_behavior: "none",
           off_session: "true",
           "metadata[client_id]": clientId,
@@ -163,7 +192,7 @@ export async function handleSession(s: Obj): Promise<number | null> {
   return clientId;
 }
 
-/** Turns autopay off: no more charges on the 1st. */
+/** Turns autopay off: no more monthly charges. */
 export async function cancelAutopay(c: Customer) {
   const sql = await db();
   if (c.stripe_subscription_id && c.stripe_mode === mode()) {
@@ -206,7 +235,7 @@ export async function handleEvent(ev: Obj): Promise<void> {
       await handleSession(o);
       break;
     case "invoice.paid": {
-      // Autopay's monthly charge. The bill it covers is the month the invoice was made in (the 1st).
+      // Autopay's monthly charge. The bill it covers is the month the invoice was made in.
       const c = await clientByStripeCustomer(o.customer);
       if (!c || !(o.amount_paid > 0)) break;
       const month = new Date(o.created * 1000).toLocaleDateString("en-CA", { timeZone: TZ }).slice(0, 7);

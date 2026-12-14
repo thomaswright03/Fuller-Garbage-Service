@@ -135,7 +135,7 @@ export async function stopAutopay(): Promise<MyState> {
     return { error: "We couldn't turn autopay off. Try again in a minute." };
   }
   revalidatePath("/my");
-  return { ok: "Autopay is off. You won't be charged on the 1st." };
+  return { ok: "Autopay is off. Your card won't be charged again." };
 }
 
 export async function setUpdates(f: FormData) {

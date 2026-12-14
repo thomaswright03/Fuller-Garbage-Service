@@ -105,6 +105,8 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
       and (${zoneId ?? null}::int is null or c.zone_id = ${zoneId ?? null}::int)
       -- Past the grace day, customers who haven't paid this month's bill are off the route (their sign-up month is free of this).
       and not (${cut}::boolean and coalesce(c.start_date, c.created_at::date) < date_trunc('month', ${pickupDate}::date)
+        -- A card on autopay is charged on the customer's own day of the month, so it counts as paid.
+        and c.stripe_subscription_id is null
         and not exists (select 1 from payments p where p.client_id = c.id and p.for_month = to_char(${pickupDate}::date, 'YYYY-MM')))
       and (${who}::int is null
         or a.user_id = ${who}::int

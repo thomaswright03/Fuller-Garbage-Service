@@ -14,7 +14,7 @@ export default function PortalCard({ clientId, hasAccount, lastLogin, sentAt, au
       <h2 className="h2 flex items-center gap-2"><Icon name="user" size={18} className="text-[var(--muted)]" />Customer account</h2>
       <ul className="space-y-1 text-sm">
         <li className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${hasAccount ? "bg-emerald-500" : "bg-amber-500"}`} />{hasAccount ? `Account set up${lastLogin ? ` · last signed in ${lastLogin}` : ""}` : sentAt ? `Link sent ${sentAt}, password not set yet` : "No account yet"}</li>
-        <li className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${autopay ? "bg-emerald-500" : "bg-[var(--border-strong)]"}`} />{autopay ? "Card on autopay: charged on the 1st" : "Not on autopay"}</li>
+        <li className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${autopay ? "bg-emerald-500" : "bg-[var(--border-strong)]"}`} />{autopay ? "Card on autopay: charged each month" : "Not on autopay"}</li>
       </ul>
       <p className="text-xs text-[var(--muted)]">They sign in at /my/login with their email or phone number.{!hasEmail && !hasPhone ? " This customer has no email or phone on file, so add one first." : ""}</p>
       <button type="button" disabled={pending} className="btn-secondary w-full py-2 text-sm"

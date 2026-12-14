@@ -3,7 +3,7 @@ import Icon from "@/components/Icon";
 import { MyPasswordForm, MyPayButtons, MyStopAutopay } from "@/components/MyForms";
 import { requireCustomer, whenText } from "@/lib/customer";
 import { db } from "@/lib/db";
-import { autopayOn, monthLabel, monthPaid, stripeOn } from "@/lib/stripe";
+import { autopayOn, monthLabel, monthPaid, nextAutopayCharge, prettyDay, renewDate, stripeOn } from "@/lib/stripe";
 import { DAYS, money, todayISO } from "@/lib/util";
 import { customerLogout, setUpdates } from "./actions";
 
@@ -31,8 +31,8 @@ export default async function MyHome({ searchParams }: { searchParams: Promise<{
   const cancelled = me.status === "cancelled";
   const first = me.name.trim().split(/\s+/)[0];
   const street = me.address.split(",")[0];
-  const [y, m] = month.split("-").map(Number);
-  const nextCharge = new Date(Date.UTC(y, m, 1)).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+  // Autopay renews a month after their payment, on that same day each month.
+  const nextCharge = prettyDay((autopay ? await nextAutopayCharge(me) : null) ?? renewDate(paid?.paid_on ?? todayISO()));
   const dayBefore = me.pickup_day && DAYS.includes(me.pickup_day) ? DAYS[(DAYS.indexOf(me.pickup_day) + 6) % 7] : null;
   const src = (u: Update) => `/my/photo/${u.id}?v=${new Date(u.photo_at ?? u.created_at).getTime()}`;
 
@@ -82,11 +82,11 @@ export default async function MyHome({ searchParams }: { searchParams: Promise<{
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="h2">{monthLabel(month)} bill</h2>
-              <p className="text-sm text-[var(--muted)]">{money(me.price)} a month, due on the 1st.</p>
+              <p className="text-sm text-[var(--muted)]">{money(me.price)} a month.</p>
             </div>
             {paid
               ? <span className="pill bg-green-100 text-green-800"><Icon name="check" size={13} strokeWidth={2.6} />Paid</span>
-              : !cancelled && <span className="pill bg-amber-100 text-amber-800">{money(me.price)} due</span>}
+              : !cancelled && !autopay && <span className="pill bg-amber-100 text-amber-800">{money(me.price)} due</span>}
           </div>
           {cancelled ? <p className="text-sm text-[var(--muted)]">Your service is cancelled, so there is nothing to pay.</p> : (
             <>
@@ -94,14 +94,14 @@ export default async function MyHome({ searchParams }: { searchParams: Promise<{
               {autopay && (
                 <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-sm">
                   <div className="flex items-center gap-2 font-semibold"><Icon name="repeat" size={16} className="text-[var(--accent-text)]" />Autopay is on</div>
-                  <p className="text-[var(--muted)]">Your card is charged {money(me.price)} on the 1st of each month. Next charge: {nextCharge}.</p>
+                  <p className="text-[var(--muted)]">Your card is charged {money(me.price)} each month. Next charge: {nextCharge}.</p>
                   <MyStopAutopay />
                 </div>
               )}
-              {cards && !paid && <MyPayButtons show={autopay ? "once" : "both"} price={money(me.price)} month={monthLabel(month).split(" ")[0]} />}
+              {cards && !paid && !autopay && <MyPayButtons show="both" price={money(me.price)} month={monthLabel(month).split(" ")[0]} />}
               {cards && paid && !autopay && (
                 <div className="space-y-2 border-t border-[var(--border)] pt-3">
-                  <p className="text-sm text-[var(--muted)]">Never think about it again: put your card on autopay and it&apos;s charged {money(me.price)} on the 1st, starting {nextCharge}. Nothing is charged today.</p>
+                  <p className="text-sm text-[var(--muted)]">Never think about it again: put your card on autopay and it&apos;s charged {money(me.price)} each month, starting {nextCharge}. Nothing is charged today.</p>
                   <MyPayButtons show="autopay" price={money(me.price)} month="" />
                 </div>
               )}
