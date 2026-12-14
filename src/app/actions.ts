@@ -790,6 +790,16 @@ export async function setZoneCrew(zoneId: number, userIds: number[]): Promise<{ 
   return { ok: true };
 }
 
+/** Door knocking: who knocks this area (turf). They see it outlined on their Knock map. */
+export async function setTurfKnockers(turfId: number, userIds: number[]): Promise<{ ok?: boolean }> {
+  await requireOwner();
+  const sql = await db();
+  await sql`delete from knocker_turfs where turf_id = ${turfId}`;
+  for (const u of userIds.map(Number).filter(Boolean)) await sql`insert into knocker_turfs (user_id, turf_id) values (${u}, ${turfId}) on conflict do nothing`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 /** Split: the picked houses become a new zone (same pickup day and crew), outlined around them. */
 export async function splitZone(zoneId: number, clientIds: number[], name: string): Promise<{ ok?: boolean; error?: string; id?: number }> {
   await requireOwner();

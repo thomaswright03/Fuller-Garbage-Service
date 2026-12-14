@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import Icon from "./Icon";
-import { mergeZones, moveClientZone, setZoneCrew, setZoneDay, splitZone } from "@/app/actions";
+import { mergeZones, moveClientZone, setZoneCrew, setTurfKnockers, setZoneDay, splitZone } from "@/app/actions";
 import { DAYS } from "@/lib/util";
 
 type ZoneLite = { id: number; name: string; n: number; pickup_day: string | null; color?: string };
@@ -160,6 +160,27 @@ export function ZoneCrew({ zoneId, crew, assigned }: { zoneId: number; crew: { i
         );
       })}
       {crew.length === 0 && <span className="text-xs text-[var(--muted)]">No crew yet</span>}
+    </div>
+  );
+}
+
+/** Door knockers for one knocking area: tap names to add or remove (same chips as zone crew). */
+export function TurfKnockers({ turfId, knockers, assigned }: { turfId: number; knockers: { id: number; name: string }[]; assigned: number[] }) {
+  const { pending, run } = useAct();
+  const [sel, setSel] = useState(assigned);
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {knockers.map((c) => {
+        const on = sel.includes(c.id);
+        return (
+          <button key={c.id} type="button" disabled={pending} aria-pressed={on}
+            onClick={() => { const next = on ? sel.filter((x) => x !== c.id) : [...sel, c.id]; setSel(next); run(() => setTurfKnockers(turfId, next)); }}
+            className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${on ? "border-transparent bg-[var(--accent)] text-white" : "border-[var(--border)] text-[var(--text-2)] hover:bg-[var(--surface-2)]"}`}>
+            {on && <Icon name="check" size={11} className="inline mr-0.5" />}{c.name.split(" ")[0]}
+          </button>
+        );
+      })}
+      {knockers.length === 0 && <span className="text-xs text-[var(--muted)]">No door knockers yet</span>}
     </div>
   );
 }
