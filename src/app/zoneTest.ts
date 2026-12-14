@@ -66,6 +66,8 @@ export async function saveKnockStreets(text: string): Promise<{ ok?: string; err
 }
 
 export async function addTestCustomers(count: number, radiusMiles: number, onKnockStreets = true): Promise<{ ok?: string; error?: string }> {
+  // Never on the live site: pretend customers would land in the real database.
+  if (process.env.VERCEL) return { error: "Test customers are only for the computer copy, not the live site." };
   await requireOwner();
   const n = clamp(Math.round(count), 1, 1000, 100), r = clamp(radiusMiles, 0.1, 2, 1);
   const sql = await db();
@@ -88,6 +90,12 @@ export async function addTestCustomers(count: number, radiusMiles: number, onKno
 }
 
 /** Google OR-Tools (tools/zoning/zone.py, run with its own Python venv). Returns house ids per zone and who it left out. */
+/** OR-Tools runs only where its Python setup exists (this Mac), not on Vercel. */
+export async function orToolsReady(): Promise<boolean> {
+  const { existsSync } = await import("node:fs");
+  return existsSync(path.join(process.cwd(), "tools", "zoning", ".venv", "bin", "python"));
+}
+
 function runOrTools(input: unknown): Promise<{ zones: { day: string; ids: number[] }[]; unplaced: { id: number; reason: string }[] }> {
   const dir = path.join(process.cwd(), "tools", "zoning");
   return new Promise((resolve, reject) => {

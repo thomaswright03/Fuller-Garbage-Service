@@ -11,7 +11,7 @@ import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockS
  * zone rules (cap, distance, pickup day, one zone per house, no crossing major roads or canals),
  * preview the result on the map, then apply or throw it away. Rules here only affect the test run.
  */
-export default function ZoneTestPanel({ real = false, minSize = 5, cap, maxMiles, testCount, demoCount, unzonedReal, streets }: { real?: boolean; minSize?: number; cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[] }) {
+export default function ZoneTestPanel({ real = false, orTools = true, minSize = 5, cap, maxMiles, testCount, demoCount, unzonedReal, streets }: { real?: boolean; orTools?: boolean; minSize?: number; cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
@@ -103,7 +103,7 @@ export default function ZoneTestPanel({ real = false, minSize = 5, cap, maxMiles
           <label className="text-xs text-[var(--muted)]">{rules.fill ? "Distance goal (mi)" : "Max miles across"}<input type="number" min={0.05} max={5} step={0.05} className="input w-20 py-1.5" value={rules.maxMiles} onChange={(e) => setRules({ ...rules, maxMiles: num(e.target.value, maxMiles) })} /></label>
           {<label className="text-xs text-[var(--muted)]">Smallest zone<input type="number" min={1} max={50} className="input w-20 py-1.5" value={rules.minSize} onChange={(e) => setRules({ ...rules, minSize: num(e.target.value, 3) })} /></label>}
           <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => run("street")}>{running === "street" ? "Working…" : "Run zoning (street)"}</button>
-          <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => run("ortools")}>{running === "ortools" ? "OR-Tools thinking (~10s)…" : "Run zoning (OR-Tools)"}</button>
+          {orTools && <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => run("ortools")}>{running === "ortools" ? "OR-Tools thinking (~10s)…" : "Run zoning (OR-Tools)"}</button>}
         </div>
         {!real && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.fill} onChange={(e) => setRules({ ...rules, fill: e.target.checked })} />Fill every zone to {rules.cap} (pay is per zone). One leftover zone per pickup day (at least {rules.minSize} houses; it borrows from the zone next to it).</label>

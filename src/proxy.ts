@@ -6,15 +6,24 @@ import type { NextRequest } from "next/server";
  * /crew requests are tagged so the server reads the crew sign-in for them.
  */
 /** The owner portal is its own site: the owner. subdomain, or a dev server started with PORTAL=owner. */
-function isOwnerPortal(req: NextRequest) {
+function ownSite(req: NextRequest) {
   return process.env.PORTAL === "owner" || (req.headers.get("host") || "").startsWith("owner.");
+}
+/**
+ * On the shared site (one Vercel domain) the owner portal lives under /owner, and an owner who tapped
+ * "Door Knocker" or "Can Crew" stays in it (owner_view cookie) until they go back to an /owner page.
+ */
+function isOwnerPortal(req: NextRequest) {
+  const path = req.nextUrl.pathname;
+  if (ownSite(req) || path === "/owner" || path.startsWith("/owner/")) return true;
+  return req.cookies.has("owner_view") && req.cookies.has("owner_session");
 }
 
 export function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
   if (isOwnerPortal(req)) {
     // Dashboard is hidden for now: the owner portal opens on Zones.
-    if (path === "/" || path === "/owner") return NextResponse.redirect(new URL("/owner/zones/run", req.url));
+    if ((path === "/" && ownSite(req)) || path === "/owner") return NextResponse.redirect(new URL("/owner/zones/run", req.url));
     if (!req.cookies.has("owner_session") && path !== "/owner/login") return NextResponse.redirect(new URL("/owner/login", req.url));
     const h = new Headers(req.headers);
     const isOwnerPath = path === "/owner" || path.startsWith("/owner/");

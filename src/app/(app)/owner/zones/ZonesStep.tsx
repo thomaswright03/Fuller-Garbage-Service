@@ -9,6 +9,7 @@ import { HoverZone, MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } fr
 import ZoneMiniMap from "@/components/ZoneMiniMap";
 import ZoneTestPanel from "@/components/ZoneTestPanel";
 import MoveHouses from "@/components/MoveHouses";
+import { orToolsReady } from "@/app/zoneTest";
 import { houseCounts, knockStreetNames } from "@/lib/knockStreets";
 import { ownerSettings } from "@/lib/owner";
 
@@ -22,6 +23,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
   const sql = await db();
   const { cap, maxMiles, minSize } = await zoneRules();
   const runPay = (await ownerSettings()).zone_run_pay;
+  const orTools = await orToolsReady();
   // Every zone is listed with its map color first, e.g. "(Teal) Calle del Norte 5103–5330".
   const zones = (await sql<Zone[]>`select id, name, color, polygon, pickup_day, lines from zones order by name`).map((z) => ({ ...z, name: `(${colorName(z.color)}) ${z.name}` }));
   const clients = await sql<C[]>`select id, name, address, lat, lng, cans, garbage_day, zone_id from clients where status <> 'cancelled' order by coalesce(start_date, created_at::date) desc, id desc`;
@@ -98,7 +100,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
         ]}
       /></div>}
 
-      {step === 1 && <div id="step1"><ZoneTestPanel real minSize={minSize} cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={needs.filter((c) => c.lat != null).length} streets={[]} /></div>}
+      {step === 1 && <div id="step1"><ZoneTestPanel real orTools={orTools} minSize={minSize} cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={needs.filter((c) => c.lat != null).length} streets={[]} /></div>}
 
       {step === 2 && needs.length === 0 && <p className="card muted">Everyone has a zone. Nothing to place.</p>}
       {step === 2 && cards.length > 0 && (
@@ -171,9 +173,9 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
       {step === 3 && cards.length === 0 && <p className="card muted">No zones yet. Tap Draw or edit outlines to draw your first one.</p>}
       {step === 3 && cards.length > 1 && <MergeZones zones={lite} cap={cap} />}
 
-      {step === 1 && <details className="card">
+      {step === 1 && !process.env.VERCEL && <details className="card">
         <summary className="cursor-pointer font-semibold">Practice with test data</summary>
-        <div className="mt-3"><ZoneTestPanel minSize={minSize} cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} streets={houseCounts(await knockStreetNames())} /></div>
+        <div className="mt-3"><ZoneTestPanel orTools={orTools} minSize={minSize} cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={unzonedReal} streets={houseCounts(await knockStreetNames())} /></div>
       </details>}
 
       <div className="flex justify-between gap-2">
