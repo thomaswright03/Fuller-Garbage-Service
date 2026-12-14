@@ -8,7 +8,7 @@ type Opt = { id: number; name: string; color: string };
 
 const CREW_PAY = [
   ["per_zone", "Per zone run", "$ per run"],
-  ["per_can", "Per can", "$ per can"],
+  ["per_can", "Per house", "$ per house"],
   ["hourly", "Hourly", "$ per hour"],
 ] as const;
 

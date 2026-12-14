@@ -56,7 +56,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             <div><div className={`text-xl font-bold ${owed > 0 ? "text-amber-600" : "text-green-700"}`}>{money(owed)}</div><div className="muted">still owed</div></div>
           </div>
           <p className="muted mt-2 text-center">
-            This month: {month?.cans || 0} cans • {month?.hours || 0} hrs{u.pay_type === "flat_zone" ? ` • ${money(month?.zoneWeekly)}/wk in zones` : ""}
+            This month: {month?.houses || 0} houses • {month?.hours || 0} hrs{u.pay_type === "flat_zone" ? ` • ${money(month?.zoneWeekly)}/wk in zones` : ""}
           </p>
           <form action={addPayout} className="grid grid-cols-2 gap-2 mt-3">
             <input type="hidden" name="user_id" value={u.id} />

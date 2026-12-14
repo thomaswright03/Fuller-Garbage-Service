@@ -134,7 +134,7 @@ export default async function Results({ searchParams }: { searchParams: Promise<
           <ul className="mt-3 space-y-1">
             {team.filter((t) => t.pay_type !== "none").map((t) => (
               <li key={t.user_id} className="flex justify-between text-sm">
-                <span>{t.name} <span className="muted">({t.pay_type === "hourly" ? `${t.hours} hrs` : t.pay_type === "per_can" ? `${t.cans} cans` : "zone rate"})</span></span>
+                <span>{t.name} <span className="muted">({t.pay_type === "hourly" ? `${t.hours} hrs` : t.pay_type === "per_can" ? `${t.houses} houses` : "zone rate"})</span></span>
                 <span className="tabular-nums">{money(t.earned)}</span>
               </li>
             ))}

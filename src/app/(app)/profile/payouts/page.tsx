@@ -25,7 +25,7 @@ export default async function Payouts() {
   const shifts = await sql<{ id: number; start_at: Date; end_at: Date | null }[]>`select id, start_at, end_at from time_entries where user_id=${me.id} order by start_at desc limit 10`;
   const open = shifts.find((s) => !s.end_at);
   const t = (d: Date) => new Date(d).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
-  const rate = me.pay_type === "hourly" ? `${money(me.hourly_rate)}/hour` : me.pay_type === "per_can" ? `${money(me.per_can_rate)} per can` : me.pay_type === "flat_zone" ? "a flat weekly rate per zone" : me.pay_type === "per_zone" ? "a set amount per zone run" : "";
+  const rate = me.pay_type === "hourly" ? `${money(me.hourly_rate)}/hour` : me.pay_type === "per_can" ? `${money(me.per_can_rate)} per house` : me.pay_type === "flat_zone" ? "a flat weekly rate per zone" : me.pay_type === "per_zone" ? "a set amount per zone run" : "";
 
   const owner = me.role === "owner";
   const payCard = me.pay_type !== "none" && (
@@ -43,7 +43,7 @@ export default async function Payouts() {
           <CardTitle icon="dollar">This week&apos;s math</CardTitle>
           <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 text-center">
             {me.pay_type === "per_can" ? (<>
-              <Eq n={String(week?.cans || 0)} l="cans moved" /><span className="text-[var(--muted)]">×</span><Eq n={money(me.per_can_rate)} l="per can" />
+              <Eq n={String(week?.houses || 0)} l="houses done" /><span className="text-[var(--muted)]">×</span><Eq n={money(me.per_can_rate)} l="per house" />
             </>) : me.pay_type === "hourly" ? (<>
               <Eq n={String(week?.hours || 0)} l="hours" /><span className="text-[var(--muted)]">×</span><Eq n={money(me.hourly_rate)} l="per hour" />
             </>) : (<>
@@ -61,7 +61,7 @@ export default async function Payouts() {
           <div className="stat-tile p-3"><div className="text-xs text-[var(--muted)]">This week</div><div className="text-2xl font-bold num">{money(week?.earned)}</div></div>
           <div className="stat-tile p-3"><div className="text-xs text-[var(--muted)]">This month</div><div className="text-2xl font-bold num">{money(month?.earned)}</div></div>
         </div>
-        <p className="text-sm text-[var(--muted)]">This week: <span className="font-medium text-[var(--text-2)]">{week?.cans || 0} cans</span> · <span className="font-medium text-[var(--text-2)]">{week?.hours || 0} hours</span></p>
+        <p className="text-sm text-[var(--muted)]">This week: <span className="font-medium text-[var(--text-2)]">{week?.houses || 0} houses</span> · <span className="font-medium text-[var(--text-2)]">{week?.hours || 0} hours</span></p>
       </div>
     </>
   );

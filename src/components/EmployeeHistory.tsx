@@ -25,7 +25,7 @@ export default async function EmployeeHistory({ userId }: { userId: number }) {
   const [rp] = await sql<{ value: string }[]>`select value from settings where key = 'zone_run_pay'`;
   const runPay = rp && rp.value !== "" ? Number(rp.value) : 20;
   const rate = crew
-    ? u.pay_type === "per_zone" ? `${money(runPay)} per zone run` : u.pay_type === "per_can" ? `${money(u.per_can_rate)} per can` : u.pay_type === "hourly" ? `${money(u.hourly_rate)} per hour` : PAY_TYPE_LABEL[u.pay_type] || "No pay set"
+    ? u.pay_type === "per_zone" ? `${money(runPay)} per zone run` : u.pay_type === "per_can" ? `${money(u.per_can_rate)} per house` : u.pay_type === "hourly" ? `${money(u.hourly_rate)} per hour` : PAY_TYPE_LABEL[u.pay_type] || "No pay set"
     : u.role === "knocker" ? knockPlan(u).label : "Owner";
   const zones = await sql<{ name: string; color: string }[]>`select z.name, z.color from employee_zones ez join zones z on z.id = ez.zone_id where ez.user_id = ${u.id} order by z.name`;
   const turfs = await sql<{ name: string; color: string }[]>`select t.name, t.color from knocker_turfs kt join turfs t on t.id = kt.turf_id where kt.user_id = ${u.id} order by t.name`;
@@ -37,7 +37,7 @@ export default async function EmployeeHistory({ userId }: { userId: number }) {
     const [l] = await payroll(p.from, p.to < todayISO() ? p.to : todayISO(), u.id);
     const [s] = await sql<{ done: number; skipped: number }[]>`select count(*) filter (where status = 'done')::int as done, count(*) filter (where status = 'skipped')::int as skipped
       from services where user_id = ${u.id} and service_date between ${p.from} and ${p.to}`;
-    return { ...p, runs: l?.runs || 0, cans: l?.cans || 0, hours: l?.hours || 0, done: s.done, skipped: s.skipped, earned: l?.earned || 0 };
+    return { ...p, runs: l?.runs || 0, cans: l?.houses || 0, hours: l?.hours || 0, done: s.done, skipped: s.skipped, earned: l?.earned || 0 };
   })) : [];
   const stops = crew ? await sql<{ id: number; date: string; kind: string; status: string; skip_reason: string | null; address: string }[]>`
     select s.id, s.service_date::text as date, s.kind, s.status, s.skip_reason, c.address from services s join clients c on c.id = s.client_id
@@ -90,7 +90,7 @@ export default async function EmployeeHistory({ userId }: { userId: number }) {
           <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="h2">Work by pay period</h2><span className="text-xs text-[var(--muted)]">All time: {life?.done || 0} stops done · {life?.skipped || 0} skipped · {life?.days || 0} days{life?.first ? ` since ${prettyDate(life.first)}` : ""}</span></div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3 font-medium">Period</th><th className="pr-3 font-medium">Runs</th><th className="pr-3 font-medium">Cans</th>{u.pay_type === "hourly" && <th className="pr-3 font-medium">Hours</th>}<th className="pr-3 font-medium">Stops</th><th className="pr-3 font-medium">Skipped</th><th className="text-right font-medium">Earned</th></tr></thead>
+              <thead><tr className="text-left text-xs text-[var(--muted)]"><th className="py-1 pr-3 font-medium">Period</th><th className="pr-3 font-medium">Runs</th><th className="pr-3 font-medium">Houses</th>{u.pay_type === "hourly" && <th className="pr-3 font-medium">Hours</th>}<th className="pr-3 font-medium">Stops</th><th className="pr-3 font-medium">Skipped</th><th className="text-right font-medium">Earned</th></tr></thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {crewRows.map((r) => <tr key={r.from} className="num"><td className="py-1.5 pr-3 font-medium">{short(r.from)} – {short(r.to)}</td><td className="pr-3">{r.runs}</td><td className="pr-3">{r.cans}</td>{u.pay_type === "hourly" && <td className="pr-3">{r.hours}</td>}<td className="pr-3">{r.done}</td><td className={`pr-3 ${r.skipped ? "text-amber-600" : ""}`}>{r.skipped}</td><td className="text-right font-semibold">{money(r.earned)}</td></tr>)}
               </tbody>

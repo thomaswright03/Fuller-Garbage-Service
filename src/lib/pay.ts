@@ -8,6 +8,8 @@ export type PayLine = {
   pay_type: string;
   hours: number;
   cans: number;
+  /** Houses done (each curb or back-up stop). "Per house" crew are paid on this. */
+  houses: number;
   zoneWeekly: number;
   runs: number;
   earned: number;
@@ -26,8 +28,8 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
     from time_entries
     where (start_at at time zone ${TZ})::date between ${from} and ${to}
     group by user_id`;
-  const cans = await sql<{ user_id: number; cans: number }[]>`
-    select user_id, coalesce(sum(cans), 0)::int as cans from services
+  const cans = await sql<{ user_id: number; cans: number; houses: number }[]>`
+    select user_id, coalesce(sum(cans), 0)::int as cans, count(*)::int as houses from services
     where service_date between ${from} and ${to} and user_id is not null and status = 'done'
     group by user_id`;
   const zones = await sql<{ user_id: number; weekly: number }[]>`
@@ -50,10 +52,11 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
   return users.map((u) => {
     const h = hours.find((x) => x.user_id === u.id)?.hours || 0;
     const c = cans.find((x) => x.user_id === u.id)?.cans || 0;
+    const houses = cans.find((x) => x.user_id === u.id)?.houses || 0;
     const zw = zones.find((x) => x.user_id === u.id)?.weekly || 0;
     let earned = 0;
     if (u.pay_type === "hourly") earned = h * u.hourly_rate;
-    else if (u.pay_type === "per_can") earned = c * u.per_can_rate;
+    else if (u.pay_type === "per_can") earned = houses * u.per_can_rate;
     else if (u.pay_type === "per_zone") earned = (runs.find((x) => x.user_id === u.id)?.runs || 0) * runPay;
     else if (u.pay_type === "flat_zone") {
       const begin = from > u.since ? from : u.since;
@@ -67,6 +70,7 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
       pay_type: u.pay_type,
       hours: Math.round(h * 100) / 100,
       cans: c,
+      houses,
       zoneWeekly: zw,
       runs: runs.find((x) => x.user_id === u.id)?.runs || 0,
       earned: Math.round(earned * 100) / 100,
@@ -77,7 +81,7 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
 
 export const PAY_TYPE_LABEL: Record<string, string> = {
   hourly: "Hourly",
-  per_can: "Per can",
+  per_can: "Per house",
   per_zone: "Per zone run",
   flat_zone: "Flat zone rate",
   none: "No pay (owner)",

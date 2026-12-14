@@ -22,7 +22,7 @@ const short = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("
 
 const PAY_STYLE: Record<string, { label: string; tone: string }> = {
   per_zone: { label: "Per zone run", tone: "bg-sky-500/15 text-sky-700 ring-sky-500/30" },
-  per_can: { label: "Per can", tone: "bg-violet-500/15 text-violet-700 ring-violet-500/30" },
+  per_can: { label: "Per house", tone: "bg-violet-500/15 text-violet-700 ring-violet-500/30" },
   hourly: { label: "Hourly", tone: "bg-amber-500/15 text-amber-700 ring-amber-500/30" },
   flat_zone: { label: "Flat weekly", tone: "bg-emerald-500/15 text-emerald-700 ring-emerald-500/30" },
   royalty: { label: "Royalty", tone: "bg-rose-500/15 text-rose-700 ring-rose-500/30" },
@@ -77,9 +77,9 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
     const l = lines.find((x) => x.user_id === u.id);
     const s = stops.find((x) => x.user_id === u.id);
     const paid = paidFor.find((x) => x.user_id === u.id);
-    const rate = u.pay_type === "per_zone" ? `${money(runPay)} / zone run` : u.pay_type === "per_can" ? `${money(u.per_can_rate)} / can` : u.pay_type === "hourly" ? `${money(u.hourly_rate)} / hour` : u.pay_type === "flat_zone" ? `${money(l?.zoneWeekly)} / week` : "Not paid";
+    const rate = u.pay_type === "per_zone" ? `${money(runPay)} / zone run` : u.pay_type === "per_can" ? `${money(u.per_can_rate)} / house` : u.pay_type === "hourly" ? `${money(u.hourly_rate)} / hour` : u.pay_type === "flat_zone" ? `${money(l?.zoneWeekly)} / week` : "Not paid";
     const stats = [
-      u.pay_type === "per_zone" ? { n: l?.runs || 0, t: "zone runs" } : u.pay_type === "hourly" ? { n: l?.hours || 0, t: "hours" } : { n: l?.cans || 0, t: "cans" },
+      u.pay_type === "per_zone" ? { n: l?.runs || 0, t: "zone runs" } : u.pay_type === "hourly" ? { n: l?.hours || 0, t: "hours" } : { n: l?.houses || 0, t: "houses" },
       { n: s?.done || 0, t: "stops done" },
       { n: s?.skipped || 0, t: "skipped", warn: (s?.skipped || 0) > 0 },
       { n: s?.days || 0, t: "days worked" },

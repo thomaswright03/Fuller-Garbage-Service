@@ -74,7 +74,7 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
           <span className="label">How do they get paid?</span>
           {[
             { v: "hourly", t: "Hourly", d: "They clock in and out on their phone." },
-            { v: "per_can", t: "Per garbage can", d: "Every can they move (to the curb or back up) counts." },
+            { v: "per_can", t: "Per house", d: "Every house they do counts: taking cans to the curb, and bringing them back up." },
             { v: "per_zone", t: "Per zone run", d: "A set amount (Settings, $20 to start) for every zone run they finish: curb run and back-up run each count." },
             { v: "flat_zone", t: "Flat zone rate", d: "A set amount each week for each zone they cover." },
             { v: "none", t: "No pay", d: "For the owner or helpers who don't get paid." },
@@ -89,7 +89,7 @@ export default function EmployeeForm({ emp, zones, isSelf }: { emp: Emp; zones: 
             <input name="hourly_rate" inputMode="decimal" className="input" defaultValue={emp.hourly_rate || ""} placeholder="15.00" />
           </div>
           <div className={payType === "per_can" ? "" : "hidden"}>
-            <label className="label">Per can rate ($ per can moved)</label>
+            <label className="label">Per house rate ($ per house)</label>
             <input name="per_can_rate" inputMode="decimal" className="input" defaultValue={emp.per_can_rate || ""} placeholder="0.50" />
           </div>
         </div>
