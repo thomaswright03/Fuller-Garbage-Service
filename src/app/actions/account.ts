@@ -87,7 +87,7 @@ export async function saveNickname(_: FormState, f: FormData): Promise<FormState
   const me = await requireUser();
   if (me.role === "employee") return { error: "Nicknames are only for the door knocking leaderboard." };
   const nick = (s(f, "nickname") ?? "").replace(/\s+/g, " ").slice(0, 40);
-  if (nick.length > 20) return { error: "Keep the nickname to 20 characters or fewer." };
+  if (nick.length > 15) return { error: "Keep the nickname to 15 characters or fewer." };
   const use = !!nick && f.get("use_nickname") === "on";
   const sql = await db();
   if (nick) {
