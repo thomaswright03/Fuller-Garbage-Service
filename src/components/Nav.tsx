@@ -11,7 +11,7 @@ const OWNER = [
   { href: "/more", label: "More", icon: "more" },
 ];
 const OWNER_PORTAL = [
-  { href: "/owner/zones/run", label: "Zones", icon: "map" },
+  { href: "/owner/zones", label: "Zones", icon: "map" },
   { href: "/owner/knocking", label: "Pins", icon: "pin" },
   { href: "/owner/leaderboard", label: "Leaders", icon: "trophy" },
   { href: "/owner/more", label: "More", icon: "more" },
@@ -35,7 +35,7 @@ const KNOCKER = [
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
 
-export default function Nav({ role, payType = "none", portal = "main", ownerView = false, unstaffed = 0 }: { role: string; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number }) {
+export default function Nav({ role, payType = "none", portal = "main", ownerView = false, unstaffed = 0, stragglers = 0 }: { role: string; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number; stragglers?: number }) {
   const path = usePathname();
   // An owner working as a knocker / crew member: same bar, Pay swapped for a way back to the owner portal.
   const back = { href: "/owner", label: "Owner", icon: "arrowLeft" };
@@ -54,6 +54,7 @@ export default function Nav({ role, payType = "none", portal = "main", ownerView
               <Link href={it.href} prefetch={it.href === "/owner" ? false : undefined} onClick={it.href === "/owner" && ownerView ? (e) => { e.preventDefault(); location.href = "/owner"; } : undefined} className={`relative flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[0.68rem] font-medium transition-colors ${active ? "text-[var(--accent-text)]" : "text-[var(--muted)]"}`}>
                 <span className={`grid place-items-center h-7 w-12 rounded-full transition-all duration-200 ${active ? "bg-[var(--accent-soft)]" : ""}`}><Icon name={it.icon} size={19} strokeWidth={active ? 2 : 1.75} /></span>
                 {it.href === "/owner/more" && unstaffed > 0 && <span className="absolute right-[calc(50%-1.4rem)] top-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-[var(--surface)]" aria-label="Zones without crew" />}
+                {it.href === "/owner/zones" && stragglers > 0 && <span className="absolute right-[calc(50%-1.7rem)] top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-amber-950 ring-2 ring-[var(--surface)]" aria-label={`${stragglers} houses need a zone`}>{stragglers}</span>}
                 {it.label}
               </Link>
             </li>

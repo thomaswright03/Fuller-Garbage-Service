@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import Icon from "./Icon";
-import { mergeZones, moveClientZone, setZoneCrew, setTurfKnockers, setZoneDay, splitZone } from "@/app/actions";
-import { DAYS } from "@/lib/util";
+import { deleteZone, locateClient, mergeZones, moveClientZone, setZoneCrew, setTurfKnockers, setZoneDay, splitZone, updateZone } from "@/app/actions";
+import { DAYS, ZONE_PALETTE, colorName } from "@/lib/util";
 
 type ZoneLite = { id: number; name: string; n: number; pickup_day: string | null; color?: string };
 type House = { id: number; address: string; name: string; garbage_day: string | null };
@@ -135,8 +135,8 @@ export function ZoneDay({ zoneId, value }: { zoneId: number; value: string | nul
   const { err, pending, run } = useAct();
   return (
     <div>
-      <select aria-label="Pickup day" disabled={pending} value={value || ""} className="input w-auto py-1 text-xs" onChange={(e) => run(() => setZoneDay(zoneId, e.target.value || null))}>
-        <option value="">No day set</option>
+      <select aria-label="Pickup day" disabled={pending} value={value || ""} className={`input w-auto py-1 text-xs ${value ? "" : "border-red-400 text-red-600"}`} onChange={(e) => { if (e.target.value) run(() => setZoneDay(zoneId, e.target.value)); }}>
+        {!value && <option value="" disabled>Pick a pickup day…</option>}
         {DAYS.map((d) => <option key={d}>{d}</option>)}
       </select>
       {err && <p className="text-xs text-red-600 mt-1">{err}</p>}
@@ -245,5 +245,101 @@ export function HoverZone({ id, children, className }: { id: number; children: R
       onMouseLeave={() => window.dispatchEvent(new CustomEvent("zone-hover", { detail: null }))}>
       {children}
     </section>
+  );
+}
+
+/**
+ * Rename, recolor or delete a zone, right on the Zones pages. Deleting spells out what happens to the
+ * houses and crew first, and asks for the word DELETE when the zone still has houses in it.
+ */
+export function ZoneEdit({ zone, usedColors }: { zone: { id: number; rawName: string; color: string; n: number; crew: number }; usedColors: string[] }) {
+  const { err, pending, run } = useAct();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(zone.rawName);
+  const [color, setColor] = useState(zone.color.toLowerCase());
+  const [del, setDel] = useState(false);
+  const [word, setWord] = useState("");
+  const close = () => { setOpen(false); setDel(false); setWord(""); setName(zone.rawName); setColor(zone.color.toLowerCase()); };
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  });
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="text-sm font-semibold text-[var(--accent-text)]">Edit</button>
+      {open && createPortal(
+        <div className="fixed inset-0 z-[2000] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={`Edit ${zone.rawName}`} onClick={close}>
+          <div className="card w-full max-w-md space-y-4 text-[var(--text)] shadow-xl" onClick={(e) => e.stopPropagation()}>
+            {!del ? (
+              <>
+                <h2 className="h2">Edit zone</h2>
+                <div>
+                  <label className="label" htmlFor={`zn-${zone.id}`}>Name</label>
+                  <input id={`zn-${zone.id}`} className="input" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+                <div>
+                  <span className="label">Color <span className="font-normal text-[var(--muted)]">· {colorName(color)}</span></span>
+                  <div className="flex flex-wrap gap-2">
+                    {ZONE_PALETTE.map(([n, c]) => {
+                      const taken = c !== zone.color.toLowerCase() && usedColors.includes(c);
+                      return <button key={c} type="button" title={taken ? `${n} (another zone uses it)` : n} aria-label={n} aria-pressed={color === c} onClick={() => setColor(c)}
+                        className={`h-8 w-8 rounded-full border-2 ${color === c ? "border-[var(--text)] ring-2 ring-[var(--text)]/20" : "border-transparent"} ${taken ? "opacity-30" : ""}`} style={{ background: c }} />;
+                    })}
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--muted)]">Faded colors are already used by another zone.</p>
+                </div>
+                {err && <p className="text-sm text-red-600">{err}</p>}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className="btn-primary py-2" disabled={pending || !name.trim()} onClick={() => run(() => updateZone(zone.id, name, color), () => setOpen(false))}>{pending ? "Saving…" : "Save"}</button>
+                  <button type="button" className="btn-secondary py-2" onClick={close}>Cancel</button>
+                  <button type="button" className="ml-auto text-sm font-semibold text-red-600" onClick={() => setDel(true)}>Delete zone…</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="h2">Delete {zone.rawName}?</h2>
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  {zone.n > 0 ? <li><b>{zone.n} {zone.n === 1 ? "house goes" : "houses go"} back to needing a zone.</b> Nobody rolls their cans until you place them again.</li> : <li>No houses are in this zone.</li>}
+                  {zone.crew > 0 && <li>{zone.crew} crew {zone.crew === 1 ? "member is" : "members are"} taken off it.</li>}
+                  <li>Customers and their payments are not touched.</li>
+                </ul>
+                {zone.n > 0 && <div><label className="label" htmlFor={`zd-${zone.id}`}>Type DELETE to confirm</label><input id={`zd-${zone.id}`} className="input" autoFocus autoCapitalize="characters" value={word} onChange={(e) => setWord(e.target.value)} /></div>}
+                {err && <p className="text-sm text-red-600">{err}</p>}
+                <div className="flex gap-2">
+                  <button type="button" className="btn-danger py-2 disabled:opacity-50" disabled={pending || (zone.n > 0 && word.trim().toUpperCase() !== "DELETE")} onClick={() => run(async () => { await deleteZone(zone.id); return { ok: true }; }, () => setOpen(false))}>{pending ? "Deleting…" : "Delete zone"}</button>
+                  <button type="button" className="btn-secondary py-2" onClick={() => { setDel(false); setWord(""); }}>Back</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>, document.body)}
+    </>
+  );
+}
+
+/** Small-zone shortcut: fold this zone into its nearest neighbor on the same pickup day. */
+export function MergeInto({ zone, target }: { zone: { id: number; name: string; n: number }; target: { id: number; name: string; n: number; miles: number | null } }) {
+  const { err, pending, run } = useAct();
+  return (
+    <span className="inline-flex flex-col items-start gap-0.5">
+      <button type="button" disabled={pending} className="text-left text-sm font-semibold text-[var(--accent-text)] disabled:opacity-50"
+        onClick={() => { if (window.confirm(`Merge ${zone.name} (${zone.n}) into ${target.name} (${target.n})? Its houses and crew move over and ${zone.name} goes away.`)) run(() => mergeZones(target.id, zone.id)); }}>
+        {pending ? "Merging…" : `Merge into ${target.name}`}
+      </button>
+      {err && <span className="text-xs text-red-600">{err}</span>}
+    </span>
+  );
+}
+
+/** A house saved without a map location: look its address up again so it can be zoned. */
+export function LocateHouse({ clientId }: { clientId: number }) {
+  const { err, pending, run } = useAct();
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <button type="button" disabled={pending} className="btn-secondary py-1.5 text-sm" onClick={() => run(() => locateClient(clientId))}>{pending ? "Looking…" : "Find on map"}</button>
+      {err && <span className="max-w-64 text-right text-xs text-red-600">{err}</span>}
+    </span>
   );
 }

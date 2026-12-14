@@ -16,16 +16,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Owners use the owner portal; the knocker and crew portals are only for "Work as me".
   if (me.role === "owner" && portal !== "owner" && !ownerView) redirect("/to-owner");
   // Status page warning: zones with no crew plus houses with no zone.
-  const unstaffed = portal === "owner" ? (await unstaffedZoneCount()) + (await stragglerCount()) : 0;
+  const stragglers = portal === "owner" ? await stragglerCount() : 0;
+  const unstaffed = portal === "owner" ? (await unstaffedZoneCount()) + stragglers : 0;
   // Bottleneck warning: how many things are holding the business back.
   const blocked = portal === "owner" ? (await bottlenecks()).length : 0;
   return (
     <>
-      <Sidebar role={me.role} name={me.name} avatar={me.avatar ?? null} payType={me.pay_type} portal={portal} ownerView={ownerView} unstaffed={unstaffed} blocked={blocked} />
+      <Sidebar role={me.role} name={me.name} avatar={me.avatar ?? null} payType={me.pay_type} portal={portal} ownerView={ownerView} unstaffed={unstaffed} blocked={blocked} stragglers={stragglers} />
       <div className="md:pl-60">
         <main className={`${portal === "owner" ? "max-w-6xl" : "max-w-4xl"} mx-auto px-4 pt-5 md:px-8 md:pt-8 pb-28 md:pb-12`}>{children}</main>
       </div>
-      <Nav role={me.role} payType={me.pay_type} portal={portal} ownerView={ownerView} unstaffed={unstaffed} />
+      <Nav role={me.role} payType={me.pay_type} portal={portal} ownerView={ownerView} unstaffed={unstaffed} stragglers={stragglers} />
       <CountUp />
       {portal === "owner" && <UndoToasts />}
     </>

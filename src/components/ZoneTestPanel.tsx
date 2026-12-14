@@ -2,16 +2,17 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "./Icon";
-import { colorName } from "@/lib/util";
+import { TZ, colorName } from "@/lib/util";
 import ZonesOverviewMap from "./ZonesOverviewMap";
-import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, type Method, type Preview } from "@/app/zoneTest";
+import Link from "next/link";
+import { addTestCustomers, applyZoning, clearTestData, previewZoning, saveKnockStreets, undoZoning, type Method, type Preview } from "@/app/zoneTest";
 
 /**
  * Test zoning: drop random customers on real Arcadia houses, let "Suggest zones" group them with the
  * zone rules (cap, distance, pickup day, one zone per house, no crossing major roads or canals),
  * preview the result on the map, then apply or throw it away. Rules here only affect the test run.
  */
-export default function ZoneTestPanel({ real = false, orTools = true, minSize = 5, cap, maxMiles, testCount, demoCount, unzonedReal, streets }: { real?: boolean; orTools?: boolean; minSize?: number; cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[] }) {
+export default function ZoneTestPanel({ real = false, orTools = true, minSize = 5, cap, maxMiles, testCount, demoCount, unzonedReal, streets, lastRun = null, totalCustomers = 0, noLocation = 0 }: { real?: boolean; orTools?: boolean; minSize?: number; cap: number; maxMiles: number; testCount: number; demoCount: number; unzonedReal: number; streets: { name: string; houses: number }[]; /** Real run: the last saved run, while it can still be undone. */ lastRun?: { at: string; zones: number; houses: number } | null; totalCustomers?: number; noLocation?: number }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
@@ -54,7 +55,9 @@ export default function ZoneTestPanel({ real = false, orTools = true, minSize = 
       {real ? (
         <div>
           <h2 className="h2 flex items-center gap-2"><Icon name="sparkle" size={18} />Step 1 · Run zoning</h2>
-          <p className="text-sm text-[var(--muted)]">Groups the {unzonedReal} customers without a zone into zones of {cap}. Look at the preview, then Save zones to make them real. Houses already in a zone never move, so you can run it again whenever new customers sign up.</p>
+          {totalCustomers === 0 ? <p className="text-sm text-[var(--muted)]">No customers yet. Once your door knockers sign people up, come back here and they&apos;ll be grouped into zones of {cap}.</p>
+            : unzonedReal === 0 ? <p className="text-sm text-[var(--muted)]">{noLocation > 0 ? "Every customer on the map" : "Every customer"} is already in a zone, so there&apos;s nothing to group. Come back when new customers sign up.{noLocation > 0 ? ` ${noLocation} ${noLocation === 1 ? "house isn't" : "houses aren't"} on the map yet: fix ${noLocation === 1 ? "it" : "them"} in Step 2.` : ""}</p>
+            : <p className="text-sm text-[var(--muted)]">Groups the {unzonedReal} {unzonedReal === 1 ? "customer" : "customers"} without a zone into zones of up to {cap}, street by street. You see a preview before anything is saved. Houses already in a zone never move.</p>}
         </div>
       ) : (
       <div>
@@ -96,8 +99,21 @@ export default function ZoneTestPanel({ real = false, orTools = true, minSize = 
 
       </>}
 
-      <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
-        {!real && <div className="text-sm font-semibold">2. Run zoning</div>}
+      {real && unzonedReal > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => run("street")}>{running ? "Working…" : preview ? "Run again" : "Run zoning"}</button>
+          <span className="text-xs text-[var(--muted)]">Rules: up to {cap} houses, at least {minSize}, about {maxMiles} mi across. <Link href="/owner/settings" className="font-semibold text-[var(--accent-text)]">Change in Settings</Link></span>
+        </div>
+      )}
+      {real && lastRun && !preview && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 text-sm">
+          <span>Last save: {lastRun.zones} {lastRun.zones === 1 ? "zone" : "zones"} with {lastRun.houses} {lastRun.houses === 1 ? "house" : "houses"}, {new Date(lastRun.at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: TZ })}.</span>
+          <button type="button" className="btn-secondary py-1.5 text-sm" disabled={pending} onClick={() => { if (window.confirm(`Undo the last save? Its ${lastRun.zones} ${lastRun.zones === 1 ? "zone is" : "zones are"} removed (with any crew on them) and ${lastRun.houses} ${lastRun.houses === 1 ? "house goes" : "houses go"} back to needing a zone.`)) act(() => undoZoning()); }}>Undo</button>
+        </div>
+      )}
+
+      {!real && <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.03))] p-3 space-y-2">
+        <div className="text-sm font-semibold">2. Run zoning</div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-[var(--muted)]">Max customers<input type="number" min={1} max={500} className="input w-20 py-1.5" value={rules.cap} onChange={(e) => setRules({ ...rules, cap: num(e.target.value, cap) })} /></label>
           <label className="text-xs text-[var(--muted)]">{rules.fill ? "Distance goal (mi)" : "Max miles across"}<input type="number" min={0.05} max={5} step={0.05} className="input w-20 py-1.5" value={rules.maxMiles} onChange={(e) => setRules({ ...rules, maxMiles: num(e.target.value, maxMiles) })} /></label>
@@ -108,9 +124,9 @@ export default function ZoneTestPanel({ real = false, orTools = true, minSize = 
         {!real && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.includeReal} onChange={(e) => setRules({ ...rules, includeReal: e.target.checked })} />Also place real customers who have no zone ({unzonedReal})</label>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rules.fill} onChange={(e) => setRules({ ...rules, fill: e.target.checked })} />Fill every zone to {rules.cap} (pay is per zone). One leftover zone per pickup day (at least {rules.minSize} houses; it borrows from the zone next to it).</label>
         <p className="text-xs text-[var(--muted)]">{rules.fill ? "Each pickup day's houses are put in one walking order (street by street; OR-Tools finds the shortest walk) and cut every " + rules.cap + " houses. Distance is a goal: zones over it get a warning instead of being refused. " : ""}Builds zones street by street: each street&apos;s houses in order, cut into stretches of up to the max, then short stretches joined to nearby streets with the same pickup day. Zones never cross Camelback, Indian School, 44th, 52nd, 56th St or the canals. Houses inside an existing zone can only join that zone.</p>
-      </div>
+      </div>}
 
-      {(cmp.street || cmp.ortools) && (
+      {!real && (cmp.street || cmp.ortools) && (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Which result to show">
             {(["street", "ortools"] as Method[]).filter((m) => previews[m]).map((m) => (
@@ -157,10 +173,10 @@ export default function ZoneTestPanel({ real = false, orTools = true, minSize = 
               <ul className="list-disc pl-5">{preview.needs.map((n) => <li key={n.reason}>{n.n} · {n.reason}</li>)}</ul></div>
           )}
           <div className="flex gap-2">
-            <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => act(() => applyZoning(rules, method === "ortools" ? { runs: preview.runs, unplaced: preview.unplaced } : null), () => setPreview(null))}>{real ? `Save these ${preview.zones.length} zones` : `Apply ${method === "ortools" ? "OR-Tools" : "street"} zones`}</button>
+            <button type="button" className="btn-primary py-2" disabled={pending} onClick={() => act(() => applyZoning(rules, method === "ortools" ? { runs: preview.runs, unplaced: preview.unplaced } : null), () => setPreview(null))}>{real ? (preview.zones.length ? `Save ${preview.zones.length === 1 ? "this zone" : `these ${preview.zones.length} zones`}` : "Save") : `Apply ${method === "ortools" ? "OR-Tools" : "street"} zones`}</button>
             <button type="button" className="btn-secondary py-2" disabled={pending} onClick={() => setPreview(null)}>Discard</button>
           </div>
-          {real ? <p className="text-xs text-[var(--muted)]">Saving makes these permanent zones. Then place any stragglers (Step 2) and assign crew (Step 3).</p> : <p className="text-xs text-[var(--muted)]">Apply replaces the earlier test zones with these.{rules.includeReal ? " Real customers without a zone get placed too." : " Only test customers are placed."}</p>}
+          {real ? <p className="text-xs text-[var(--muted)]">Nothing is saved until you tap Save. You can undo a save for a day. Next: place any stragglers (Step 2) and assign crew (Step 3).</p> : <p className="text-xs text-[var(--muted)]">Apply replaces the earlier test zones with these.{rules.includeReal ? " Real customers without a zone get placed too." : " Only test customers are placed."}</p>}
         </div>
       )}
 

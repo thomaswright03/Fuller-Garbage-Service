@@ -120,11 +120,21 @@ export async function unstaffedZoneCount(): Promise<number> {
   return n;
 }
 
-/** Customers with no zone yet (Step 2's stragglers), same filter as the Zones pages. */
+/** Customers with no zone yet (Step 2's stragglers), same filter as the Zones pages. Houses with no map location count too. */
 export async function stragglerCount(): Promise<number> {
   const sql = await db();
-  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id is null and status <> 'cancelled' and lat is not null and coalesce(notes, '') not like 'demo-%' and coalesce(notes, '') <> 'zone-test'`;
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id is null and status <> 'cancelled' and coalesce(notes, '') not like 'demo-%' and coalesce(notes, '') <> 'zone-test'`;
   return n;
+}
+
+/** Every zone runs on one pickup day. A zone with no day set takes the day its houses share (if they all agree). */
+export async function fillZoneDays(): Promise<void> {
+  const sql = await db();
+  await sql`update zones z set pickup_day = d.day from (
+      select zone_id, min(garbage_day) as day from clients
+      where zone_id is not null and status <> 'cancelled' and garbage_day is not null
+      group by zone_id having count(distinct garbage_day) = 1) d
+    where d.zone_id = z.id and z.pickup_day is null and d.day in ('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')`;
 }
 
 /** The general door-knocking boundary (thick line on Assign an area); knocking areas must sit inside it. */

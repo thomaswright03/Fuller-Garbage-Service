@@ -397,9 +397,38 @@ export async function saveZone(payload: { id?: number; name: string; color: stri
   return { ok: true, id, warning: hits.length ? `Saved, but this zone overlaps ${hits.join(", ")}. Zones shouldn't overlap. Redraw the edge so each house sits in one zone.` : undefined };
 }
 
+/** Rename or recolor a zone from the Zones pages. Houses, crew and the pickup day stay as they are. */
+export async function updateZone(id: number, name: string, color: string): Promise<{ ok?: boolean; error?: string }> {
+  await requireOwner();
+  const nm = (name || "").trim().slice(0, 60);
+  if (!nm) return { error: "Give the zone a name." };
+  if (!/^#[0-9a-f]{6}$/i.test(color || "")) return { error: "Pick a color." };
+  const sql = await db();
+  const [dupe] = await sql<{ id: number }[]>`select id from zones where lower(name) = ${nm.toLowerCase()} and lower(color) = ${color.toLowerCase()} and id <> ${id}`;
+  if (dupe) return { error: "Another zone already has that name and color. Change one so you can tell them apart." };
+  await sql`update zones set name = ${nm}, color = ${color.toLowerCase()} where id = ${id}`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Find a customer's house on the map again from their address (for houses saved without a location). */
+export async function locateClient(clientId: number): Promise<{ ok?: boolean; error?: string }> {
+  await requireOwner();
+  const sql = await db();
+  const [c] = await sql<{ address: string; garbage_day: string | null }[]>`select address, garbage_day from clients where id = ${clientId}`;
+  if (!c) return { error: "That customer is gone." };
+  const at = await geocode(c.address);
+  if (!at) return { error: "Couldn't find that address. Open the customer and fix it." };
+  const z = await zoneFor(at.lat, at.lng, { day: c.garbage_day, clientId });
+  await sql`update clients set lat = ${at.lat}, lng = ${at.lng}, zone_id = coalesce(zone_id, ${z}) where id = ${clientId}`;
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 export async function deleteZone(id: number) {
   await requireOwner();
   const sql = await db();
+  await sql`delete from route_positions where client_id in (select id from clients where zone_id = ${id})`;
   await sql`delete from zones where id=${id}`;
   await reassignAllClients();
   revalidatePath("/", "layout");
@@ -810,7 +839,7 @@ export async function moveClients(moves: { id: number; zoneId: number | null }[]
 export async function setZoneDay(zoneId: number, day: string | null): Promise<{ ok?: boolean; error?: string }> {
   await requireOwner();
   const sql = await db();
-  if (day && !["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].includes(day)) return { error: "Pick a day." };
+  if (!day || !["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].includes(day)) return { error: "Every zone needs a pickup day. Pick one." };
   if (day) {
     const [bad] = await sql<{ n: number }[]>`select count(*)::int as n from clients where zone_id = ${zoneId} and status <> 'cancelled' and garbage_day is distinct from ${day}`;
     if (bad.n) return { error: `${bad.n} ${bad.n === 1 ? "customer here has" : "customers here have"} a different pickup day. Move them first.` };

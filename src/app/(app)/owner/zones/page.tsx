@@ -1,5 +1,8 @@
-import { redirect } from "next/navigation";
+import ZonesStep from "./ZonesStep";
 
-export default function Zones() {
-  redirect("/owner/zones/run");
+export const dynamic = "force-dynamic";
+
+/** Zones opens on the list of your zones. The three steps are the setup flow. */
+export default function Page() {
+  return <ZonesStep step={0} />;
 }

@@ -165,6 +165,52 @@ export async function previewZoning(params: TestParams, method: Method = "street
   };
 }
 
+/** The last real "Save zones" run, kept for a day so it can be undone. */
+type LastRun = { at: string; zoneIds: number[]; joins: { zoneId: number; ids: number[] }[] };
+const UNDO_HOURS = 24;
+
+/** The last saved zoning run, if it can still be undone (under a day old and its zones still exist). */
+export async function lastZoning(): Promise<{ at: string; zones: number; houses: number } | null> {
+  await requireOwner();
+  const sql = await db();
+  const [r] = await sql<{ value: string }[]>`select value from settings where key = 'last_zoning'`;
+  if (!r) return null;
+  let run: LastRun;
+  try { run = JSON.parse(r.value); } catch { return null; }
+  if (!run?.at || Date.now() - new Date(run.at).getTime() > UNDO_HOURS * 3600e3) return null;
+  const zoneIds = (run.zoneIds || []).map(Number), joins = run.joins || [];
+  const [{ zones }] = await sql<{ zones: number }[]>`select count(*)::int as zones from zones where id = any(${zoneIds})`;
+  const [{ houses }] = await sql<{ houses: number }[]>`select count(*)::int as houses from clients where zone_id = any(${zoneIds}) and status <> 'cancelled'`;
+  let joined = 0;
+  for (const j of joins) joined += (await sql<{ n: number }[]>`select count(*)::int as n from clients where id = any(${j.ids.map(Number)}) and zone_id = ${Number(j.zoneId)}`)[0].n;
+  if (!zones && !joined) return null;
+  return { at: run.at, zones, houses: houses + joined };
+}
+
+/** Undo the last "Save zones": its new zones are removed and every house it placed goes back to needing a zone. */
+export async function undoZoning(): Promise<{ ok?: string; error?: string }> {
+  await requireOwner();
+  const last = await lastZoning();
+  if (!last) return { error: "Nothing to undo. Undo works for a day after you save zones." };
+  const sql = await db();
+  const [r] = await sql<{ value: string }[]>`select value from settings where key = 'last_zoning'`;
+  const run = JSON.parse(r.value) as LastRun;
+  const zoneIds = (run.zoneIds || []).map(Number);
+  await sql.begin(async (tx) => {
+    for (const j of run.joins || []) {
+      const ids = j.ids.map(Number);
+      await tx`delete from route_positions where client_id in (select id from clients where id = any(${ids}) and zone_id = ${Number(j.zoneId)})`;
+      await tx`update clients set zone_id = null where id = any(${ids}) and zone_id = ${Number(j.zoneId)}`;
+    }
+    await tx`delete from route_positions where client_id in (select id from clients where zone_id = any(${zoneIds}))`;
+    await tx`update clients set zone_id = null where zone_id = any(${zoneIds})`;
+    await tx`delete from zones where id = any(${zoneIds})`;
+    await tx`delete from settings where key = 'last_zoning'`;
+  });
+  revalidatePath("/", "layout");
+  return { ok: `Undone. ${last.zones} ${last.zones === 1 ? "zone" : "zones"} removed and ${last.houses} ${last.houses === 1 ? "house needs" : "houses need"} a zone again.` };
+}
+
 export async function applyZoning(params: TestParams, preview?: { runs: number[][]; unplaced: { id: number; reason: string }[] } | null): Promise<{ ok?: string; error?: string }> {
   await requireOwner();
   const p = norm(params);
@@ -174,15 +220,26 @@ export async function applyZoning(params: TestParams, preview?: { runs: number[]
   const bad = plan.zones.find((z) => z.ids.length > p.cap || (!p.fill && z.span > p.maxMiles + 0.005));
   if (bad) return { error: `${bad.name} breaks the rules (${bad.ids.length} houses, ${bad.span} mi). Run zoning again.` };
   const sql = await db();
+  if (p.real && !plan.zones.length && !plan.joins.length) return { error: "Nothing to save: no houses could be grouped into a zone." };
+  const made: number[] = [], joined: { zoneId: number; ids: number[] }[] = [];
   await sql.begin(async (tx) => {
     await tx`update clients set zone_id = null where zone_id = any(${testZoneIds})`;
     await tx`delete from zones where id = any(${testZoneIds})`;
     for (const [i, z] of plan.zones.entries()) {
       const [row] = await tx<{ id: number }[]>`insert into zones (name, color, polygon, lines, flat_rate, pickup_day, notes) values (${z.name}, ${COLORS[i % COLORS.length]}, ${tx.json(z.polygon)}, ${tx.json(z.lines)}, 0, ${z.day}, ${p.real ? null : "zone-test"}) returning id`;
       await tx`update clients set zone_id = ${row.id} where id = any(${z.ids})`;
+      made.push(row.id);
     }
-    for (const j of plan.joins) await tx`update clients set zone_id = ${j.zoneId} where id = any(${j.ids}) and zone_id is null`;
+    for (const j of plan.joins) {
+      const rows = await tx<{ id: number }[]>`update clients set zone_id = ${j.zoneId} where id = any(${j.ids}) and zone_id is null returning id`;
+      if (rows.length) joined.push({ zoneId: j.zoneId, ids: rows.map((r) => r.id) });
+    }
     for (const n of plan.needs) await tx`update clients set zone_id = null where id = ${n.id} and notes = any(${TEST_TAGS})`;
+    // Remember a real run so it can be undone for a day.
+    if (p.real) {
+      const run: LastRun = { at: new Date().toISOString(), zoneIds: made, joins: joined };
+      await tx`insert into settings (key, value) values ('last_zoning', ${JSON.stringify(run)}) on conflict (key) do update set value = excluded.value`;
+    }
   });
   revalidatePath("/", "layout");
   if (p.real) return { ok: `Saved ${plan.zones.length} zones${plan.joins.length ? `, ${plan.joins.reduce((a, j) => a + j.ids.length, 0)} houses added to existing zones` : ""}. ${plan.needs.length} still need a zone (Step 2).` };
