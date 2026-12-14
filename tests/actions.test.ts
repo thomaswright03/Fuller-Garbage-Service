@@ -16,12 +16,14 @@ vi.mock("@/lib/auth", () => {
 vi.mock("@/lib/pin", () => ({ PIN_NEEDED: "Enter the owner PIN first.", editUnlocked: async () => state.unlocked, ownerControlsOpen: async () => state.unlocked, unlockWithPin: async () => ({ ok: true }) }));
 
 import { db } from "@/lib/db";
-import { cancelClient, deleteClient, flipSwitch, markStop, ownerStopAutopay, recordPayment, retryFailure, saveLead, undoStop } from "@/app/actions";
+import { cancelClient, deleteClient, deleteExpense, deletePayment, eraseClient, eraseDeleted, removePayout, restoreClient, restoreDeleted, flipSwitch, markStop, ownerStopAutopay, recordPayment, retryFailure, saveLead, undoStop } from "@/app/actions";
 import { payroll } from "@/lib/pay";
 import { stopped } from "@/lib/switches";
 import { openFailures, recordFailure } from "@/lib/failures";
 import { missedNotices } from "@/lib/customer";
 import { todayISO } from "@/lib/util";
+import { binItems } from "@/lib/bin";
+import { clientsForUsername } from "@/lib/customer";
 import { addCustomer, addUser, fakeFetch, wipe } from "./helpers";
 
 const PHOTO = "data:image/jpeg;base64,AAAA";
@@ -224,7 +226,8 @@ describe("autopay stops when a customer leaves", () => {
     expect(await clients()).toHaveLength(1);
     fakeFetch(() => ({ json: { id: "sub_1" } }));
     expect(await went(deleteClient(form({ id: c })))).toBe("/owner/customers");
-    expect(await clients()).toHaveLength(0);
+    // Deleted means hidden with autopay off, not wiped.
+    expect((await clients())[0]).toMatchObject({ status: "cancelled", sub: null });
   });
 
   it("a subscription Stripe no longer has counts as off", async () => {
@@ -323,5 +326,70 @@ describe("sending a failed sign-up link again", () => {
     fakeFetch(() => ({ json: { id: "ok" } }));
     await retryFailure(form({ id: f.id, client: c }));
     expect((await openFailures()).some((x) => x.id === f.id)).toBe(false);
+  });
+});
+
+describe("delete hides, and only erase wipes", () => {
+  const row = async (id: number) => (await (await db())<{ status: string; deleted: boolean; phone: string | null }[]>`select status, (deleted_at is not null) as deleted, phone from clients where id = ${id}`)[0];
+
+  it("a deleted customer keeps their details, can't sign in, and comes back the way they were", async () => {
+    await as("owner", "thomas");
+    const c = await addCustomer({ email: "kept@example.com" });
+    expect(await clientsForUsername("kept@example.com")).toHaveLength(1);
+    await went(deleteClient(form({ id: c })));
+    expect(await row(c)).toEqual({ status: "cancelled", deleted: true, phone: "6025550100" });
+    expect(await clientsForUsername("kept@example.com")).toHaveLength(0);
+    await restoreClient(form({ id: c }));
+    expect(await row(c)).toEqual({ status: "active", deleted: false, phone: "6025550100" });
+  });
+
+  it("erase for good only works on a customer already deleted, and needs the PIN", async () => {
+    await as("owner", "thomas");
+    const c = await addCustomer();
+    await went(eraseClient(form({ id: c })));
+    expect(await row(c)).toBeTruthy();
+    await went(deleteClient(form({ id: c })));
+    state.unlocked = false;
+    await went(eraseClient(form({ id: c })));
+    await restoreClient(form({ id: c }));
+    expect(await row(c)).toMatchObject({ deleted: true });
+    state.unlocked = true;
+    expect(await went(eraseClient(form({ id: c })))).toBe("/owner/customers?status=deleted");
+    expect(await row(c)).toBeUndefined();
+  });
+
+  it("a deleted payment, payout or cost goes to the Deleted list and can be put back exactly", async () => {
+    const sql = await db();
+    const me = await as("owner", "thomas");
+    const c = await addCustomer();
+    const [pay] = await sql<{ id: number }[]>`insert into payments (client_id, amount, paid_on, method, for_month) values (${c}, 30, '2026-12-01', 'Venmo', '2026-12') returning id`;
+    const [out] = await sql<{ id: number }[]>`insert into payouts (user_id, amount, paid_on, kind) values (${me}, 20, '2026-12-10', 'pay') returning id`;
+    const [cost] = await sql<{ id: number }[]>`insert into expenses (name, amount, spent_on) values ('Gas', 12.5, '2026-12-02') returning id`;
+    const before = await sql`select * from payments where id = ${pay.id}`;
+    await deletePayment(form({ id: pay.id }));
+    await removePayout(form({ id: out.id }));
+    await deleteExpense(form({ id: cost.id }));
+    expect((await sql`select 1 from payments`).length + (await sql`select 1 from payouts`).length + (await sql`select 1 from expenses`).length).toBe(0);
+    const bin = await binItems();
+    expect(bin.map((b) => b.kind).sort()).toEqual(["expenses", "payments", "payouts"]);
+    expect(bin.find((b) => b.kind === "payments")!.label).toContain("$30");
+    for (const b of bin.filter((x) => x.kind !== "expenses")) await restoreDeleted(form({ id: b.id }));
+    expect(await sql`select * from payments where id = ${pay.id}`).toEqual(before);
+    expect(await sql`select 1 from payouts where id = ${out.id}`).toHaveLength(1);
+    await eraseDeleted(form({ id: bin.find((b) => b.kind === "expenses")!.id }));
+    expect(await binItems()).toHaveLength(0);
+    expect(await sql`select 1 from expenses`).toHaveLength(0);
+  });
+
+  it("the Deleted list is closed without the PIN", async () => {
+    const sql = await db();
+    await as("owner", "thomas");
+    const [cost] = await sql<{ id: number }[]>`insert into expenses (name, amount, spent_on) values ('Gas', 12.5, '2026-12-02') returning id`;
+    await deleteExpense(form({ id: cost.id }));
+    const [b] = await binItems();
+    state.unlocked = false;
+    await restoreDeleted(form({ id: b.id }));
+    await eraseDeleted(form({ id: b.id }));
+    expect(await binItems()).toHaveLength(1);
   });
 });

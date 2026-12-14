@@ -338,6 +338,18 @@ create table if not exists admin_users (
   password_hash text not null,
   created_at timestamptz not null default now()
 );
+-- Delete hides, it doesn't wipe (2026-12-14): a deleted customer keeps their details until an owner erases them.
+alter table clients add column if not exists deleted_at timestamptz;
+alter table clients add column if not exists deleted_was text;
+-- Deleted payments, payouts and costs: a full copy of the row, so it can be put back.
+create table if not exists deleted_items (
+  id serial primary key,
+  kind text not null,
+  label text not null,
+  data jsonb not null,
+  deleted_by text,
+  deleted_at timestamptz not null default now()
+);
 `;
 
 export async function db() {

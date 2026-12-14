@@ -5,6 +5,9 @@
 export const LATEST_UPDATE = {
   date: "2026-12-14",
   frontend: [
+    "Deleting a customer now hides them instead of wiping them. Their details are kept so you can reach out later. Find them under Customers, Status: Deleted. On their page you can bring them back, or \"Erase for good\" (owner PIN).",
+    "Owner Settings, new Deleted box (owner PIN): a deleted payment, payout or cost is kept there. \"Put back\" restores it exactly; \"Erase\" wipes it.",
+    "Owner Settings, new Backup box (owner PIN): \"Download a backup\" saves everything except photos as one file.",
     "Photos: the crew's photo of a stop is now kept for 24 hours and then deleted on its own. The customer sees it in their portal and email for that day, and the email says so. The record of who did the stop and when is kept.",
     "Photos: the door knocker's photo of where the cans go is kept for as long as the customer is with us. A day after a customer is cancelled, all their photos are deleted (Undo within the day keeps them).",
     "Owner Settings, Stop switches: stopping card payments now also pauses every autopay that is already running in Stripe, and starting again resumes them. It tells you how many were paused.",

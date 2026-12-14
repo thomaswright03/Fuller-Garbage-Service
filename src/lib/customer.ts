@@ -72,7 +72,7 @@ export async function currentCustomer(): Promise<Customer | null> {
   }
   if (!id) return null;
   const sql = await db();
-  const [a] = await sql`select 1 from customer_accounts where client_id = ${id}`;
+  const [a] = await sql`select 1 from customer_accounts a join clients c on c.id = a.client_id where a.client_id = ${id} and c.deleted_at is null`;
   return a ? await customerById(id) : null;
 }
 
@@ -99,6 +99,7 @@ export async function clientsForUsername(typed: string | null | undefined): Prom
   return sql<{ id: number; email: string | null; password_hash: string | null }[]>`
     select c.id, c.email, a.password_hash from clients c left join customer_accounts a on a.client_id = c.id
     where ${u.email ? sql`lower(trim(c.email)) = ${u.email}` : sql`right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 10) = ${u.phone!}`}
+      and c.deleted_at is null
     order by (c.status = 'active') desc, c.id desc limit 5`;
 }
 

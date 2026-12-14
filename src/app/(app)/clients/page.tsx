@@ -15,7 +15,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const clients = await sql<{ id: number; name: string; address: string; garbage_day: string | null; recycling_day: string | null; monthly_price: number; cans: number; status: string; zone_name: string | null; zone_color: string | null; lat: number | null }[]>`
     select c.id, c.name, c.address, c.garbage_day, c.recycling_day, c.monthly_price, c.cans, c.status, c.lat, z.name as zone_name, z.color as zone_color
     from clients c left join zones z on z.id = c.zone_id
-    where (${status} = 'all' or c.status = ${status})
+    where (${status} = 'all' or c.status = ${status}) and c.deleted_at is null
       and (${q}::text is null or c.name ilike ${q} or c.address ilike ${q} or c.phone ilike ${q})
       and (${sp.zone ?? null}::text is null or (${sp.zone ?? null} = 'none' and c.zone_id is null) or c.zone_id::text = ${sp.zone ?? null})
       and (${sp.day ?? null}::text is null or c.garbage_day = ${sp.day ?? null} or c.recycling_day = ${sp.day ?? null})

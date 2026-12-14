@@ -11,14 +11,16 @@ import ThemePicker from "@/components/ThemePicker";
 import OwnerSettingsForm from "@/components/OwnerSettingsForm";
 import SafetySwitches from "@/components/SafetySwitches";
 import PinUnlock from "@/components/PinUnlock";
-import { dismissAutopayMissing, dismissFailure, logout, retryFailure, setAlertTexts } from "@/app/actions";
+import { dismissAutopayMissing, dismissFailure, logout, restoreDeleted, retryFailure, setAlertTexts } from "@/app/actions";
+import { BIN_KINDS, binItems } from "@/lib/bin";
+import EraseDeleted from "@/components/EraseDeleted";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
 
 const when = (d: Date | string) => new Date(d).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export default async function OwnerSettingsPage() {
+export default async function OwnerSettingsPage({ searchParams }: { searchParams: Promise<{ bin?: string }> }) {
   const me = await requireOwner();
   const s = await ownerSettings();
   const sql = await db();
@@ -33,6 +35,12 @@ export default async function OwnerSettingsPage() {
   const noAutopay = open ? await autopayMissing() : [];
   const routes = open ? await alertRoutes() : null;
   const waiting = open ? 0 : await openFailureCount();
+  const bin = open ? await binItems() : [];
+  const [{ n: goneCustomers }] = open ? await sql<{ n: number }[]>`select count(*)::int as n from clients where deleted_at is not null` : [{ n: 0 }];
+  const [lb] = open ? await sql<{ value: string }[]>`select value from settings where key = 'last_backup'` : [];
+  let lastBackup: { at: string; by: string } | null = null;
+  try { lastBackup = lb ? JSON.parse(lb.value) : null; } catch { lastBackup = null; }
+  const binStuck = (await searchParams)?.bin === "stuck";
   return (
     <div className="space-y-4 max-w-2xl">
       <h1 className="h1">Settings</h1>
@@ -99,6 +107,30 @@ export default async function OwnerSettingsPage() {
       <section className="card space-y-3" aria-labelledby="stop-switches">
         <div><h2 className="h2" id="stop-switches">Stop switches</h2><p className="muted">If something is charging or messaging customers wrongly, stop it here. It works at once, and you can start it again the same way.</p></div>
         <SafetySwitches locked={false} rows={SWITCHES.map((k) => ({ key: k, ...SWITCH_LABEL[k], stopped: sw[k], changed: changedText(k) }))} />
+      </section>
+
+      <section className="card space-y-3" id="deleted" aria-labelledby="deleted-h">
+        <div><h2 className="h2" id="deleted-h">Deleted{bin.length ? ` · ${bin.length}` : ""}</h2><p className="muted">Deleting hides things; nothing is wiped until you erase it here. Deleted payments, payouts and costs are below.</p></div>
+        {binStuck && <p role="alert" className="rounded-xl border border-red-500/50 bg-red-500/10 px-3 py-2.5 text-sm font-medium">That couldn&apos;t be put back. The customer or person it belonged to may have been erased.</p>}
+        <Link href="/owner/customers?status=deleted" className="btn-secondary py-2 w-full">Deleted customers{goneCustomers ? ` (${goneCustomers})` : ""}</Link>
+        {bin.length === 0 ? <p className="muted">No deleted payments, payouts or costs.</p> : (
+          <ul className="divide-y divide-[var(--border)]">
+            {bin.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <div className="min-w-0 flex-1 basis-48 text-sm"><div className="font-medium">{BIN_KINDS[b.kind] ?? b.kind}: {b.label}</div><div className="muted">Deleted {when(b.deleted_at)}{b.deleted_by ? ` by ${b.deleted_by}` : ""}</div></div>
+                <div className="flex gap-2">
+                  <form action={restoreDeleted}><input type="hidden" name="id" value={b.id} /><button className="btn-secondary py-1.5 text-sm">Put back</button></form>
+                  <EraseDeleted id={b.id} label={b.label} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-56"><h2 className="h2">Backup</h2><p className="muted">Saves a copy of everything except photos as one file. Keep it somewhere private. {lastBackup ? `Last downloaded ${when(lastBackup.at)} by ${lastBackup.by}.` : "Not downloaded yet."}</p></div>
+        <a href="/owner/backup" download className="btn-secondary py-2">Download a backup</a>
       </section>
 
       <section className="card flex flex-wrap items-center justify-between gap-3">

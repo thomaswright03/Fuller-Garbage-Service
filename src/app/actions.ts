@@ -13,9 +13,10 @@ import { after } from "next/server";
 import { customerById, notifyStop, sendWelcome, sendMissedNotices } from "@/lib/customer";
 import { cancelAutopay, pauseAllAutopay } from "@/lib/stripe";
 import { purgeOldPhotos } from "@/lib/photos";
+import { binRow, eraseBinItem, restoreBinItem } from "@/lib/bin";
 import { recordFailure, resolveFailure } from "@/lib/failures";
 import { SWITCHES, setSwitch, type Switch } from "@/lib/switches";
-import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, todayISO } from "@/lib/util";
+import { MONTHLY_PRICE, PROBLEM_KINDS, SKIP_PHOTO_REASONS, polygonsOverlap, TZ, addDays, money, todayISO } from "@/lib/util";
 
 /** How long a customer update waits after the crew's tap, so an Undo sends nothing. */
 const NOTIFY_DELAY_MS = 20_000;
@@ -395,9 +396,52 @@ export async function deleteClient(f: FormData) {
   const id = n(f, "id");
   // Never delete someone whose card would keep being charged: the customer stays until autopay is really off.
   if (id && !(await stopCard(id))) redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${id}?autopay_stuck=1`);
-  await sql`delete from clients where id=${id}`;
+  // Delete hides the customer and ends their service. Their details stay until an owner erases them for good.
+  await sql`update clients set deleted_at = now(), deleted_was = status, status = 'cancelled', ended_on = coalesce(ended_on, ${todayISO()}) where id = ${id} and deleted_at is null`;
+  await sql`delete from route_positions where client_id = ${id}`;
   revalidatePath("/", "layout");
   redirect((await isOwnerSide()) ? "/owner/customers" : "/clients");
+}
+
+/** Brings a deleted customer back the way they were (active again if they were active). Needs the owner PIN. */
+export async function restoreClient(f: FormData) {
+  const me = await requireOwner();
+  if (!(await editUnlocked(me.id))) return;
+  const sql = await db();
+  await sql`
+    update clients set status = coalesce(deleted_was, 'cancelled'), ended_on = case when coalesce(deleted_was, 'cancelled') = 'cancelled' then ended_on end,
+      deleted_at = null, deleted_was = null
+    where id = ${n(f, "id")} and deleted_at is not null`;
+  revalidatePath("/", "layout");
+}
+
+/** Wipes a deleted customer and everything about them. Cannot be undone. Only for a customer already deleted. Needs the owner PIN. */
+export async function eraseClient(f: FormData) {
+  const me = await requireOwner();
+  if (!(await editUnlocked(me.id))) return;
+  const sql = await db();
+  const id = n(f, "id");
+  if (id && !(await stopCard(id))) redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${id}?autopay_stuck=1`);
+  await sql`delete from clients where id = ${id} and deleted_at is not null`;
+  revalidatePath("/", "layout");
+  redirect((await isOwnerSide()) ? "/owner/customers?status=deleted" : "/clients");
+}
+
+/** Deleted list in Settings: put a payment, payout or cost back. Needs the owner PIN. */
+export async function restoreDeleted(f: FormData): Promise<void> {
+  const me = await requireOwner();
+  if (!(await ownerControlsOpen(me.id))) return;
+  const r = await restoreBinItem(n(f, "id") ?? 0);
+  revalidatePath("/", "layout");
+  if (r.error) redirect("/owner/settings?bin=stuck#deleted");
+}
+
+/** Deleted list in Settings: erase one for good. Needs the owner PIN. */
+export async function eraseDeleted(f: FormData): Promise<void> {
+  const me = await requireOwner();
+  if (!(await ownerControlsOpen(me.id))) return;
+  await eraseBinItem(n(f, "id") ?? 0);
+  revalidatePath("/", "layout");
 }
 
 export async function recordPayment(f: FormData) {
@@ -419,7 +463,9 @@ export async function deletePayment(f: FormData) {
   const me = await requireOwner();
   if (!(await editUnlocked(me.id))) return;
   const sql = await db();
-  await sql`delete from payments where id=${n(f, "id")}`;
+  const id = n(f, "id") ?? 0;
+  const [p] = await sql<{ amount: number; paid_on: string; name: string | null }[]>`select p.amount, p.paid_on::text, c.name from payments p left join clients c on c.id = p.client_id where p.id = ${id}`;
+  if (p) await binRow("payments", id, `${money(p.amount)} from ${p.name ?? "a customer"}, ${p.paid_on}`, me.name);
   revalidatePath("/", "layout");
 }
 
@@ -1157,7 +1203,9 @@ export async function removePayout(f: FormData) {
   const me = await requireOwner();
   if (!(await editUnlocked(me.id))) return;
   const sql = await db();
-  await sql`delete from payouts where id = ${n(f, "id")}`;
+  const id = n(f, "id") ?? 0;
+  const [p] = await sql<{ amount: number; paid_on: string; name: string | null }[]>`select p.amount, p.paid_on::text, u.name from payouts p left join users u on u.id = p.user_id where p.id = ${id}`;
+  if (p) await binRow("payouts", id, `${money(p.amount)} paid to ${p.name ?? "someone"}, ${p.paid_on}`, me.name);
   revalidatePath("/", "layout");
 }
 
@@ -1254,9 +1302,11 @@ export async function updateExpense(_: FormState, f: FormData): Promise<FormStat
 }
 
 export async function deleteExpense(f: FormData) {
-  await requireOwner();
+  const me = await requireOwner();
   const sql = await db();
-  await sql`delete from expenses where id = ${n(f, "id")}`;
+  const id = n(f, "id") ?? 0;
+  const [x] = await sql<{ amount: number; spent_on: string; label: string | null }[]>`select amount, spent_on::text, name as label from expenses where id = ${id}`;
+  if (x) await binRow("expenses", id, `${money(x.amount)} cost${x.label ? `, ${x.label}` : ""}, ${x.spent_on}`, me.name);
   revalidatePath("/owner/money", "layout");
 }
 

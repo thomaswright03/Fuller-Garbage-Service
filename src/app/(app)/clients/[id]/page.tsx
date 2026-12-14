@@ -10,9 +10,10 @@ import CansPhotoCard from "@/components/CansPhotoCard";
 import HoldsCard from "@/components/HoldsCard";
 import PortalCard from "@/components/PortalCard";
 import DeleteCustomer from "@/components/DeleteCustomer";
+import EraseCustomer from "@/components/EraseCustomer";
 import PinUnlock from "@/components/PinUnlock";
 import { editUnlocked } from "@/lib/pin";
-import { cancelClient, deletePayment, recordPayment, resolveProblem, setSignedBy } from "../../../actions";
+import { cancelClient, deletePayment, restoreClient, recordPayment, resolveProblem, setSignedBy } from "../../../actions";
 
 export const metadata = { title: "Customer" };
 
@@ -52,6 +53,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     <div className="space-y-4 max-w-2xl mx-auto w-full">
       <Link href={portal ? "/owner/customers" : owner ? "/clients" : "/customers"} className="back-link"><Icon name="arrowLeft" size={15} />{owner && !portal ? "Clients" : "Customers"}</Link>
       {welcome && <div className="animate-slide-down rounded-xl border border-green-200 bg-green-50 text-green-800 px-4 py-3 text-sm font-medium">New customer signed up. <Link href="/knock" className="underline underline-offset-2">Back to knocking</Link></div>}
+      {c.deleted_at && <p role="status" className="rounded-xl border border-amber-500/60 bg-amber-500/10 px-3 py-2.5 text-sm font-medium">Deleted {prettyDate(c.deleted_at)}. Hidden from your lists and routes. Their details are kept until you erase them for good.</p>}
       {autopay_stuck && <p role="alert" className="rounded-xl border border-red-500/50 bg-red-500/10 px-3 py-2.5 text-sm font-medium">Not deleted. Stripe wouldn&apos;t turn this customer&apos;s autopay off, and deleting them now would leave their card being charged. Try again in a minute, or cancel the subscription in Stripe first.</p>}
       {nogeo && <div className="rounded-xl bg-amber-100 text-amber-900 p-3 text-sm">Saved, but I couldn&apos;t find that address on the map. Edit the address (add city and state) or tap the pin button while standing there.</div>}
       <div className="card p-0 overflow-hidden">
@@ -174,7 +176,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       {!owner && <p className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--muted)]"><Icon name="lock" size={14} className="shrink-0" />Only an owner can change this customer.</p>}
       {owner && !unlocked && <PinUnlock what="this customer's details" />}
-      {owner && unlocked && (
+      {owner && unlocked && c.deleted_at && (
+        <section className="card space-y-3" aria-labelledby="deleted-customer">
+          <div><h2 className="h2" id="deleted-customer">Deleted customer</h2><p className="muted">Bring them back the way they were, or erase everything about them. Erasing can&apos;t be undone: use it when a customer asks to be removed, or for a test entry.</p></div>
+          <form action={restoreClient}><input type="hidden" name="id" value={c.id} /><button className="btn-primary w-full">Bring {c.name} back</button></form>
+          <EraseCustomer id={c.id} name={c.name} />
+        </section>
+      )}
+      {owner && unlocked && !c.deleted_at && (
         <details className="card">
           <summary className="h2 cursor-pointer">Edit customer</summary>
           <div className="mt-4">

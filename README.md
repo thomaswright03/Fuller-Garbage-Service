@@ -146,3 +146,10 @@ Deleting a customer or an employee removes the row for good. Cancel or deactivat
 - Money is stored as decimal dollars, not whole cents.
 - There are no scheduled jobs. Paydays are worked out when an owner opens Payouts.
 - Card payments, email and texts were tested against made-up answers in the automated tests, and by hand on the live site, not against the real services in CI.
+
+## Deleting and backups
+
+- Deleting a customer hides them (`clients.deleted_at`) and ends their service; their details stay until an owner uses "Erase for good" on their page (owner PIN). Customers, Status: Deleted lists them.
+- A deleted payment, payout or cost is copied into `deleted_items` first. Owner Settings, Deleted box: "Put back" restores the row exactly, "Erase" wipes it.
+- Crew photos of a stop are deleted 24 hours after they were taken; a cancelled customer's photos go a day after the cancel (`src/lib/photos.ts`).
+- Owner Settings, Backup box: `/owner/backup` downloads every table as one JSON file, without photos (owner PIN).

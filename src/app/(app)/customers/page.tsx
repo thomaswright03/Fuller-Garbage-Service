@@ -23,7 +23,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
     select c.id, c.name, c.address, c.phone, c.email, c.status, c.monthly_price, c.start_date::text, u.name as signed,
       (select (max(p.paid_on) + interval '1 month')::date::text from payments p where p.client_id = c.id) as paid_to
     from clients c left join users u on u.id = c.signed_by
-    where (${owner} or c.signed_by = ${me.id})
+    where (${owner} or c.signed_by = ${me.id}) and c.deleted_at is null
       and (${q}::text is null or c.name ilike ${q} or c.address ilike ${q} or c.phone ilike ${q} or c.email ilike ${q} or c.notes ilike ${q} or c.access_notes ilike ${q})
     order by c.created_at desc, c.id desc`;
   const p = { price: (await ownerSettings()).monthly_price };
