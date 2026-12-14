@@ -52,6 +52,10 @@ export default function KnockMap({
   const [pending, setPending] = useState<{ p: LatLng; st: string } | null>(null);
   const pendingLayer = useRef<L.LayerGroup | null>(null);
   const [ready, setReady] = useState(false);
+  // The knocker's own spot: a blue dot that follows their phone while the map is open. Nothing is saved or sent.
+  const meLayer = useRef<L.LayerGroup | null>(null);
+  const mePos = useRef<LatLng | null>(null);
+  const [meState, setMeState] = useState<"waiting" | "on" | "blocked" | "none">("waiting");
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +70,7 @@ export default function KnockMap({
       knockLayer.current = Lm.layerGroup().addTo(map);
       pickLayer.current = Lm.layerGroup().addTo(map);
       pendingLayer.current = Lm.layerGroup().addTo(map);
+      meLayer.current = Lm.layerGroup().addTo(map);
       map.on("click", (e: L.LeafletMouseEvent) => {
         const p: LatLng = [e.latlng.lat, e.latlng.lng];
         setPending(null);
@@ -82,6 +87,29 @@ export default function KnockMap({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // where I am right now
+  useEffect(() => {
+    const Lm = LRef.current, layer = meLayer.current, map = mapRef.current;
+    if (!ready || !Lm || !layer || !map) return;
+    if (!("geolocation" in navigator)) { queueMicrotask(() => setMeState("none")); return; }
+    let first = true;
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const p: LatLng = [pos.coords.latitude, pos.coords.longitude];
+        mePos.current = p;
+        layer.clearLayers();
+        if (pos.coords.accuracy > 15) Lm.circle(p, { radius: Math.min(pos.coords.accuracy, 200), color: "#2563eb", weight: 1, fillColor: "#3b82f6", fillOpacity: 0.12, interactive: false }).addTo(layer);
+        Lm.circleMarker(p, { radius: 8, color: "#ffffff", weight: 3, fillColor: "#2563eb", fillOpacity: 1, interactive: false }).addTo(layer);
+        setMeState("on");
+        // Jump to them once, the first time the phone answers. After that the map stays where they put it.
+        if (first) { first = false; map.setView(p, Math.max(map.getZoom(), 18)); }
+      },
+      (err) => setMeState(err.code === err.PERMISSION_DENIED ? "blocked" : "none"),
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [ready]);
 
   // turf outlines
   useEffect(() => {
@@ -160,7 +188,16 @@ export default function KnockMap({
 
   return (
     <div className="space-y-2">
-      <div ref={el} className="h-[calc(100dvh-12rem)] md:h-[calc(100dvh-9.5rem)] min-h-[320px] w-full rounded-2xl overflow-hidden border border-gray-300 z-0" />
+      <div className="relative">
+        <div ref={el} className="h-[calc(100dvh-12rem)] md:h-[calc(100dvh-9.5rem)] min-h-[320px] w-full rounded-2xl overflow-hidden border border-gray-300 z-0" />
+        {meState === "on" && (
+          <button type="button" aria-label="Show where I am" title="Show where I am" onClick={() => { const m = mapRef.current, p = mePos.current; if (m && p) m.setView(p, Math.max(m.getZoom(), 18)); }}
+            className="absolute bottom-3 right-3 z-[500] grid h-11 w-11 place-items-center rounded-full border border-gray-300 bg-white shadow-md">
+            <span className="h-4 w-4 rounded-full border-[3px] border-white bg-blue-600 ring-2 ring-blue-600" />
+          </button>
+        )}
+      </div>
+      {meState === "blocked" && <p className="text-sm text-amber-700">Location is turned off for this site, so the map can&apos;t show where you are. Allow location in your phone&apos;s browser settings, then reload.</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
         {DOTS.map((k) => (
           <span key={k} className="flex items-center gap-1"><span dangerouslySetInnerHTML={{ __html: dotSvg(k, 16) }} />{LEAD_STATUS[k].label}</span>
