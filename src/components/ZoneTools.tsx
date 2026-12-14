@@ -80,7 +80,7 @@ export function ZonePicker({ options, onPick, house, placeholder = "Assign to zo
           <span className="block truncate text-sm font-medium">{o.name}</span>
           <span className="mt-1 flex items-center gap-2">
             <span className="h-1.5 w-20 overflow-hidden rounded-full bg-[var(--border)]"><span className={`block h-full rounded-full ${full ? "bg-red-500" : near ? "bg-amber-500" : "bg-[var(--accent)]"}`} style={{ width: `${Math.min(100, (o.n / o.cap) * 100)}%` }} /></span>
-            <span className={`text-[11px] num ${full ? "font-semibold text-red-600" : near ? "text-amber-700 dark:text-amber-400" : "text-[var(--muted)]"}`}>{o.n}/{o.cap}{full ? " full" : ""}</span>
+            <span className={`text-[11px] num ${full ? "font-semibold text-red-600" : near ? "text-amber-600" : "text-[var(--muted)]"}`}>{o.n}/{o.cap}{full ? " full" : ""}</span>
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">

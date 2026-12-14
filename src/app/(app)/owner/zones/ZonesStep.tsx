@@ -83,17 +83,17 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
         ].map((x) => (
           <li key={x.n}><Link href={x.href} aria-current={x.n === step ? "step" : undefined} className={`card block h-full p-2.5 sm:p-3 hover:bg-[var(--surface-2)] ${x.n === step ? "ring-2 ring-[var(--accent)]" : ""}`}>
             <b className="block">{x.n}. {x.t}</b>
-            <span className={`block text-xs ${x.warn ? "text-amber-700 dark:text-amber-400" : "text-[var(--muted)]"}`}>{x.d}</span>
+            <span className={`block text-xs ${x.warn ? "text-amber-600" : "text-[var(--muted)]"}`}>{x.d}</span>
           </Link></li>
         ))}
       </ol>
 
-      {step < 3 && <div className={step === 2 ? "md:sticky md:top-2 z-10 rounded-2xl bg-[var(--bg,var(--surface))]" : ""}><ZonesOverviewMap
+      {step < 3 && <div className={step === 2 ? "md:sticky md:top-2 z-10 rounded-2xl bg-[var(--bg,var(--surface))]" : ""}><ZonesOverviewMap compact={step === 2}
         zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n), title: c.z.name, day: c.z.pickup_day || c.days[0] || null, lines: c.z.lines }))}
         pins={[
           // Step 2: every house as a dot in its zone's color (tap to pick it for a move); red = needs a zone.
-          ...(step === 2 ? clients.filter((c) => c.zone_id != null && c.lat != null).map((c) => { const z = cards.find((k) => k.z.id === c.zone_id)?.z; return { id: c.id, lat: c.lat!, lng: c.lng!, color: z?.color || "#6b7280", title: `${c.address.split(",")[0]} · ${z?.name || ""} · tap to move`, day: z?.pickup_day || c.garbage_day }; }) : []),
-          ...needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone`, day: c.garbage_day })),
+          ...(step === 2 ? clients.filter((c) => c.zone_id != null && c.lat != null).map((c) => { const z = cards.find((k) => k.z.id === c.zone_id)?.z; const k = cards.find((x) => x.z.id === c.zone_id); return { id: c.id, lat: c.lat!, lng: c.lng!, color: z?.color || "#6b7280", title: `${c.address.split(",")[0]} · ${z?.name || ""} · tap to move`, day: z?.pickup_day || c.garbage_day, info: `${c.address.split(",")[0]}\n${c.name} · city pickup ${c.garbage_day || "unknown"}\nZone: ${z?.name || ""}\n${z?.pickup_day || "Any day"} · ${k?.n ?? 0}/${cap}` }; }) : []),
+          ...needs.filter((c) => c.lat != null).map((c) => ({ ...(step === 2 ? { id: c.id, info: `${c.address.split(",")[0]}\n${c.name} · city pickup ${c.garbage_day || "unknown"}\nNeeds a zone` } : {}), lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone`, day: c.garbage_day })),
         ]}
       /></div>}
 
@@ -103,7 +103,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
       {step === 2 && cards.length > 0 && (
         <MoveHouses cap={cap}
           zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, day: c.z.pickup_day || c.days[0] || null, n: c.n, center: centers.get(c.z.id) || null }))}
-          houses={clients.filter((c) => c.zone_id != null).map((c) => ({ id: c.id, name: c.name, address: c.address, lat: c.lat, lng: c.lng, garbage_day: c.garbage_day, zone_id: c.zone_id! }))} />
+          houses={clients.map((c) => ({ id: c.id, name: c.name, address: c.address, lat: c.lat, lng: c.lng, garbage_day: c.garbage_day, zone_id: c.zone_id }))} />
       )}
       {step === 2 && needs.length > 0 && (
         <section id="needs" className="card space-y-3 border-red-300">
@@ -153,7 +153,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
               </div>
               {heavy && <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700"><Icon name="flag" size={13} />Much heavier than your other zones ({c.n} vs about {median}). Think about splitting it.</p>}
               {c.days.length > 1 && (c.z.pickup_day
-                ? <p className="text-xs font-medium text-amber-700 dark:text-amber-400">{c.mine.filter((m) => m.garbage_day && m.garbage_day !== c.z.pickup_day).map((m) => `${m.address.split(",")[0]} (city pickup ${m.garbage_day!.slice(0, 3)})`).join(", ")}: {c.mine.filter((m) => m.garbage_day && m.garbage_day !== c.z.pickup_day).length === 1 ? "runs" : "run"} {c.z.pickup_day.slice(0, 3)} with this zone.</p>
+                ? <p className="text-xs font-medium text-amber-600">{c.mine.filter((m) => m.garbage_day && m.garbage_day !== c.z.pickup_day).map((m) => `${m.address.split(",")[0]} (city pickup ${m.garbage_day!.slice(0, 3)})`).join(", ")}: {c.mine.filter((m) => m.garbage_day && m.garbage_day !== c.z.pickup_day).length === 1 ? "runs" : "run"} {c.z.pickup_day.slice(0, 3)} with this zone.</p>
                 : <p className="text-xs font-medium text-red-600">Mixed pickup days here ({c.days.join(", ")}). Set the zone&apos;s day so they all run together.</p>)}
               <div><div className="text-xs font-semibold text-[var(--muted)] mb-1 flex items-center gap-2">Crew{c.crewIds.length === 0 && <span className="pill bg-amber-100 text-amber-800 text-[11px]">Nobody assigned</span>}</div><ZoneCrew zoneId={c.z.id} crew={crew} assigned={c.crewIds} /></div>
               <p className="text-xs text-[var(--muted)]">Crew pay: <b className="text-[var(--text)]">${runPay}</b> per run (curb run and back-up run each). Change it in Settings.</p>
