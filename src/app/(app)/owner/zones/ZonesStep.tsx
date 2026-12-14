@@ -7,6 +7,7 @@ import Icon from "@/components/Icon";
 import ZonesOverviewMap from "@/components/ZonesOverviewMap";
 import { MergeZones, PlaceCustomer, SplitZone, ZoneCrew, ZoneDay } from "@/components/ZoneTools";
 import ZoneTestPanel from "@/components/ZoneTestPanel";
+import MoveHouses from "@/components/MoveHouses";
 import { houseCounts, knockStreetNames } from "@/lib/knockStreets";
 import { ownerSettings } from "@/lib/owner";
 
@@ -68,7 +69,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="h1">Zones · {["Run zoning", "Stragglers", "Assign crew"][step - 1]}</h1>
+          <h1 className="h1">Zones · {["Run zoning", "Stragglers & moves", "Assign crew"][step - 1]}</h1>
           <p className="muted">Each zone is one pickup day: one curb run and one back-up run. Up to {cap} customers and {maxMiles} mi across, ${runPay} crew pay per run (change these in Settings). A house is in one zone only.</p>
         </div>
         {step === 1 && <Link href="/owner/zones/map" className="btn-secondary py-2"><Icon name="map" size={16} />Draw or edit outlines</Link>}
@@ -77,7 +78,7 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
       <ol className="grid grid-cols-3 gap-2 text-sm">
         {[
           { n: 1, href: "/owner/zones/run", t: "Run zoning", d: `${cards.length} ${cards.length === 1 ? "zone" : "zones"} saved`, warn: false },
-          { n: 2, href: "/owner/zones/stragglers", t: "Stragglers", d: needs.length ? `${needs.length} ${needs.length === 1 ? "straggler" : "stragglers"}` : "Everyone has a zone", warn: needs.length > 0 },
+          { n: 2, href: "/owner/zones/stragglers", t: "Stragglers & moves", d: needs.length ? `${needs.length} ${needs.length === 1 ? "straggler" : "stragglers"}` : "Everyone has a zone", warn: needs.length > 0 },
           { n: 3, href: "/owner/zones/crew", t: "Assign crew", d: !cards.length ? "No zones yet" : noCrew ? `${noCrew} ${noCrew === 1 ? "zone" : "zones"} with nobody` : "Every zone has crew", warn: noCrew > 0 },
         ].map((x) => (
           <li key={x.n}><Link href={x.href} aria-current={x.n === step ? "step" : undefined} className={`card block h-full p-2.5 sm:p-3 hover:bg-[var(--surface-2)] ${x.n === step ? "ring-2 ring-[var(--accent)]" : ""}`}>
@@ -89,12 +90,21 @@ export default async function ZonesStep({ step }: { step: 1 | 2 | 3 }) {
 
       {step < 3 && <div className={step === 2 ? "md:sticky md:top-2 z-10 rounded-2xl bg-[var(--bg,var(--surface))]" : ""}><ZonesOverviewMap
         zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, polygon: c.z.polygon, label: label(c.z.name, c.z.pickup_day || c.days[0] || null, c.n), title: c.z.name, day: c.z.pickup_day || c.days[0] || null, lines: c.z.lines }))}
-        pins={needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone`, day: c.garbage_day }))}
+        pins={[
+          // Step 2: every house as a dot in its zone's color (tap to pick it for a move); red = needs a zone.
+          ...(step === 2 ? clients.filter((c) => c.zone_id != null && c.lat != null).map((c) => { const z = cards.find((k) => k.z.id === c.zone_id)?.z; return { id: c.id, lat: c.lat!, lng: c.lng!, color: z?.color || "#6b7280", title: `${c.address.split(",")[0]} · ${z?.name || ""} · tap to move`, day: z?.pickup_day || c.garbage_day }; }) : []),
+          ...needs.filter((c) => c.lat != null).map((c) => ({ lat: c.lat!, lng: c.lng!, color: "#dc2626", title: `${c.address} · needs a zone`, day: c.garbage_day })),
+        ]}
       /></div>}
 
       {step === 1 && <div id="step1"><ZoneTestPanel real cap={cap} maxMiles={maxMiles} testCount={counts.test} demoCount={counts.demo} unzonedReal={needs.filter((c) => c.lat != null).length} streets={[]} /></div>}
 
       {step === 2 && needs.length === 0 && <p className="card muted">Everyone has a zone. Nothing to place.</p>}
+      {step === 2 && cards.length > 0 && (
+        <MoveHouses cap={cap}
+          zones={cards.map((c) => ({ id: c.z.id, name: c.z.name, color: c.z.color, day: c.z.pickup_day || c.days[0] || null, n: c.n, center: centers.get(c.z.id) || null }))}
+          houses={clients.filter((c) => c.zone_id != null).map((c) => ({ id: c.id, name: c.name, address: c.address, lat: c.lat, lng: c.lng, garbage_day: c.garbage_day, zone_id: c.zone_id! }))} />
+      )}
       {step === 2 && needs.length > 0 && (
         <section id="needs" className="card space-y-3 border-red-300">
           <div>

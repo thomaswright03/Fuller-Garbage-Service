@@ -753,6 +753,18 @@ export async function moveClientZone(clientId: number, zoneId: number | null, fo
   return { ok: true };
 }
 
+/** Move several houses at once (owner). Each pair is house → zone (null = no zone). Stops at the first one blocked. */
+export async function moveClients(moves: { id: number; zoneId: number | null }[], force: boolean | "day" = true): Promise<{ ok?: boolean; error?: string; dayConflict?: boolean; moved?: number }> {
+  await requireOwner();
+  let moved = 0;
+  for (const m of moves.slice(0, 500)) {
+    const r = await moveClientZone(m.id, m.zoneId, force);
+    if (r.error) return { error: r.error, dayConflict: r.dayConflict, moved };
+    moved++;
+  }
+  return { ok: true, moved };
+}
+
 export async function setZoneDay(zoneId: number, day: string | null): Promise<{ ok?: boolean; error?: string }> {
   await requireOwner();
   const sql = await db();

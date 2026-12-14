@@ -4,7 +4,7 @@ import type * as L from "leaflet";
 import { SERVICE_CENTER, SERVICE_ZOOM } from "@/lib/util";
 
 type Z = { id: number; name: string; color: string; polygon: [number, number][]; label: string; title?: string; day?: string | null; lines?: [number, number][][] | null };
-type P = { lat: number; lng: number; color: string; title: string; day?: string | null };
+type P = { lat: number; lng: number; color: string; title: string; day?: string | null; id?: number };
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const DAY_COLORS: Record<string, string> = { Monday: "#64748b", Tuesday: "#2563eb", Wednesday: "#9333ea", Thursday: "#ea580c", Friday: "#16a34a", Saturday: "#be123c", Sunday: "#0891b2" };
@@ -22,11 +22,11 @@ export default function ZonesOverviewMap({ zones, pins }: { zones: Z[]; pins: P[
 
   useEffect(() => {
     let map: L.Map | null = null, gone = false;
-    let onHover: ((e: Event) => void) | null = null;
+    let onHover: ((e: Event) => void) | null = null, onPicked: ((e: Event) => void) | null = null;
     (async () => {
       const Lm = (await import("leaflet")).default;
       if (gone || !el.current) return;
-      map = Lm.map(el.current, { zoomControl: false }).setView(SERVICE_CENTER, SERVICE_ZOOM);
+      map = Lm.map(el.current, { zoomControl: false, preferCanvas: true }).setView(SERVICE_CENTER, SERVICE_ZOOM);
       Lm.control.zoom({ position: "bottomright" }).addTo(map);
       Lm.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
       const all: [number, number][] = [];
@@ -47,10 +47,18 @@ export default function ZonesOverviewMap({ zones, pins }: { zones: Z[]; pins: P[
           keep(z.id, Lm.polygon(z.polygon, { color, weight: 2, fillOpacity: 0.12 }).bindTooltip(esc(z.label), { permanent: true, direction: "center", className: "zone-label" }).bindPopup(pop).addTo(map!), z.polygon, true);
         }
       });
+      // House dots on top of the zones. Clickable ones (with an id) pick the house in the Move houses list.
+      const dots = new Map<number, L.CircleMarker>();
       shownPins.forEach((p) => {
         all.push([p.lat, p.lng]);
-        Lm.circleMarker([p.lat, p.lng], { radius: 4.5, color: "#fff", weight: 1.5, fillColor: p.color, fillOpacity: 1 }).bindTooltip(esc(p.title)).addTo(map!);
+        const dot = Lm.circleMarker([p.lat, p.lng], { radius: p.id ? 5 : 4.5, color: "#fff", weight: 1.5, fillColor: p.color, fillOpacity: 1 }).bindTooltip(esc(p.title)).addTo(map!);
+        if (p.id) { dots.set(p.id, dot); dot.on("click", () => window.dispatchEvent(new CustomEvent("house-pick", { detail: p.id }))); }
       });
+      onPicked = (e: Event) => {
+        const ids = new Set((e as CustomEvent<number[]>).detail);
+        dots.forEach((d, id) => { const on = ids.has(id); d.setStyle({ color: on ? "#111827" : "#fff", weight: on ? 3 : 1.5 }); d.setRadius(on ? 8 : 5); if (on) d.bringToFront(); });
+      };
+      window.addEventListener("houses-picked", onPicked);
       if (all.length) map.fitBounds(Lm.latLngBounds(all).pad(0.12), { maxZoom: 17 });
       // Labels only when zoomed in far enough to read them without piling up.
       const labels = () => el.current?.classList.toggle("labels-off", map!.getZoom() < 15);
@@ -86,7 +94,7 @@ export default function ZonesOverviewMap({ zones, pins }: { zones: Z[]; pins: P[
       };
       window.addEventListener("zone-hover", onHover);
     })();
-    return () => { gone = true; if (onHover) window.removeEventListener("zone-hover", onHover); map?.remove(); };
+    return () => { gone = true; if (onHover) window.removeEventListener("zone-hover", onHover); if (onPicked) window.removeEventListener("houses-picked", onPicked); map?.remove(); };
   }, [shown, shownPins, day]);
 
   return (
