@@ -17,3 +17,15 @@ from (values
   ('Zoe Carter', 'zoe', 'per_zone', 0, 0)
 ) as v(name, username, pay, hourly, per_can)
 where not exists (select 1 from users u where u.username = v.username);
+
+-- Demo payment methods for the pretend crew and knockers (only where none is set).
+update users set payout_method = m.method, payout_handle = m.handle
+from (values
+  ('Marcus Bell','Venmo','@marcus-bell'), ('Priya Shah','Zelle','priya.shah@example.com'), ('Tyler Brooks','Cash App','$tylerbrooks'),
+  ('Jasmine Ortiz','Venmo','@jaz-ortiz'), ('Caleb Nguyen','Zelle','(602) 555-0142'), ('Riley Foster','Venmo','@riley-f'),
+  ('Omar Haddad','Cash App','$omarh'), ('Lena Park','Venmo','@lenapark'), ('Diego Ramirez','Zelle','diego.r@example.com'),
+  ('Hailey Morgan','Venmo','@hailey-m'), ('Noah Bennett','Cash','Cash on pay day'), ('Zoe Carter','Apple Pay','(480) 555-0199'),
+  ('Ava','Venmo','@ava-crew'), ('Jake','Zelle','jake@example.com'), ('Hannah Kim','Venmo','@hannahk'), ('Devon Price','Cash App','$devonp'),
+  ('Sofia Ruiz','Venmo','@sofia-ruiz'), ('Eli Carter','Zelle','eli.c@example.com'), ('Luis Ortega','Venmo','@luis-o'), ('Maya Torres','PayPal','maya.t@example.com')
+) as m(name, method, handle)
+where users.name = m.name and users.payout_method is null;

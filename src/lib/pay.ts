@@ -9,6 +9,7 @@ export type PayLine = {
   hours: number;
   cans: number;
   zoneWeekly: number;
+  runs: number;
   earned: number;
   paidOut: number;
 };
@@ -67,6 +68,7 @@ export async function payroll(from: string, to: string, onlyUser?: number): Prom
       hours: Math.round(h * 100) / 100,
       cans: c,
       zoneWeekly: zw,
+      runs: runs.find((x) => x.user_id === u.id)?.runs || 0,
       earned: Math.round(earned * 100) / 100,
       paidOut: paid.find((x) => x.user_id === u.id)?.amt || 0,
     };

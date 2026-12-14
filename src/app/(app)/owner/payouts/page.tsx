@@ -1,133 +1,210 @@
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { royaltiesFor } from "@/lib/knocking";
-import { PAY_TYPE_LABEL, payroll } from "@/lib/pay";
+import { payroll } from "@/lib/pay";
 import { ownerSettings } from "@/lib/owner";
-import { money, prettyDate, startOfWeek, todayISO } from "@/lib/util";
+import { TZ, money, prettyDate, todayISO } from "@/lib/util";
 import { addPayout } from "@/app/actions";
+import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
-function nextDay(day: number, today: string) {
-  const [y, m, d] = today.split("-").map(Number);
-  const t = d <= day ? new Date(Date.UTC(y, m - 1, day)) : new Date(Date.UTC(y, m, day));
-  return t.toISOString().slice(0, 10);
+/** Pay period that is paid on the payout day of month `pay` (YYYY-MM): the 10th of the month before .. the 9th. */
+function period(pay: string, day: number) {
+  const [y, m] = pay.split("-").map(Number);
+  const iso = (yy: number, mm: number, dd: number) => new Date(Date.UTC(yy, mm - 1, dd)).toISOString().slice(0, 10);
+  const from = iso(y, m - 1, day), to = iso(y, m, day - 1), payDate = iso(y, m, day);
+  const shift = (n: number) => new Date(Date.UTC(y, m - 1 + n, 15)).toISOString().slice(0, 7);
+  return { from, to, payDate, prev: shift(-1), next: shift(1), tag: `(period:${from})` };
 }
+const short = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-/** What's owed to whom: knocker royalties (paid on the payout day) and crew pay, with "Mark paid" and history. */
-export default async function Payouts() {
+const PAY_STYLE: Record<string, { label: string; tone: string }> = {
+  per_zone: { label: "Per zone run", tone: "bg-sky-500/15 text-sky-700 ring-sky-500/30" },
+  per_can: { label: "Per can", tone: "bg-violet-500/15 text-violet-700 ring-violet-500/30" },
+  hourly: { label: "Hourly", tone: "bg-amber-500/15 text-amber-700 ring-amber-500/30" },
+  flat_zone: { label: "Flat weekly", tone: "bg-emerald-500/15 text-emerald-700 ring-emerald-500/30" },
+  royalty: { label: "Royalty", tone: "bg-rose-500/15 text-rose-700 ring-rose-500/30" },
+};
+
+/**
+ * Payouts by pay period: work from the 10th to the 9th is paid on the 10th. Can crew on the left
+ * (what they did and their rate), door knockers on the right (new customers and their rate).
+ */
+export default async function Payouts({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   await requireOwner();
   const sql = await db();
-  const today = todayISO();
   const st = await ownerSettings();
-  const payday = nextDay(st.payout_day, today);
-  const knockers = await sql<{ id: number; name: string; royalty_monthly: number; payout_method: string | null; payout_handle: string | null }[]>`
-    select id, name, royalty_monthly, payout_method, payout_handle from users
-    where active and role <> 'employee' and royalty_monthly > 0 order by name`;
-  const roy = await Promise.all(knockers.map(async (k) => ({ k, r: await royaltiesFor(k.id, Number(k.royalty_monthly)) })));
-  const crewUsers = await sql<{ id: number; payout_method: string | null; payout_handle: string | null; pay_type: string; hourly_rate: number; per_can_rate: number }[]>`
-    select id, payout_method, payout_handle, pay_type, hourly_rate, per_can_rate from users where active and role = 'employee' and pay_type <> 'none'`;
-  const [week, all] = await Promise.all([payroll(startOfWeek(today), today), payroll("2000-01-01", today)]);
+  const day = st.payout_day || 10;
+  const today = todayISO();
+  // Default: the latest period that has ended (paid on the most recent payout day).
+  const latestPay = Number(today.slice(8, 10)) >= day ? today.slice(0, 7) : new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 15)).toISOString().slice(0, 7);
+  const { p } = await searchParams;
+  const pay = /^\d{4}-\d{2}$/.test(p || "") ? p! : latestPay;
+  const per = period(pay, day);
+  const inProgress = per.to >= today;
+  const [rp] = await sql<{ value: string }[]>`select value from settings where key = 'zone_run_pay'`;
+  const runPay = rp && rp.value !== "" ? Number(rp.value) : 20;
+
+  // Can crew
+  const crewUsers = await sql<{ id: number; name: string; avatar: string | null; payout_method: string | null; payout_handle: string | null; pay_type: string; hourly_rate: number; per_can_rate: number }[]>`
+    select id, name, avatar, payout_method, payout_handle, pay_type, hourly_rate, per_can_rate from users where active and role = 'employee' order by name`;
+  const lines = await payroll(per.from, per.to < today ? per.to : today);
+  const stops = await sql<{ user_id: number; done: number; skipped: number; days: number }[]>`
+    select user_id, count(*) filter (where status = 'done')::int as done, count(*) filter (where status = 'skipped')::int as skipped,
+      count(distinct service_date)::int as days
+    from services where service_date between ${per.from} and ${per.to} and user_id is not null group by user_id`;
+  const paidFor = await sql<{ user_id: number; amt: number; on: string }[]>`
+    select user_id, sum(amount)::float as amt, max(paid_on)::text as on from payouts where note like ${"%" + per.tag} group by user_id`;
+
+  // Door knockers: new customers they signed in the period (their own signups, or their pins that became customers).
+  const knockers = await sql<{ id: number; name: string; avatar: string | null; payout_method: string | null; payout_handle: string | null; royalty_monthly: number }[]>`
+    select id, name, avatar, payout_method, payout_handle, royalty_monthly from users where active and role = 'knocker' order by name`;
+  const signups = await sql<{ user_id: number; id: string; address: string; status: string; start: string }[]>`
+    select distinct on (x.user_id, c.id) x.user_id, 'c' || c.id as id, c.address, c.status, coalesce(c.start_date, c.created_at::date)::text as start
+    from (select signed_by as user_id, id as client_id from clients where signed_by is not null
+          union select knocked_by, client_id from leads where knocked_by is not null and client_id is not null) x
+    join clients c on c.id = x.client_id
+    where coalesce(c.start_date, c.created_at::date) between ${per.from} and ${per.to}
+    union all
+    -- Pins marked "Client" that aren't linked to a customer record yet count on the day they were marked.
+    select l.knocked_by, 'l' || l.id, l.address, 'active', (l.created_at at time zone ${TZ})::date::text
+    from leads l where l.status = 'client' and l.client_id is null and l.knocked_by is not null
+      and (l.created_at at time zone ${TZ})::date between ${per.from} and ${per.to}`;
+
   const crew = crewUsers.map((u) => {
-    const a = all.find((x) => x.user_id === u.id);
-    const w = week.find((x) => x.user_id === u.id);
-    return { u, name: a?.name || "", week: w, owed: (a?.earned || 0) - (a?.paidOut || 0) };
+    const l = lines.find((x) => x.user_id === u.id);
+    const s = stops.find((x) => x.user_id === u.id);
+    const paid = paidFor.find((x) => x.user_id === u.id);
+    const rate = u.pay_type === "per_zone" ? `${money(runPay)} / zone run` : u.pay_type === "per_can" ? `${money(u.per_can_rate)} / can` : u.pay_type === "hourly" ? `${money(u.hourly_rate)} / hour` : u.pay_type === "flat_zone" ? `${money(l?.zoneWeekly)} / week` : "Not paid";
+    const stats = [
+      u.pay_type === "per_zone" ? { n: l?.runs || 0, t: "zone runs" } : u.pay_type === "hourly" ? { n: l?.hours || 0, t: "hours" } : { n: l?.cans || 0, t: "cans" },
+      { n: s?.done || 0, t: "stops done" },
+      { n: s?.skipped || 0, t: "skipped", warn: (s?.skipped || 0) > 0 },
+      { n: s?.days || 0, t: "days worked" },
+    ];
+    return { u, earned: l?.earned || 0, paid: paid?.amt || 0, paidOn: paid?.on, rate, stats };
   });
-  const history = await sql<{ id: number; name: string | null; amount: number; paid_on: string; note: string | null; kind: string }[]>`
-    select p.id, u.name, p.amount, p.paid_on, p.note, p.kind from payouts p left join users u on u.id = p.user_id order by p.paid_on desc, p.id desc limit 25`;
-  const [{ paid_month }] = await sql<{ paid_month: number }[]>`select coalesce(sum(amount),0)::float as paid_month from payouts where paid_on >= ${today.slice(0, 8) + "01"}`;
-  const royOwed = roy.reduce((a, x) => a + Math.max(0, x.r.owed), 0);
-  const crewOwed = crew.reduce((a, x) => a + Math.max(0, x.owed), 0);
+  const kn = knockers.map((k) => {
+    const mine = signups.filter((x) => x.user_id === k.id);
+    const kept = mine.filter((x) => x.status !== "cancelled");
+    const paid = paidFor.find((x) => x.user_id === k.id);
+    return { k, mine, earned: kept.length * Number(k.royalty_monthly), paid: paid?.amt || 0, paidOn: paid?.on };
+  });
+  const crewTotal = crew.reduce((a, c) => a + c.earned, 0);
+  const knTotal = kn.reduce((a, c) => a + c.earned, 0);
+  const left = crew.reduce((a, c) => a + Math.max(0, c.earned - c.paid), 0) + kn.reduce((a, c) => a + Math.max(0, c.earned - c.paid), 0);
 
   return (
     <div className="space-y-5">
-      <div><h1 className="h1">Payouts</h1><p className="muted">Who you owe and how much. Tap Mark paid after you send the money.</p></div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h1 className="h1">Payouts</h1><p className="muted">Work from the {day}th to the {day - 1}th is paid on the {day}th.</p></div>
+        <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+          <Link href={`?p=${per.prev}`} className="rounded-lg px-2.5 py-1 hover:bg-[var(--surface-2)]" aria-label="Earlier period">‹</Link>
+          <span className="px-2 text-center text-sm font-semibold">{short(per.from)} – {short(per.to)}</span>
+          <Link href={`?p=${per.next}`} className="rounded-lg px-2.5 py-1 hover:bg-[var(--surface-2)]" aria-label="Later period">›</Link>
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="card"><div className="text-xs text-[var(--muted)]">Royalties owed</div><div className="text-3xl font-bold num text-[var(--accent-text)]">{money(royOwed)}</div><div className="text-xs text-[var(--muted)]">due {prettyDate(payday)} (the {st.payout_day}th)</div></div>
-        <div className="card"><div className="text-xs text-[var(--muted)]">Crew pay owed</div><div className="text-3xl font-bold num">{money(crewOwed)}</div><div className="text-xs text-[var(--muted)]">earned and not paid yet</div></div>
-        <div className="card"><div className="text-xs text-[var(--muted)]">Paid this month</div><div className="text-3xl font-bold num">{money(paid_month)}</div><div className="text-xs text-[var(--muted)]">all payouts</div></div>
+      <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--accent)_22%,var(--surface)),var(--surface))] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{inProgress ? "Pay day (period still running)" : "Pay day"}</div>
+            <div className="text-2xl font-bold">{prettyDate(per.payDate)}</div>
+            <div className="text-xs text-[var(--muted)]">for {prettyDate(per.from)} – {prettyDate(per.to)}</div>
+          </div>
+          <Big n={money(crewTotal)} t="can crew earned" />
+          <Big n={money(knTotal)} t="door knockers earned" />
+          <Big n={money(left)} t="still to pay" accent />
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-      <section className="space-y-3">
-        <h2 className="h2">Can crew</h2><p className="-mt-2 text-sm text-[var(--muted)]">Pay earned from runs, cans or hours.</p>
-        {crew.length === 0 && <p className="card muted">No paid crew yet.</p>}
-        <div className="grid gap-3">
-          {crew.map(({ u, name, week: w, owed }) => (
-            <div key={u.id} className="card space-y-3">
-              <div className="flex items-baseline justify-between gap-2"><Link href={`/owner/people/${u.id}`} className="font-semibold hover:underline">{name}</Link><span className={`text-2xl font-bold num ${owed > 0 ? "text-amber-600" : "text-[var(--accent-text)]"}`}>{money(Math.max(0, owed))}</span></div>
-              <div className="rounded-xl bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm num">
-                {PAY_TYPE_LABEL[u.pay_type]}: {u.pay_type === "per_can" ? `${w?.cans || 0} cans × ${money(u.per_can_rate)}` : u.pay_type === "hourly" ? `${w?.hours || 0} hrs × ${money(u.hourly_rate)}` : `zones ${money(w?.zoneWeekly)}/wk`} = <b>{money(w?.earned)}</b> this week
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="truck" size={18} className="text-[var(--muted)]" />Can crew</h2><span className="text-sm text-[var(--muted)]">{crew.length} people</span></div>
+          {crew.map(({ u, earned, paid, paidOn, rate, stats }) => (
+            <PayCard key={u.id} id={u.id} name={u.name} avatar={u.avatar} method={u.payout_method} handle={u.payout_handle}
+              badge={PAY_STYLE[u.pay_type] || { label: "No pay set", tone: "bg-[var(--surface-2)] text-[var(--muted)] ring-[var(--border)]" }} rate={rate}
+              earned={earned} paid={paid} paidOn={paidOn} kind="pay" note={`${short(per.from)} – ${short(per.to)} pay ${per.tag}`} inProgress={inProgress}>
+              <div className="grid grid-cols-4 gap-1.5">
+                {stats.map((x) => (
+                  <div key={x.t} className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.04))] px-2 py-1.5 text-center">
+                    <div className={`text-lg font-bold num ${x.warn ? "text-amber-600" : ""}`}>{x.n}</div>
+                    <div className="text-[10px] leading-tight text-[var(--muted)]">{x.t}</div>
+                  </div>
+                ))}
               </div>
-              <Handle m={u.payout_method} h={u.payout_handle} />
-              <PayForm userId={u.id} kind="pay" owed={owed} today={today} />
-            </div>
+            </PayCard>
           ))}
-        </div>
-        <div className="card space-y-2">
-          <h3 className="font-semibold">History</h3>
-          <ul className="divide-y divide-[var(--border)]">
-            {history.filter((h) => h.kind !== "royalty").map((h) => (
-              <li key={h.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="min-w-0"><span className="font-medium">{h.name || "Someone"}</span> <span className="text-[var(--muted)]">· {prettyDate(h.paid_on)}{h.note ? ` · ${h.note}` : ""}</span></span>
-                <span className="font-semibold num">{money(h.amount)}</span>
-              </li>
-            ))}
-            {!history.some((h) => h.kind !== "royalty") && <li className="py-4 text-center muted">No crew payouts yet.</li>}
-          </ul>
-        </div>
-      </section>
+          {crew.length === 0 && <p className="card muted">No can crew yet.</p>}
+        </section>
 
-      <section className="space-y-3">
-        <h2 className="h2">Door knockers</h2><p className="-mt-2 text-sm text-[var(--muted)]">Royalties, paid on the {st.payout_day}th.</p>
-        {roy.length === 0 && <p className="card muted">No one earns a royalty yet. Set one on their People page.</p>}
-        <div className="grid gap-3">
-          {roy.map(({ k, r }) => (
-            <div key={k.id} className="card space-y-3">
-              <div className="flex items-baseline justify-between gap-2"><Link href={`/owner/people/${k.id}`} className="font-semibold hover:underline">{k.name}</Link><span className="text-2xl font-bold num text-[var(--accent-text)]">{money(Math.max(0, r.owed))}</span></div>
-              <div className="rounded-xl bg-[var(--surface-2)] border border-[var(--border)] px-3 py-2 text-sm num">
-                {r.active} active customers × {money(k.royalty_monthly)} = <b>{money(r.monthly)}/mo</b>
-                <div className="text-xs text-[var(--muted)] mt-0.5">Earned so far {money(r.earned)} − paid {money(r.paid)} = {r.owed < 0 ? `paid ${money(-r.owed)} ahead` : `owed ${money(r.owed)}`}</div>
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between"><h2 className="h2 flex items-center gap-2"><Icon name="door" size={18} className="text-[var(--muted)]" />Door knockers</h2><span className="text-sm text-[var(--muted)]">{kn.length} people</span></div>
+          {kn.map(({ k, mine, earned, paid, paidOn }) => (
+            <PayCard key={k.id} id={k.id} name={k.name} avatar={k.avatar} method={k.payout_method} handle={k.payout_handle}
+              badge={PAY_STYLE.royalty} rate={`${money(k.royalty_monthly)} / new customer`}
+              earned={earned} paid={paid} paidOn={paidOn} kind="royalty" note={`${short(per.from)} – ${short(per.to)} new customers ${per.tag}`} inProgress={inProgress}>
+              <div className="rounded-xl bg-[var(--surface-2,rgba(0,0,0,.04))] px-3 py-2">
+                <div className="flex items-baseline justify-between"><span className="text-sm"><b className="text-lg num">{mine.filter((m) => m.status !== "cancelled").length}</b> new customers</span>{mine.some((m) => m.status === "cancelled") && <span className="text-xs text-red-600">{mine.filter((m) => m.status === "cancelled").length} cancelled (not paid)</span>}</div>
+                {mine.length > 0 ? (
+                  <ul className="mt-1 space-y-0.5 text-xs text-[var(--text-2)]">
+                    {mine.slice(0, 5).map((m) => <li key={m.id} className={`flex justify-between gap-2 ${m.status === "cancelled" ? "line-through opacity-60" : ""}`}><span className="truncate">{m.address.split(",")[0]}</span><span className="shrink-0 text-[var(--muted)]">{short(m.start)}</span></li>)}
+                    {mine.length > 5 && <li className="text-[var(--muted)]">+ {mine.length - 5} more</li>}
+                  </ul>
+                ) : <div className="text-xs text-[var(--muted)]">No new customers this period.</div>}
               </div>
-              <Handle m={k.payout_method} h={k.payout_handle} />
-              <PayForm userId={k.id} kind="royalty" owed={r.owed} today={today} />
-            </div>
+            </PayCard>
           ))}
-        </div>
-        <div className="card space-y-2">
-          <h3 className="font-semibold">History</h3>
-          <ul className="divide-y divide-[var(--border)]">
-            {history.filter((h) => h.kind === "royalty").map((h) => (
-              <li key={h.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="min-w-0"><span className="font-medium">{h.name || "Someone"}</span> <span className="text-[var(--muted)]">· {prettyDate(h.paid_on)}{h.note ? ` · ${h.note}` : ""}</span></span>
-                <span className="font-semibold num">{money(h.amount)}</span>
-              </li>
-            ))}
-            {!history.some((h) => h.kind === "royalty") && <li className="py-4 text-center muted">No royalty payouts yet.</li>}
-          </ul>
-        </div>
-      </section>
-
+          {kn.length === 0 && <p className="card muted">No door knockers yet.</p>}
+        </section>
       </div>
     </div>
   );
 }
 
-function Handle({ m, h }: { m: string | null; h: string | null }) {
-  return <div className="flex items-center gap-2 text-sm text-[var(--text-2)]"><Icon name="dollar" size={15} className="text-[var(--muted)]" />{m ? <>Pay on <b>{m}</b>{h ? ` · ${h}` : ""}</> : <span className="text-[var(--muted)]">No payout handle yet. They add it on their Profile.</span>}</div>;
+function Big({ n, t, accent }: { n: string; t: string; accent?: boolean }) {
+  return <div><div className={`text-2xl font-bold num ${accent ? "text-[var(--accent-text)]" : ""}`}>{n}</div><div className="text-xs text-[var(--muted)]">{t}</div></div>;
 }
 
-function PayForm({ userId, kind, owed, today }: { userId: number; kind: "royalty" | "pay"; owed: number; today: string }) {
+function PayCard({ id, name, avatar, method, handle, badge, rate, earned, paid, paidOn, kind, note, inProgress, children }: {
+  id: number; name: string; avatar: string | null; method: string | null; handle: string | null; badge: { label: string; tone: string }; rate: string;
+  earned: number; paid: number; paidOn?: string; kind: "pay" | "royalty"; note: string; inProgress: boolean; children: React.ReactNode;
+}) {
+  const owed = Math.max(0, Math.round((earned - paid) * 100) / 100);
+  const status = earned === 0 ? { t: "Nothing earned", c: "bg-[var(--surface-2)] text-[var(--muted)]" } : owed === 0 ? { t: paidOn ? `Paid ${short(paidOn)}` : "Paid", c: "bg-emerald-500/15 text-emerald-700" } : inProgress ? { t: "Still earning", c: "bg-sky-500/15 text-sky-700" } : { t: "Owed", c: "bg-amber-400/25 text-amber-800" };
   return (
-    <form action={addPayout} className="flex gap-2">
-      <input type="hidden" name="user_id" value={userId} />
-      <input type="hidden" name="kind" value={kind} />
-      <input type="hidden" name="paid_on" value={today} />
-      <input name="amount" inputMode="decimal" aria-label="Amount paid" className="input py-2" placeholder="Amount $" defaultValue={owed > 0 ? owed.toFixed(2) : ""} required />
-      <button className="btn-primary py-2 shrink-0"><Icon name="check" size={16} />Mark paid</button>
-    </form>
+    <article className={`card relative space-y-3 overflow-hidden border-l-4 ${owed > 0 && !inProgress ? "border-l-amber-400" : earned > 0 && owed === 0 ? "border-l-emerald-500" : "border-l-[var(--border)]"}`}>
+      <div className="flex items-start gap-3">
+        <Avatar name={name} src={avatar} className="h-12 w-12 bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link href={`/owner/people/${id}`} className="truncate font-semibold hover:underline">{name}</Link>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${badge.tone}`}>{badge.label}</span>
+          </div>
+          <div className="text-sm font-medium text-[var(--text-2)]">{rate}</div>
+          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--muted)]">
+            <Icon name="dollar" size={13} />
+            {method ? <span><b className="text-[var(--text)]">{method}</b>{handle ? ` · ${handle}` : ""}</span> : <span className="text-amber-600">No payment method yet</span>}
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="text-2xl font-bold num">{money(earned)}</div>
+          <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.c}`}>{status.t}</span>
+        </div>
+      </div>
+      {children}
+      {owed > 0 && (
+        <form action={addPayout} className="flex gap-2">
+          <input type="hidden" name="user_id" value={id} />
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="note" value={note} />
+          <input type="hidden" name="paid_on" value={todayISO()} />
+          <input name="amount" inputMode="decimal" aria-label="Amount paid" className="input py-2" defaultValue={owed.toFixed(2)} required />
+          <button className="btn-primary shrink-0 py-2"><Icon name="check" size={16} />Mark paid</button>
+        </form>
+      )}
+    </article>
   );
 }
