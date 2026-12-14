@@ -29,7 +29,7 @@ export default function OwnerSettingsForm({ s }: { s: OwnerSettings }) {
           <div><label className="text-xs text-[var(--muted)]" htmlFor="zmin">Smallest zone (houses)</label><input id="zmin" name="zone_min" inputMode="numeric" className="input" defaultValue={s.zone_min} required /></div>
           <div><label className="text-xs text-[var(--muted)]" htmlFor="zp">Crew pay per zone run ($)</label><input id="zp" name="zone_run_pay" inputMode="decimal" className="input" defaultValue={s.zone_run_pay} required /></div>
           <div><label className="text-xs text-[var(--muted)]" htmlFor="rs">A zone run is paid when this much of the zone is done (%)</label><input id="rs" name="run_done_share" type="number" min={1} max={100} className="input" defaultValue={s.run_done_share} required /></div>
-          <div><label className="text-xs text-[var(--muted)]" htmlFor="ud">Unpaid customers come off routes on this day of the month</label><input id="ud" name="unpaid_off_day" type="number" min={1} max={28} className="input" defaultValue={s.unpaid_off_day} required /></div>
+          <div><label className="text-xs text-[var(--muted)]" htmlFor="ud">Days a payment can be late before the customer comes off routes</label><input id="ud" name="unpaid_off_day" type="number" min={0} max={28} className="input" defaultValue={s.unpaid_off_day} required /></div>
         </div>
       </div>
       <p className="text-xs text-[var(--muted)]">A new price applies to revenue numbers and new signups. Existing customers keep the price on their page.</p>

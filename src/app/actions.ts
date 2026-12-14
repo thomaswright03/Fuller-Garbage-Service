@@ -856,7 +856,7 @@ export async function saveOwnerSettings(_: FormState, f: FormData): Promise<Form
   const runShare = Number(f.get("run_done_share") ?? 80);
   if (!(runShare >= 1 && runShare <= 100)) return { error: "The share of a zone that must be done should be from 1 to 100." };
   const offDay = Number(f.get("unpaid_off_day") ?? 5);
-  if (!(Number.isInteger(offDay) && offDay >= 1 && offDay <= 28)) return { error: "Pick a day from 1 to 28 for unpaid customers." };
+  if (!(Number.isInteger(offDay) && offDay >= 0 && offDay <= 28)) return { error: "Days late for unpaid customers should be from 0 to 28." };
   const sql = await db();
   for (const [k, v] of [["unpaid_off_day", String(offDay)], ["run_done_share", String(runShare)], ["business_name", name], ["monthly_price", String(price)], ["payout_day", String(day)], ["alert_out", out], ["alert_in", inn], ["zone_cap", String(cap)], ["zone_max_miles", String(maxMi)], ["zone_run_pay", String(runPay)], ["zone_min", String(zoneMin)]]) {
     await sql`insert into settings (key, value) values (${k}, ${v}) on conflict (key) do update set value = excluded.value`;

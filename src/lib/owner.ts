@@ -18,7 +18,7 @@ export type OwnerSettings = {
   zone_min: number;
   /** Share of a zone (percent) that must be handled for a zone run to be paid. */
   run_done_share: number;
-  /** Day of the month unpaid customers come off the crew's routes (bills are due on the 1st). */
+  /** Days a customer's payment can be late before they come off the crew's routes. */
   unpaid_off_day: number;
 };
 
@@ -37,7 +37,7 @@ export async function ownerSettings(): Promise<OwnerSettings> {
     zone_cap: Number(m.zone_cap) || DEFAULTS.zone_cap,
     zone_max_miles: Number(m.zone_max_miles) || DEFAULTS.zone_max_miles,
     zone_min: Number(m.zone_min) > 0 ? Number(m.zone_min) : DEFAULTS.zone_min,
-    unpaid_off_day: Number(m.unpaid_off_day) >= 1 ? Math.min(28, Number(m.unpaid_off_day)) : DEFAULTS.unpaid_off_day,
+    unpaid_off_day: m.unpaid_off_day != null && m.unpaid_off_day !== "" && Number(m.unpaid_off_day) >= 0 ? Math.min(28, Number(m.unpaid_off_day)) : DEFAULTS.unpaid_off_day,
     run_done_share: Number(m.run_done_share) > 0 ? Math.min(100, Number(m.run_done_share)) : DEFAULTS.run_done_share,
     zone_run_pay: m.zone_run_pay != null && m.zone_run_pay !== "" ? Number(m.zone_run_pay) : DEFAULTS.zone_run_pay,
   };

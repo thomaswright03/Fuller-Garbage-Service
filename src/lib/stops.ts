@@ -63,13 +63,16 @@ export type StopOpts = { forUserId?: number | null };
 /** Unpaid customers come off routes from this month on (the rule was agreed mid-December 2026). */
 export const UNPAID_RULE_FROM = "2027-01-01";
 
-/** True when, on this pickup date, customers who haven't paid the month's bill are left off routes. */
-export async function unpaidCut(pickupDate: string): Promise<boolean> {
-  if (pickupDate < UNPAID_RULE_FROM) return false;
+/**
+ * Each customer is billed a month after their last payment (their first is at sign-up). Once a payment is more
+ * than the grace days late, the customer is left off routes until they pay. Returns the grace days, or null
+ * when the rule isn't on yet for this pickup date.
+ */
+export async function unpaidGrace(pickupDate: string): Promise<number | null> {
+  if (pickupDate < UNPAID_RULE_FROM) return null;
   const sql = await db();
   const [r] = await sql<{ value: string }[]>`select value from settings where key = 'unpaid_off_day'`;
-  const day = r && Number(r.value) >= 1 ? Number(r.value) : 5;
-  return Number(pickupDate.slice(8, 10)) >= day;
+  return r && Number(r.value) >= 0 && r.value !== "" ? Number(r.value) : 5;
 }
 
 export async function stopsFor(date: string, kind: "out" | "in", user: User, zoneId?: number | null, opts: StopOpts = {}): Promise<Stop[]> {
@@ -77,7 +80,7 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
   const pickupDate = kind === "out" ? addDays(date, 1) : date;
   const { day: pickupDay } = await scheduledDay(pickupDate);
   const who = user.role === "owner" ? opts.forUserId ?? null : user.id;
-  const cut = await unpaidCut(pickupDate);
+  const grace = await unpaidGrace(pickupDate);
   const rows = await sql<Stop[]>`
     select c.id, c.name, c.address, c.lat, c.lng, c.cans, c.access_notes, c.phone, c.zone_id,
       z.name as zone_name, z.color as zone_color,
@@ -103,11 +106,10 @@ export async function stopsFor(date: string, kind: "out" | "in", user: User, zon
       and (c.start_date is null or c.start_date <= ${pickupDate})
       and not exists (select 1 from customer_holds h where h.client_id = c.id and ${pickupDate}::date between h.start_date and h.end_date)
       and (${zoneId ?? null}::int is null or c.zone_id = ${zoneId ?? null}::int)
-      -- Past the grace day, customers who haven't paid this month's bill are off the route (their sign-up month is free of this).
-      and not (${cut}::boolean and coalesce(c.start_date, c.created_at::date) < date_trunc('month', ${pickupDate}::date)
-        -- A card on autopay is charged on the customer's own day of the month, so it counts as paid.
-        and c.stripe_subscription_id is null
-        and not exists (select 1 from payments p where p.client_id = c.id and p.for_month = to_char(${pickupDate}::date, 'YYYY-MM')))
+      -- A customer whose payment is more than the grace days late is off the route until they pay.
+      -- Due date: a month after their last payment, or their start date if they have never paid.
+      and not (${grace}::int is not null and coalesce((select max(p.paid_on) + interval '1 month' from payments p where p.client_id = c.id),
+          coalesce(c.start_date, c.created_at::date)::timestamp) + make_interval(days => coalesce(${grace}::int, 0)) < ${pickupDate}::date)
       and (${who}::int is null
         or a.user_id = ${who}::int
         or (a.user_id is null and c.zone_id in (select zone_id from employee_zones where user_id = ${who}::int)))
