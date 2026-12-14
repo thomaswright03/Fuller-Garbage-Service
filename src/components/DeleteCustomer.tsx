@@ -5,8 +5,8 @@ import { deleteClient } from "@/app/actions";
 const SECONDS = 10;
 
 /**
- * Delete a customer forever, the careful way: the first tap asks, the second tap confirms, and then an Undo
- * bar counts down 10 seconds before anything is deleted. Undo, or leaving the page, calls it off.
+ * Delete a customer (hide them; an owner can bring them back or erase them for good later), the careful way: the first tap asks, the second tap confirms, and then an Undo
+ * bar counts down 10 seconds before anything happens. Undo, or leaving the page, calls it off.
  */
 export default function DeleteCustomer({ id, name }: { id: number; name: string }) {
   const [step, setStep] = useState<"idle" | "confirm" | "counting">("idle");
@@ -65,9 +65,9 @@ export default function DeleteCustomer({ id, name }: { id: number; name: string 
   }
   return step === "confirm" ? (
     <button type="button" className="mt-2 w-full rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700" onClick={begin}>
-      Tap again to delete {name} forever
+      Tap again to delete {name}
     </button>
   ) : (
-    <button type="button" className="btn-danger mt-2 w-full" onClick={() => setStep("confirm")}>Delete customer forever</button>
+    <button type="button" className="btn-danger mt-2 w-full" onClick={() => setStep("confirm")}>Delete customer (you can bring them back)</button>
   );
 }

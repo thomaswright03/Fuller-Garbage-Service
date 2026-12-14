@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { knockPlan, payroll, type Run } from "./pay";
 import { ownerSettings } from "./owner";
-import { TZ, addDays, money, todayISO } from "./util";
+import { TZ, addDays, cents, money, sumMoney, todayISO } from "./util";
 
 /**
  * Paydays are the 10th, the 20th and the last day of every month. Each payday pays for the sales and work
@@ -123,18 +123,18 @@ export async function periodPay(payDate: string) {
     }
     const paid = paidFor.find((x) => x.user_id === k.id && x.kind === "royalty");
     const frozen = paid?.frozen != null;
-    const earned = firsts.length * plan.first + staying.length * plan.monthly;
+    const earned = cents(firsts.length * plan.first + staying.length * plan.monthly);
     return { k, plan, firsts, staying, waiting, earned: frozen ? Number(paid!.frozen) : earned, paid: paid?.amt || 0, paidOn: paid?.on, frozen };
   }).filter((c) => (c.k.role === "owner" ? c.earned > 0 || c.paid > 0 || c.firsts.length + c.staying.length > 0 : c.k.active || c.earned > 0 || c.paid > 0));
 
-  const owedOf = (x: { earned: number; paid: number }) => Math.max(0, Math.round((x.earned - x.paid) * 100) / 100);
+  const owedOf = (x: { earned: number; paid: number }) => Math.max(0, cents(x.earned - x.paid));
   const all = [...crew.map((c) => ({ ...c, id: c.u.id, name: c.u.name, kind: "pay" as const })), ...kn.map((c) => ({ ...c, id: c.k.id, name: c.k.name, kind: "royalty" as const }))];
   const earning = all.filter((x) => x.earned > 0);
   return {
     per, inProgress, crew, kn, owedOf,
-    crewTotal: crew.reduce((a, c) => a + c.earned, 0),
-    knTotal: kn.reduce((a, c) => a + c.earned, 0),
-    owed: all.reduce((a, c) => a + owedOf(c), 0),
+    crewTotal: sumMoney(crew.map((c) => c.earned)),
+    knTotal: sumMoney(kn.map((c) => c.earned)),
+    owed: sumMoney(all.map(owedOf)),
     toPay: earning.length,
     paidCount: earning.filter((x) => owedOf(x) === 0).length,
     unpaid: all.filter((x) => owedOf(x) > 0).map((x) => ({ id: x.id, name: x.name, kind: x.kind, owed: owedOf(x) })),
@@ -152,6 +152,13 @@ export async function earlierOwed(payDate: string, back = 9) {
   for (let i = 0; i < back; i++) {
     const per = period(p);
     if (per.payDate < first.d) break;
+    // A period with no work, no customer payments and no flat weekly pay can't owe anyone: skip the full sums.
+    const [any] = await sql<{ yes: boolean }[]>`
+      select (exists (select 1 from services where service_date between ${per.from} and ${per.to})
+        or exists (select 1 from payments where paid_on between ${per.from} and ${per.to})
+        or exists (select 1 from time_entries where (start_at at time zone ${TZ})::date between ${per.from} and ${per.to})
+        or exists (select 1 from users where pay_type = 'flat_zone')) as yes`;
+    if (!any.yes) { p = per.prev; continue; }
     const r = await periodPay(p);
     if (!r.inProgress && r.owed > 0) out.push({ pay: p, from: per.from, to: per.to, owed: r.owed, people: r.unpaid.length });
     p = per.prev;

@@ -67,7 +67,7 @@ function groupsFor(role: string, payType: string, portal: string, ownerView = fa
 }
 
 /** Left sidebar (computer screens). On a phone the bottom bar is used instead. */
-export default function Sidebar({ role, name, avatar, payType = "none", portal = "main", ownerView = false, unstaffed = 0, blocked = 0, stragglers = 0 }: { role: string; name: string; avatar: string | null; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number; blocked?: number; stragglers?: number }) {
+export default function Sidebar({ role, name, avatar, payType = "none", portal = "main", ownerView = false, unstaffed = 0, blocked = 0, stragglers = 0, failed = 0 }: { failed?: number; role: string; name: string; avatar: string | null; payType?: string; portal?: string; ownerView?: boolean; unstaffed?: number; blocked?: number; stragglers?: number }) {
   const path = usePathname();
   const groups = groupsFor(role, payType, portal, ownerView);
   const all = groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children || [])]));
@@ -90,7 +90,7 @@ export default function Sidebar({ role, name, avatar, payType = "none", portal =
               const on = current === it;
               const inside = !!it.children && (on || it.children.includes(current!));
               // Status page turns yellow while a run has nobody on it, or something is wrong right now.
-              const warnN = it.href === "/owner/crew/status" ? unstaffed : it.href === "/owner/bottleneck" ? blocked : it.href === "/owner/zones" ? stragglers : 0;
+              const warnN = it.href === "/owner/crew/status" ? unstaffed : it.href === "/owner/bottleneck" ? blocked : it.href === "/owner/zones" ? stragglers : it.href === "/owner/settings" ? failed : 0;
               const warn = warnN > 0;
               return (
                 <div key={it.href + it.label}>

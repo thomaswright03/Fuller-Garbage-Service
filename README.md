@@ -67,9 +67,11 @@ The Stripe webhook should send these events: `checkout.session.completed`, `chec
 
 All of these are in the owner portal under Settings, and all of them need the owner PIN.
 
-**Stop switches.** Three switches: card payments, customer emails, the sign-up text. Tapping Stop works on the very next request, with no deploy. Stopping card payments blocks new checkouts and new autopay. Autopay that customers already have keeps renewing inside Stripe, so pause those in Stripe if they must stop too.
+**Stop switches.** Three switches: card payments, customer emails, the sign-up text. Tapping Stop works on the very next request, with no deploy. Stopping card payments blocks new checkouts and new autopay, and pauses every autopay that is already running in Stripe. Starting again resumes them. A month that comes due while payments are stopped is not charged later.
 
-**Needs a look.** Every Stripe message that could not be handled, every email or text that did not send, and every customer who paid with autopay ticked but has no autopay running. Payment problems also email every owner who has an email on their profile, at most once every 30 minutes. Email and text failures email the owners once three pile up in an hour.
+**Needs a look.** Every Stripe message that could not be handled, every email or text that did not send, and every customer who paid with autopay ticked but has no autopay running. Payment problems also email every owner who has an email on their profile, at most once every 30 minutes. Email and text failures email the owners once three pile up in an hour. Owners can also be texted ("Text owners too", off by default), which still works when email is down. A number on Settings in the menu shows how many failures are waiting.
+
+**Autopay when a customer leaves.** Cancelling or deleting a customer cancels their Stripe subscription. If Stripe refuses, a cancel still goes through and the failure is listed, and a delete is blocked until autopay is really off. An owner can also turn one customer's autopay off from the customer's page.
 
 **Latest Update.** What changed in the most recent round of work. Edit `src/lib/latestUpdate.ts` with every round of changes.
 
@@ -112,7 +114,7 @@ TEST_DATABASE_URL=postgres://localhost:5432/crm_test npm test   # needs an empty
 npm run build
 ```
 
-The tests refuse to run against any database that is not on your own machine. They cover the payday and pay rules, autopay dates, Stripe message handling (including the same message arriving twice), the stop switches, the failures list, one-time links, the owner PIN and the status page.
+The tests refuse to run against any database that is not on your own machine. They cover the payday and pay rules, crew pay per zone run, autopay dates, Stripe message handling (including the same message arriving twice), door sign-ups, the crew's done tap, payments by hand, autopay when a customer cancels, the stop switches, the failures list, one-time links, the owner PIN and the status page.
 
 GitHub runs all of these, plus a check that every sign-in page answers, on every pull request and every push to `main` (`.github/workflows/ci.yml`).
 
@@ -144,3 +146,10 @@ Deleting a customer or an employee removes the row for good. Cancel or deactivat
 - Money is stored as decimal dollars, not whole cents.
 - There are no scheduled jobs. Paydays are worked out when an owner opens Payouts.
 - Card payments, email and texts were tested against made-up answers in the automated tests, and by hand on the live site, not against the real services in CI.
+
+## Deleting and backups
+
+- Deleting a customer hides them (`clients.deleted_at`) and ends their service; their details stay until an owner uses "Erase for good" on their page (owner PIN). Customers, Status: Deleted lists them.
+- A deleted payment, payout or cost is copied into `deleted_items` first. Owner Settings, Deleted box: "Put back" restores the row exactly, "Erase" wipes it.
+- Crew photos of a stop are deleted 24 hours after they were taken; a cancelled customer's photos go a day after the cancel (`src/lib/photos.ts`).
+- Owner Settings, Backup box: `/owner/backup` downloads every table as one JSON file, without photos (owner PIN).

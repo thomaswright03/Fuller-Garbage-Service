@@ -8,14 +8,17 @@ type Row = { key: string; name: string; on: string; off: string; stopped: boolea
 export default function SafetySwitches({ rows, locked }: { rows: Row[]; locked: boolean }) {
   const [state, setState] = useState(rows);
   const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
   const [pending, start] = useTransition();
   const [asking, setAsking] = useState<string | null>(null);
   const flip = (r: Row) => start(async () => {
     setErr("");
+    setNote("");
     setAsking(null);
     try {
       const res = await flipSwitch(r.key, !r.stopped);
       if (res.error) return setErr(res.error);
+      if (res.note) setNote(res.note);
       setState((s) => s.map((x) => (x.key === r.key ? { ...x, stopped: !r.stopped, changed: "just now, by you" } : x)));
     } catch {
       setErr("That didn't save. Check your signal and try again.");
@@ -42,6 +45,7 @@ export default function SafetySwitches({ rows, locked }: { rows: Row[]; locked: 
           </div>
         </div>
       ))}
+      {note && <p role="status" className="text-sm font-medium text-[var(--text-2)]">{note}</p>}
       {err && <p role="alert" className="text-sm font-medium text-red-600">{err}</p>}
     </div>
   );

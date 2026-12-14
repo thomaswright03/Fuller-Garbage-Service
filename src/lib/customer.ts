@@ -72,7 +72,7 @@ export async function currentCustomer(): Promise<Customer | null> {
   }
   if (!id) return null;
   const sql = await db();
-  const [a] = await sql`select 1 from customer_accounts where client_id = ${id}`;
+  const [a] = await sql`select 1 from customer_accounts a join clients c on c.id = a.client_id where a.client_id = ${id} and c.deleted_at is null`;
   return a ? await customerById(id) : null;
 }
 
@@ -99,6 +99,7 @@ export async function clientsForUsername(typed: string | null | undefined): Prom
   return sql<{ id: number; email: string | null; password_hash: string | null }[]>`
     select c.id, c.email, a.password_hash from clients c left join customer_accounts a on a.client_id = c.id
     where ${u.email ? sql`lower(trim(c.email)) = ${u.email}` : sql`right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 10) = ${u.phone!}`}
+      and c.deleted_at is null
     order by (c.status = 'active') desc, c.id desc limit 5`;
 }
 
@@ -177,6 +178,35 @@ export function whenText(d: Date | string): string {
   return `${day} at ${time}`;
 }
 
+/** Stops finished 2 minutes to 24 hours ago whose customer should have had an update email and has not. */
+export async function missedNotices(limit = 10): Promise<{ client_id: number; date: string; kind: "out" | "in" }[]> {
+  const sql = await db();
+  return sql<{ client_id: number; date: string; kind: "out" | "in" }[]>`
+    select s.client_id, s.service_date::text as date, s.kind
+    from services s join clients c on c.id = s.client_id
+    where s.created_at between now() - interval '24 hours' and now() - interval '2 minutes'
+      and c.email is not null and c.email <> '' and c.notify_email
+      and not exists (select 1 from customer_notices n where n.client_id = s.client_id and n.service_date = s.service_date and n.kind = s.kind and n.status = s.status)
+      and not exists (select 1 from failures f where f.client_id = s.client_id and f.kind = 'email' and f.resolved_at is null and f.created_at > now() - interval '24 hours')
+    order by s.created_at limit ${limit}`;
+}
+
+/**
+ * Catches up on update emails that never went out, for example because the server stopped a request before
+ * its email was sent. Runs after each crew tap, so a lost email goes out with the next stop instead of never.
+ */
+export async function sendMissedNotices(): Promise<number> {
+  try {
+    if (!emailOn() || (await stopped("emails"))) return 0;
+    const rows = await missedNotices();
+    for (const r of rows) await notifyStop(r.client_id, r.date, r.kind);
+    return rows.length;
+  } catch (e) {
+    console.error("sendMissedNotices failed:", e);
+    return 0;
+  }
+}
+
 /**
  * Tells the customer their cans went out or came back (or that we couldn't get to them), with the photo.
  * Once per stop per day, email only, and only if they have an email and haven't turned updates off.
@@ -203,7 +233,7 @@ export async function notifyStop(clientId: number, date: string, kind: "out" | "
       : [`We stopped by ${street} on ${when} but couldn't get to your cans${s.skip_reason && s.skip_reason !== "Other" ? `: ${s.skip_reason.toLowerCase()}` : ""}.`, kind === "out" ? "If you can, please roll them out yourself this time. Sorry about that." : "Sorry about that."];
     const mail = emailHtml({
       heading, lines,
-      photo: s.has_photo ? { url: `${appUrl()}/my/photo/${s.id}?k=${photoKey(s.id)}`, caption: `Photo taken ${whenText(s.photo_at ?? s.created_at)}` } : null,
+      photo: s.has_photo ? { url: `${appUrl()}/my/photo/${s.id}?k=${photoKey(s.id)}`, caption: `Photo taken ${whenText(s.photo_at ?? s.created_at)}. You can view it for 24 hours.` } : null,
       button: { label: "See your updates", url: `${appUrl()}/my` },
     });
     const ok = await sendEmail({ to: s.email, subject: `${heading} · ${when}`, ...mail, clientId, what: `Can update email to ${s.name} didn't send` });

@@ -114,3 +114,17 @@ describe("small helpers", () => {
     expect(worst([])).toBe("ok");
   });
 });
+
+describe("money comes out to the cent", () => {
+  it("rounds what was multiplied or split, and adds lists up without drifting", async () => {
+    const { cents, sumMoney } = await import("@/lib/util");
+    expect(cents(1.005)).toBe(1.01);
+    expect(cents(33.333333)).toBe(33.33);
+    expect(cents(0.1 + 0.2)).toBe(0.3);
+    expect(cents(-2.675)).toBe(-2.68);
+    expect(sumMoney([0.1, 0.2])).toBe(0.3);
+    expect(sumMoney(Array(3).fill(33.33))).toBe(99.99);
+    expect(sumMoney(Array(1000).fill(0.07))).toBe(70);
+    expect(sumMoney([null, undefined, 12.5])).toBe(12.5);
+  });
+});

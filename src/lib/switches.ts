@@ -5,15 +5,15 @@ import { db } from "./db";
  * Stop switches: an owner can stop card payments, customer emails or the sign-up text at once, from
  * Settings, with no new deploy. A switch is a row in `settings` ("1" = stopped) and is read on every use,
  * so it takes effect on the very next request.
- *   payments: no new checkout page is opened and no new autopay is set up. (Autopay that customers already
- *             have keeps renewing inside Stripe; pause those in Stripe if they must stop too.)
+ *   payments: no new checkout page is opened, no new autopay is set up, and every autopay that is already
+ *             running is paused in Stripe (pauseAllAutopay) until payments are started again.
  *   emails:   no email of any kind is sent to customers.
  *   texts:    the sign-up text is not sent.
  */
 export const SWITCHES = ["payments", "emails", "texts"] as const;
 export type Switch = (typeof SWITCHES)[number];
 export const SWITCH_LABEL: Record<Switch, { name: string; on: string; off: string }> = {
-  payments: { name: "Card payments", on: "Customers can pay by card and turn autopay on.", off: "Stopped: nobody can start a card payment or a new autopay. Autopay that is already running keeps renewing in Stripe." },
+  payments: { name: "Card payments", on: "Customers can pay by card and turn autopay on.", off: "Stopped: nobody can start a card payment or a new autopay, and autopay that was already running is paused in Stripe. A month that comes due while stopped is not charged later." },
   emails: { name: "Customer emails", on: "Welcome, can-update, password and card-declined emails go out.", off: "Stopped: no emails go to customers." },
   texts: { name: "Sign-up text", on: "New customers get one text with their sign-up link.", off: "Stopped: no texts go out." },
 };

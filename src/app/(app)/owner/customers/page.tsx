@@ -28,7 +28,8 @@ export default async function OwnerCustomers({ searchParams }: { searchParams: P
     where (${q} = '' or c.name ilike ${like} or c.address ilike ${like} or coalesce(c.phone,'') ilike ${like} or coalesce(c.email,'') ilike ${like})
       and (${sp.zone || ""} = '' or (${sp.zone || ""} = 'none' and c.zone_id is null) or c.zone_id::text = ${sp.zone || ""})
       and (${sp.day || ""} = '' or c.garbage_day = ${sp.day || ""})
-      and (${sp.status || ""} = '' or c.status = ${sp.status || ""})
+      and (${sp.status || ""} in ('', 'deleted') or c.status = ${sp.status || ""})
+      and (c.deleted_at is not null) = (${sp.status || ""} = 'deleted')
       and (${sp.by || ""} = '' or c.signed_by::text = ${sp.by || ""})
     order by c.status = 'active' desc, coalesce(c.start_date, c.created_at::date) desc, c.id desc`;
   const active = rows.filter((r) => r.status === "active");
@@ -52,7 +53,7 @@ export default async function OwnerCustomers({ searchParams }: { searchParams: P
         </div>
         <select name="zone" defaultValue={sp.zone || ""} className={sel} aria-label="Zone"><option value="">All zones</option><option value="none">No zone</option>{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>
         <select name="day" defaultValue={sp.day || ""} className={sel} aria-label="Garbage day"><option value="">Any day</option>{DAYS.map((d) => <option key={d}>{d}</option>)}</select>
-        <select name="status" defaultValue={sp.status || ""} className={sel} aria-label="Status"><option value="">Any status</option><option value="active">Active</option><option value="paused">Paused</option><option value="cancelled">Cancelled</option></select>
+        <select name="status" defaultValue={sp.status || ""} className={sel} aria-label="Status"><option value="">Any status</option><option value="active">Active</option><option value="paused">Paused</option><option value="cancelled">Cancelled</option><option value="deleted">Deleted</option></select>
         <select name="by" defaultValue={sp.by || ""} className={sel} aria-label="Signed by"><option value="">Anyone signed</option>{signers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
         <button className="btn-secondary py-2 text-sm">Filter</button>
         {filtered && <Link href="/owner/customers" className="text-sm text-[var(--muted)] hover:text-[var(--text)] px-1">Clear</Link>}

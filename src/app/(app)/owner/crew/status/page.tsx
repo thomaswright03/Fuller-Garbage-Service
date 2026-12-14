@@ -43,7 +43,7 @@ export default async function CrewStatus({ searchParams }: { searchParams: Promi
     select p.id, p.client_id, c.address, p.note, u.name as who, p.kind, p.created_at as at, p.status, p.photo
     from problem_reports p join clients c on c.id = p.client_id left join users u on u.id = p.user_id
     where p.status = 'open' or p.service_date = ${date} order by p.status = 'open' desc, p.created_at desc limit 30`;
-  const skipPhotos = await sql<{ client_id: number; kind: string; photo: string }[]>`select client_id, kind, photo from services where service_date = ${date} and status = 'skipped' and photo is not null`;
+  const skipPhotos = await sql<{ client_id: number; kind: string; photo: string }[]>`select client_id, kind, photo from services where service_date = ${date} and status = 'skipped' and photo is not null and coalesce(photo_at, created_at) > now() - interval '24 hours'`;
   const holds = await sql<{ address: string; end_date: string }[]>`
     select c.address, to_char(h.end_date, 'YYYY-MM-DD') as end_date from customer_holds h join clients c on c.id = h.client_id
     where c.status = 'active' and ${date}::date between h.start_date and h.end_date order by c.address`;

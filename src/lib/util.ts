@@ -61,6 +61,17 @@ export function isoDate(d: string | Date | null | undefined): string {
   return typeof d === "string" ? d.slice(0, 10) : d.toISOString().slice(0, 10);
 }
 
+/** An amount rounded to the cent. Use it on anything multiplied or divided before it is shown, saved or compared. */
+export function cents(n: number | null | undefined): number {
+  const v = Number(n) || 0;
+  return Math.round((v + Math.sign(v) * 1e-9) * 100) / 100;
+}
+
+/** Adds amounts up in whole cents, so a long list can't drift by a cent. */
+export function sumMoney(xs: (number | null | undefined)[]): number {
+  return xs.reduce((a: number, x) => a + Math.round(cents(x) * 100), 0) / 100;
+}
+
 export function money(n: number | null | undefined): string {
   return (Number(n) || 0).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 }
