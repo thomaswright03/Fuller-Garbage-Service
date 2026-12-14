@@ -9,6 +9,19 @@ export const STOP_PHOTO_HOURS = 24;
  * loses all their photos once the cancel is more than a day old (so an Undo still has them).
  * Cheap to call; runs after crew taps and when a customer opens their page.
  */
+/** The same cleanup, at most once every 30 minutes: called on every staff page view, so photos go on a clock, not only when the crew taps. */
+export async function purgeOldPhotosSometimes(): Promise<void> {
+  try {
+    const sql = await db();
+    const due = await sql`
+      insert into settings (key, value) values ('photos_purged_at', now()::text)
+      on conflict (key) do update set value = excluded.value where settings.value::timestamptz < now() - interval '30 minutes' returning 1`;
+    if (due.length) await purgeOldPhotos();
+  } catch (e) {
+    console.error("purgeOldPhotosSometimes failed:", e);
+  }
+}
+
 export async function purgeOldPhotos(): Promise<void> {
   try {
     const sql = await db();

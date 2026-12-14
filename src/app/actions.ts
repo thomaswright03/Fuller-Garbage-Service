@@ -408,10 +408,14 @@ export async function restoreClient(f: FormData) {
   const me = await requireOwner();
   if (!(await editUnlocked(me.id))) return;
   const sql = await db();
-  await sql`
-    update clients set status = coalesce(deleted_was, 'cancelled'), ended_on = case when coalesce(deleted_was, 'cancelled') = 'cancelled' then ended_on end,
-      deleted_at = null, deleted_was = null
-    where id = ${n(f, "id")} and deleted_at is not null`;
+  const id = n(f, "id") ?? 0;
+  const [c] = await sql<{ address: string; lat: number | null; lng: number | null; was: string | null }[]>`select address, lat, lng, deleted_was as was from clients where id = ${id} and deleted_at is not null`;
+  if (!c) return;
+  // If the same house was signed up again while this one was deleted, they come back cancelled, never as a second active customer.
+  const twin = (c.was ?? "cancelled") !== "cancelled" && (await sameHouse(c.address, c.lat, c.lng));
+  const back = twin ? "cancelled" : c.was ?? "cancelled";
+  await sql`update clients set status = ${back}, ended_on = case when ${back} = 'cancelled' then ended_on end, deleted_at = null, deleted_was = null where id = ${id}`;
+  if (twin) { revalidatePath("/", "layout"); redirect(`${(await isOwnerSide()) ? "/owner/customers" : "/clients"}/${id}?twin=1`); }
   revalidatePath("/", "layout");
 }
 

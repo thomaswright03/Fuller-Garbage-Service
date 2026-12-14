@@ -6,11 +6,11 @@ import { autopayMissing, openFailures, recordFailure, resolveFailure } from "@/l
 import { makeToken, spendToken, tokenClient } from "@/lib/customer";
 import { tryPin } from "@/lib/pin";
 import { tokenOk } from "@/lib/admin";
-import { runChecks } from "@/lib/health";
+import { meter, runChecks } from "@/lib/health";
 import { addCustomer, addUser, fakeFetch, wipe } from "./helpers";
 
 beforeEach(wipe);
-afterEach(() => { vi.unstubAllGlobals(); delete process.env.ADMIN_STATUS_TOKEN; });
+afterEach(() => { vi.unstubAllGlobals(); for (const k of ["ADMIN_STATUS_TOKEN", "NEON_API_KEY", "NEON_PROJECT_ID", "NEON_PLAN"]) delete process.env[k]; });
 
 const mail = { to: "pat@example.com", subject: "Hello", html: "<p>Hi</p>", text: "Hi" };
 
@@ -209,5 +209,65 @@ describe("the status page", () => {
     const [n] = await sql<{ p: number; c: number; f: number }[]>`select (select count(*)::int from payments) as p, (select count(*)::int from clients) as c, (select count(*)::int from failures) as f`;
     expect(n).toEqual({ p: 0, c: 1, f: 0 });
     expect(id).toBeGreaterThan(0);
+  });
+});
+
+describe("the database limits tracker", () => {
+  const row = (r: Awaited<ReturnType<typeof runChecks>>, name: RegExp) => r.functions.find((f) => name.test(f.name))!;
+  const month = { start: "2026-12-01T00:00:00Z", end: "2027-01-01T00:00:00Z" };
+  const dec = (day: number) => new Date(`2026-12-${String(day).padStart(2, "0")}T00:00:00Z`).getTime();
+
+  it("is OK with room to spare, warns from 70% or when the pace would run out, and is Down near the limit", () => {
+    expect(meter(10, 100, "hours", "x", true, month, dec(16))).toMatchObject({ status: "ok", label: "10 of 100 hours (10%)" });
+    expect(meter(72, 100, "hours", "x", true, month, dec(28)).status).toBe("warning");
+    // 40 hours by the 9th is on course for about 155 by the end of the month.
+    const pace = meter(40, 100, "hours", "x", true, month, dec(9));
+    expect(pace.status).toBe("warning");
+    expect(pace.detail).toMatch(/At this pace/);
+    // The first two days are too early to judge a pace from.
+    expect(meter(8, 100, "hours", "x", true, month, dec(2)).status).toBe("ok");
+    expect(meter(96, 100, "hours", "x", true, month, dec(28)).status).toBe("down");
+    expect(meter(0.03, 1, "GB", "x", false)).toMatchObject({ status: "ok", label: "0.03 of 1 GB (3%)" });
+  });
+
+  it("on a paid plan it only reports the number", () => {
+    process.env.NEON_PLAN = "paid";
+    expect(meter(400, 100, "hours", "x", true, month, dec(20))).toEqual({ status: "ok", label: "400 hours" });
+  });
+
+  it("storage is always measured; hours and data say Unknown until the Neon key is added, then show the numbers", async () => {
+    await addUser("owner", "thomas", { email: "t@example.com" });
+    fakeFetch((url) => (url.includes("twilio.com") ? { json: { status: "active" } } : { json: {} }));
+    let r = await runChecks();
+    expect(row(r, /^Database storage/).name).toMatch(/of 1 GB/);
+    expect(row(r, /^Database hours/)).toMatchObject({ status: "unknown" });
+    expect(row(r, /^Database hours/).detail).toMatch(/NEON_API_KEY/);
+    process.env.NEON_API_KEY = "napi_test"; process.env.NEON_PROJECT_ID = "proj-1";
+    const calls = fakeFetch((url) => (url.includes("console.neon.tech") ? { json: { project: { compute_time_seconds: 80 * 3600, data_transfer_bytes: 1024 ** 3, consumption_period_start: "2026-12-01T00:00:00Z", consumption_period_end: "2027-01-01T00:00:00Z" } } } : url.includes("twilio.com") ? { json: { status: "active" } } : { json: {} }));
+    r = await runChecks();
+    expect(row(r, /^Database hours/)).toMatchObject({ name: "Database hours this month: 80 of 100 hours (80%)", status: "warning" });
+    expect(row(r, /^Database data sent/).name).toBe("Database data sent this month: 1.0 of 5 GB (20%)");
+    const neon = calls.filter((c) => c.url.includes("console.neon.tech"));
+    expect(neon).toHaveLength(1);
+    expect(neon[0].init?.method ?? "GET").toBe("GET");
+  });
+
+  it("warns when an owner has no email for alerts, and the backup row follows the last download", async () => {
+    const sql = await db();
+    await addUser("owner", "thomas", { email: "t@example.com" });
+    await addUser("owner", "brock");
+    process.env.RESEND_API_KEY = "re_test"; process.env.EMAIL_FROM = "a@example.com";
+    fakeFetch((url) => (url.includes("twilio.com") ? { json: { status: "active" } } : { json: {} }));
+    let r = await runChecks();
+    expect(row(r, /Owners are told/)).toMatchObject({ status: "warning" });
+    expect(row(r, /Owners are told/).detail).toMatch(/brock has no email/);
+    expect(row(r, /backup/i).status).toBe("unknown");
+    await sql`insert into settings (key, value) values ('last_backup', ${JSON.stringify({ at: new Date().toISOString(), by: "thomas" })})`;
+    r = await runChecks();
+    expect(row(r, /backup/i).status).toBe("ok");
+    await sql`update settings set value = ${JSON.stringify({ at: new Date(Date.now() - 20 * 86400000).toISOString(), by: "thomas" })} where key = 'last_backup'`;
+    r = await runChecks();
+    expect(row(r, /backup/i).status).toBe("warning");
+    delete process.env.RESEND_API_KEY; delete process.env.EMAIL_FROM;
   });
 });

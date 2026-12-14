@@ -4,6 +4,8 @@ import Nav from "@/components/Nav";
 import Sidebar from "@/components/Sidebar";
 import CountUp from "@/components/CountUp";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { purgeOldPhotosSometimes } from "@/lib/photos";
 import { isOwnerView, portalSide, requireUser } from "@/lib/auth";
 import { stragglerCount } from "@/lib/zones";
 import { statusAlerts } from "@/lib/crewStatus";
@@ -13,6 +15,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireUser();
+  after(() => purgeOldPhotosSometimes());
   const portal = await portalSide();
   const ownerView = me.role === "owner" && (await isOwnerView());
   // Owners use the owner portal; the knocker and crew portals are only for "Work as me".
